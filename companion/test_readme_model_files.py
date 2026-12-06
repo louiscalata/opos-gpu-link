@@ -13,7 +13,7 @@ class ModelFilesReadmeTest(unittest.TestCase):
         readme = README.read_text(encoding="utf-8")
         cls.current = readme.split("## What you will see\n", 1)[1].split("\n## ", 1)[0]
         cls.section = readme.split("## Recorded model files\n", 1)[1].split("\n## ", 1)[0]
-        current_files, demo_files = cls.section.split("### Demo computer model\n", 1)
+        current_files, demo_files = cls.section.split("### Rehearsal computer model\n", 1)
 
         def table(part):
             lines = [line for line in part.splitlines() if line.startswith("| ")]
@@ -35,7 +35,7 @@ class ModelFilesReadmeTest(unittest.TestCase):
             for cells in (line.strip("| ").split(" | ") for line in lines[2:])
         ]
         self.assertEqual(cards, [
-            ("Computer", ["Gemma 4 26B-A4B (QAT Q4_0)", "Google", "Computer's GPU model"]),
+            ("Computer", ["NVIDIA Llama 3.1 Nemotron Nano 4B", "NVIDIA", "Computer's GPU model"]),
             ("Computer", ["NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context)", "NVIDIA", "Second computer lane"]),
             ("Phone lead", ["NVIDIA AceInstruct 1.5B", "NVIDIA", "Lead phone model"]),
             ("Phone `m1`", ["Nemotron Mini 4B", "NVIDIA", "Phone model"]),
@@ -67,9 +67,9 @@ class ModelFilesReadmeTest(unittest.TestCase):
                 self.assertEqual(row[4], f"`{digest}`")
                 self.assertIn(license_name, row[5])
 
-    def test_gemma_demo_has_recorded_size_and_digest(self):
+    def test_gemma_rehearsal_has_recorded_size_and_digest(self):
         self.assertEqual(len(self.demo_rows), 1)
-        row = self.demo_rows["Computer (demo)"]
+        row = self.demo_rows["Computer (rehearsal)"]
         self.assertEqual(row[2], "`gemma-4-26B_q4_0-it.gguf`")
         self.assertEqual(row[3], "14.44 GB (14,439,363,584 bytes)")
         self.assertEqual(row[4], "`3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d`")

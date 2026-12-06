@@ -1,14 +1,14 @@
 # Next release notes
 
-Draft for the next release. The current checkout is available to build from source. The published pre-release is an older debug build.
+Draft for the next release. Build these changes from source. The published prerelease is an older debug build.
 
 ## In the current source
 
 - Send one question to several local models. Phone models run one at a time while the computer’s GPU model can answer over USB-C. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files.
-- Follow framed scoreboard rows as they queue, answer, finish, show an error, or pause when the computer is unplugged. Front Page, Bus, and Mixed offer different layouts, and the scoreboard marks Fastest and Longest. The Front Page device band shows the computer, link status, and phone. Use Retry on an eligible row to rerun that model's answer.
-- Read a full answer, save it to Notes, and preview a Tidy or Shorten rewrite before accepting it.
+- Follow framed scoreboard rows as they queue, answer, finish or show an error. If you unplug during a computer answer, the row can show Paused and keep the text already shown. Front Page, Bus, and Mixed offer different layouts, and the scoreboard marks Fastest and Longest. The Front Page device band shows the computer, link status, and phone. Use Retry on a stopped or failed row when available to rerun it.
+- Open a full answer and tap **Save to Notes**. Preview **Tidy prose** or **Shorten to bullets** before accepting the rewrite.
 - Pair a Galaxy Z Flip6 and Galaxy Z Fold 8 separately with one computer using the code and approval shown for each phone.
-- Run with local model files and bundled fonts. Provision the runtime and weights before using the setup offline.
+- Run with local model files and bundled fonts. Install the runtime and model files before going offline.
 
 ## Documentation site
 
@@ -18,13 +18,15 @@ Draft for the next release. The current checkout is available to build from sour
 
 Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY.
 
-On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements. Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or ANR lines and 0.00 MiB swap growth. The build remained installed after the run.
+On 4 December 2026, the 30-minute Flip6 main soak on build 67d8855 passed 15/15 raw asks with zero lost acknowledgements. Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or app not responding (ANR) lines and 0.00 MiB swap growth. The build remained installed after the run.
 
-The notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. TalkBack spoke the closed-composer notice once in the recorded Flip6 main trial.
+The unsent-Send notice was visible with the composer closed in Dark and Light at 1.0× and 1.5×. It cleared on edit or a new Send. In a recorded Flip6 main trial before 4 December 2026, TalkBack spoke the unsent-Send notice once while the composer was closed.
 
-On candidate 7ada976, one soak ask timed out with its draft retained. The cause remains undetermined.
+On candidate 7ada976, one soak ask timed out. The draft stayed in place. The cause is unknown.
 
-On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, and the Flip6 cover handshake remain unverified. Two physical phones at once, phone airplane-mode operation, power use, and wireless operation remain unverified.
+On 4 December 2026, the Galaxy Z Flip6 main screen was tested on build 67d8855. The phone rows used NVIDIA AceInstruct 1.5B and Nemotron Mini 4B. The computer rows used NVIDIA Nemotron 3.5 Bolt and NVIDIA Llama 3.1 Nemotron Nano 4B. With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off, the test reconnected to the companion and confirmed that Wi-Fi had returned. One more ask then reached Done on all four rows. On the third attempt, with TalkBack on, all nine checked labels were present and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack. On the second attempt, on USB power, 10/10 asks reached Done on all four rows. The battery read 100% in every sample and its highest sampled temperature was 34.4 °C. No sample showed thermal throttling. Power draw was not measured.
+
+On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip6 cover handshake, two physical phones at once, and wireless operation remain unverified.
 
 ## Credits and accessibility
 

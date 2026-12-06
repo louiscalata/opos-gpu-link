@@ -11,7 +11,7 @@ Open an issue for a reproducible bug, a setup problem, or a documentation correc
 
 ## Tests
 
-[GitHub Actions](.github/workflows/ci.yml) runs the public suites, Ruff, and the debug APK build. CI uses Python 3.12. The companion needs Python 3.10 or later, and the phone service and tools need 3.11 or later. The public phone-service suite runs independently of the private host app.
+[GitHub Actions](.github/workflows/ci.yml) runs the public suites, Ruff, and the debug APK build. CI uses Python 3.12. The companion needs Python 3.10 or later, and the phone service and tools need 3.11 or later. The public phone-service suite runs independently of the separate OPOS host app.
 
 From the checkout root:
 
@@ -48,7 +48,7 @@ Build the APK on your computer. From the checkout root, run:
 android/scripts/build-debug-apk.sh
 ```
 
-Before installing it, connect the phone with a USB data cable, enable USB debugging, and approve the computer on the phone.
+Before installing it, connect the phone with a USB-C data cable, enable USB debugging, and approve the computer on the phone.
 
 ```sh
 adb install android/app/build/outputs/apk/debug/app-debug.apk

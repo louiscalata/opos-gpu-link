@@ -10,11 +10,11 @@ OPOS GPU Link is a local, offline-first setup: an Android app, a loopback phone 
 
 In scope: the code in this repository, the pairing and signed-request path, the loopback services, and the published debug APK and companion builds.
 
-Out of scope: third-party model servers and model files, `adb` itself, and the private host app that is not in this repository.
+Out of scope: third-party model servers and model files, `adb` itself, and the separate OPOS host app (not in this repository).
 
 ## Known limits
 
-The phone services listen on the phone itself (loopback, 127.0.0.1), so only apps on that phone can reach them. Pairing saves a computer only after Allow on the phone with that computer's six-digit code. The paired computer signs authenticated work requests. The protocol greeting is unsigned. Other apps on the phone can read the code, so it does not protect the first pairing from them; see below.
+The phone services listen on the phone itself (loopback, 127.0.0.1), so they are not reachable from the network. Apps on the phone can connect directly. The computer companion connects through the USB-C ADB forward. Pairing saves a computer only after Allow on the phone with that computer's six-digit code. The paired computer signs authenticated work requests. The protocol greeting is unsigned. Other apps on the phone can read the code, so it does not protect the first pairing from them; see below.
 
 - By default, once a computer is paired, pairing actions (Allow, Not now, Reopen, Forget) need a valid proof made with a key the paired computer's companion delivers to the GPU Link app over USB. The key is bound to the pairing: Forget, or pairing a different computer, makes a new key, so a former computer's copy is useless.
 - First pairing needs no proof by default. A computer asks to pair, and its request waits until Allow on the phone with the matching six-digit code. The GPU Link app gets its key only from a paired computer, so Allow, Not now and Reopen can proceed without a proof under the default first-pairing rules. Three refused or expired requests close pairing. Reopen opens it again without a restart.
