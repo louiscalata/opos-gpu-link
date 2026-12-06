@@ -5672,7 +5672,7 @@ public final class MainActivity extends Activity {
             pairingSeconds = -1;
             setIfChanged(findViewById(R.id.pairing_closed_header),
                     getString(R.string.pairing_closed_title));
-            setIfChanged(findViewById(R.id.pairing_closed_text), pcWords(R.string.pairing_closed));
+            setIfChanged(findViewById(R.id.pairing_closed_text), getString(R.string.pairing_closed));
         } else {
             pairingSeconds = -1;
         }
@@ -10381,7 +10381,7 @@ public final class MainActivity extends Activity {
                     if (isBusy()) return;
                     if (!sameTrustedPc(label, fingerprint)) {
                         setIfChanged(info.findViewById(R.id.info_forget_error),
-                                pcWords(R.string.forget_pc_changed));
+                                getString(R.string.forget_pc_changed));
                         return;
                     }
                     postForget(info, fingerprint);
@@ -10399,7 +10399,7 @@ public final class MainActivity extends Activity {
         if (!visible || !reachable || isBusy() || !info.isShowing()) return;
         if (ForgetAction.body(shownPcId, null) == null) {
             setIfChanged(info.findViewById(R.id.info_forget_error),
-                    pcWords(R.string.forget_pc_changed));
+                    getString(R.string.forget_pc_changed));
             styleInfoError(info);
             return;
         }
