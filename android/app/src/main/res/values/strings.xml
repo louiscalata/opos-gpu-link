@@ -277,6 +277,12 @@
     <string name="notes_migration_blocked">The saved note is shown read only because it exceeds the notebook size limit.</string>
     <string name="notes_timeline">Timeline</string>
     <string name="notes_timeline_empty">No notes in this notebook</string>
+    <string name="notes_rail_description">Date bar</string>
+    <string name="notes_rail_accessibility">%1$s, %2$s</string>
+    <string name="notes_rail_bubble">%1$s · %2$s</string>
+    <string name="notes_rail_notes">Notes</string>
+    <string name="notes_rail_chats">Chats</string>
+    <string name="notes_rail_not_measured">Not measured</string>
     <string name="notes_timeline_description">Timeline. Choose a date to jump to a note</string>
     <string name="notes_new_notebook">New notebook</string>
     <string name="notes_new_notebook_description">Create a notebook</string>
@@ -296,6 +302,7 @@
     <string name="notes_back_description">Return to the note list or close Notes</string>
     <string name="notes_back_to_list">Return to %1$s notes</string>
     <string name="notes_editor_saved">Saved</string>
+    <string name="notes_editor_menu_description">Note actions</string>
     <string name="notes_editor_menu_title">Note actions</string>
     <string name="notes_menu_rewrite">Rewrite</string>
     <string name="notes_menu_move">Move to notebook</string>
@@ -346,6 +353,21 @@
     </plurals>
     <string name="notebook_memory_empty">No memory yet.</string>
     <string name="notebook_edit_memory">Edit memory</string>
+    <string name="notebook_correct_memory">Correct memory</string>
+    <string name="notebook_correction_wrong">Wrong wording</string>
+    <string name="notebook_correction_right">Right wording</string>
+    <string name="notebook_correction_missing_right">Enter the right wording.</string>
+    <string name="notebook_correction_same_wording">Enter different wording.</string>
+    <string name="notebook_corrections">Corrections</string>
+    <string name="notebook_corrections_empty">No corrections yet.</string>
+    <plurals name="notebook_correction_replacement">
+        <item quantity="one">Say \"%1$s\", not \"%3$s\". %2$d time</item>
+        <item quantity="other">Say \"%1$s\", not \"%3$s\". %2$d times</item>
+    </plurals>
+    <plurals name="notebook_correction_addition">
+        <item quantity="one">Say \"%1$s\". %2$d time</item>
+        <item quantity="other">Say \"%1$s\". %2$d times</item>
+    </plurals>
     <string name="notebook_memory_limit">Memory is kept to %d bytes; the oldest lines are dropped first.</string>
     <string name="notes_save">Save</string>
     <string name="notes_deleted_undo">Note deleted · Undo</string>
