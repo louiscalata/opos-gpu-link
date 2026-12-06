@@ -132,11 +132,13 @@ class GuardStreamTests(unittest.TestCase):
 
     def test_snapshots_continue_during_judge_discovery(self):
         bad = [event(PROSE), event("@" * 200)]
+        good = answer("The display reads it.")
 
         def check_snapshot(blocked_call, expected_text):
             judging = threading.Event()
             release = threading.Event()
             judge_returned = threading.Event()
+            judge = object()
             calls = 0
 
             def default_judge():
@@ -146,9 +148,10 @@ class GuardStreamTests(unittest.TestCase):
                     judging.set()
                     release.wait(5)
                     judge_returned.set()
+                    return judge
                 return None
 
-            fake = FakeHTTP(lambda _body, index: bad if index == 0 else answer("The display reads it."))
+            fake = FakeHTTP(lambda _body, index: bad if blocked_call == 2 and index == 0 else good)
             with patch.object(worker.gpu_link_salad, "default_judge", default_judge), \
                     patch.object(worker.http.client, "HTTPConnection", fake):
                 source = worker.ServerSource(job(), URL, "model")
@@ -161,6 +164,11 @@ class GuardStreamTests(unittest.TestCase):
                     self.assertFalse(reader.is_alive(), "snapshot blocked on judge discovery")
                     self.assertFalse(judge_returned.is_set(), "judge returned before the snapshot was checked")
                     self.assertEqual(snapshots[0][:2], (expected_text, False))
+                    release.set()
+                    source.worker.join(3)
+                    self.assertFalse(source.worker.is_alive(), "fake SSE reader did not finish")
+                    self.assertIsNotNone(source.guard._salad, "guard has no word-salad judge")
+                    self.assertIs(source.guard._salad.judge, judge)
                 finally:
                     release.set()
                     source.close()
@@ -250,9 +258,11 @@ class GuardStreamTests(unittest.TestCase):
         bad = PROSE + "@" * 200
         fake = FakeHTTP(lambda _body, _index: answer(bad))
         with patch.dict(os.environ, {"OPOS_GPU_LINK_GUARD": "0"}), \
+                patch.object(worker.gpu_link_salad, "default_judge", return_value=None) as default_judge, \
                 patch.object(worker.http.client, "HTTPConnection", fake):
             source = worker.ServerSource(job(), URL, "model")
             data, _, _, _, error = self.finish(source)
+        default_judge.assert_not_called()
         self.assertFalse(error)
         self.assertEqual(data.decode(), bad)
         self.assertEqual(len(fake.requests), 1)
