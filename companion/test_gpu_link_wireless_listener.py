@@ -15,9 +15,11 @@ import gpu_link_network_pin as pinning
 import gpu_link_worker as worker
 from gpu_link_network_discovery import LocalSubnet
 from gpu_link_wireless_cli import FileProtector
-from gpu_link_wireless_listener import Binding, Identity, WirelessListener, certificate_der
+from gpu_link_wireless_listener import CERT_PREFACE, SESSION_LINE, Binding, Identity, WirelessListener, certificate_der
+from gpu_link_wireless_pair import CODE, CONFIRM_YES, ENROL, PairingWindow, base64url, comparison_code
 from gpu_link_wireless_store import WirelessPairings
 from opos import gpu_link_proto as proto
+from opos_gpu_link import main
 
 BINDING = Binding("127.0.0.1", LocalSubnet("127.0.0.1/32", "test", "wifi"))
 KEY = b"a" * proto.KEY_BYTES
@@ -56,18 +58,22 @@ class ListenerTest(unittest.TestCase):
         self.listener.poll(BINDING)
         return raw
 
-    def tls(self, identity=None, version=ssl.TLSVersion.TLSv1_3):
+    def tls(self, identity=None, version=ssl.TLSVersion.TLSv1_3, *, candidate=None):
         context = pinning.client_context()
         context.minimum_version = context.maximum_version = version
         if identity:
             context.load_cert_chain(identity.certificate, identity.private_key)
-        phone = context.wrap_socket(self.dial())
+        raw = self.dial()
+        if candidate:
+            raw.sendall(CERT_PREFACE + str(len(candidate)).encode("ascii") + b"\n" + candidate)
+        phone = context.wrap_socket(raw)
         self.addCleanup(phone.close)
         return phone
 
     def paired(self):
         phone = self.tls(self.phone)
         pinning.verify_leaf(phone, self.companion.pin)
+        phone.sendall(SESSION_LINE)
         return phone, self.sessions.get(timeout=2)
 
     def wait_for_handshakes(self):
@@ -137,13 +143,107 @@ class ListenerTest(unittest.TestCase):
         self.wait_for_handshakes()
         self.assertTrue(self.sessions.empty())
 
-    def test_explicit_enrolment_leaf_never_enters_worker(self):
-        received = queue.Queue()
-        self.listener.enrolment_certificate = lambda: certificate_der(self.unknown.certificate)
-        self.listener.on_enrolment = lambda sock, leaf: received.put(leaf)
-        self.tls(self.unknown)
-        self.assertEqual(received.get(timeout=2), certificate_der(self.unknown.certificate))
+    def test_session_requires_the_v1_preface(self):
+        phone = self.tls(self.phone)
+        phone.sendall(b"OPOS-WL-SESSION 2\n")
+        self.assertEqual(phone.recv(1), b"")
+        self.wait_for_handshakes()
         self.assertTrue(self.sessions.empty())
+
+    def test_live_session_closes_after_forget_from_another_store(self):
+        phone, session = self.paired()
+        with patch("builtins.print") as output:
+            self.assertEqual(main(["--wireless-list"], data_dir=self.store.path.parent), 0)
+            output.assert_called_once_with(self.phone.pin, flush=True)
+            self.assertEqual(main(["--wireless-forget", self.phone.pin], data_dir=self.store.path.parent), 0)
+        self.listener.poll(BINDING)
+        self.assertTrue(session.stop.is_set())
+        self.assertEqual(phone.recv(1), b"")
+        self.assertIsNone(self.store.records.load(self.phone.pin))
+
+    def test_enrolment_requires_the_exact_candidate_leaf(self):
+        self.listener.enrolment_open = lambda: True
+        self.listener.on_enrolment = Mock()
+        with self.assertRaises(ssl.SSLError):
+            self.tls(self.phone, candidate=certificate_der(self.unknown.certificate)).recv(1)
+        self.wait_for_handshakes()
+        self.listener.on_enrolment.assert_not_called()
+        self.assertTrue(self.sessions.empty())
+
+    def start_enrolment(self, owner):
+        self.store.forget(self.phone.pin)
+        window = PairingWindow(BINDING.address, self.port, self.companion.pin)
+        self.listener.enrolment_open = window.open
+
+        def enrol(sock, leaf, binding, port):
+            return window(sock, leaf, binding, port, usb_key=KEY, label="Studio computer",
+                          store=self.store, confirm=owner, loopback=True)
+
+        self.listener.on_enrolment = enrol
+        phone = self.tls(self.unknown, candidate=certificate_der(self.unknown.certificate))
+        pinning.verify_leaf(phone, self.companion.pin)
+        phone.sendall(ENROL + base64url(window.link.challenge).encode("ascii") + b"\n")
+        return phone, window
+
+    def enrolment_replies(self, stream, status=200, signature=True):
+        self.reply(stream, "/v1/hello", proto.hello_body("Studio computer", EPOCH, proto_version=proto.PROTO))
+        payload = proto.dumps({"cancel": None, "proto": proto.PROTO}) if status == 200 else b""
+        proof = self.reply(stream, "/v1/status", payload, status, signature)
+        self.assertIsNone(proto.parse_status(proof)["lease"])
+
+    def test_enrolment_proves_usb_trust_and_then_accepts_only_the_saved_certificate(self):
+        owner = Mock(return_value=True)
+        phone, window = self.start_enrolment(owner)
+        with phone.makefile("rwb", buffering=0) as stream:
+            self.enrolment_replies(stream)
+            self.assertEqual(stream.readline(), CODE)
+            self.assertEqual(self.store.phones(), {})
+            stream.write(CONFIRM_YES)
+            self.assertEqual(stream.read(1), b"")
+        self.assertTrue(window.finished.is_set())
+        self.assertFalse(window.open())
+        expected = comparison_code(window.link.fingerprint, bytes.fromhex(self.unknown.pin), window.link.challenge)
+        owner.assert_called_once_with(expected, window.deadline)
+        saved = self.store.phones()[self.unknown.pin].pairing
+        self.assertEqual(saved.instance_id, proto.pc_id(KEY))
+        self.assertEqual(saved.key, KEY)
+        self.assertTrue(self.sessions.empty())
+
+        self.listener.on_enrolment = None
+        paired = self.tls(self.unknown)
+        paired.sendall(SESSION_LINE)
+        self.assertEqual(self.sessions.get(timeout=2).pairing.pin, self.unknown.pin)
+        with self.assertRaises(ssl.SSLError):
+            self.tls(self.phone).recv(1)
+        self.wait_for_handshakes()
+        self.assertTrue(self.sessions.empty())
+
+    def test_enrolment_refuses_an_unknown_usb_phone_and_bad_signatures(self):
+        for status, signature in ((401, None), (200, None), (200, False)):
+            with self.subTest(status=status, signature=signature):
+                owner = Mock(return_value=True)
+                phone, window = self.start_enrolment(owner)
+                with phone.makefile("rwb", buffering=0) as stream:
+                    self.enrolment_replies(stream, status, signature)
+                    self.assertEqual(stream.read(1), b"")
+                self.assertTrue(window.finished.is_set())
+                self.assertFalse(window.saved)
+                owner.assert_not_called()
+                self.assertEqual(self.store.phones(), {})
+
+    def test_enrolment_needs_both_confirmations(self):
+        for answer, approve in ((b"OPOS-WL-CONFIRM 1 no\n", True), (CONFIRM_YES, False),
+                                (b"OPOS-WL-CONFIRM 1 000000\n", True)):
+            with self.subTest(answer=answer, approve=approve):
+                phone, window = self.start_enrolment(Mock(return_value=approve))
+                with phone.makefile("rwb", buffering=0) as stream:
+                    self.enrolment_replies(stream)
+                    self.assertEqual(stream.readline(), CODE)
+                    if approve:  # A computer rejection can close the connection before the phone sends yes.
+                        stream.write(answer)
+                    self.assertEqual(stream.read(1), b"")
+                self.assertTrue(window.finished.is_set())
+                self.assertEqual(self.store.phones(), {})
 
     def test_store_ignores_damaged_anchor_and_rejects_mismatched_leaf(self):
         with self.assertRaises(pinning.CorruptPairingError):
@@ -167,8 +267,9 @@ class ListenerTest(unittest.TestCase):
         if "x-link-nonce" in headers:
             nonce = bytes.fromhex(headers["x-link-nonce"])
             self.assertEqual(headers["x-link-mac"], proto.request_mac(KEY, EPOCH, method, target, "", nonce, body))
-            mac = proto.reply_mac(KEY, nonce, status, "", payload) if signature else "0" * 64
-            reply += f"X-Link-Mac: {mac}\r\n".encode()
+            if signature is not None:
+                mac = proto.reply_mac(KEY, nonce, status, "", payload) if signature else "0" * 64
+                reply += f"X-Link-Mac: {mac}\r\n".encode()
         stream.write(reply + b"\r\n" + payload)
         return body
 

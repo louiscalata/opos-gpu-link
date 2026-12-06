@@ -12,6 +12,7 @@ from pathlib import Path
 from gpu_link_network_mode import PAIRING_VERSION
 from gpu_link_network_pin import CorruptPairingError, PairingRecord, PinKeyStore
 from gpu_link_wireless_listener import CERT_LIMIT, TrustedPhone, certificate_der
+from opos import gpu_link_proto as proto
 
 
 class WirelessPairings:
@@ -19,11 +20,15 @@ class WirelessPairings:
         self.path = state_dir / "wireless-pairings"
         self.records = PinKeyStore(self.path, protector)
 
+    @staticmethod
+    def _matches_identity(record):
+        return record.instance_id in (record.pin, proto.pc_id(record.key))
+
     def save(self, certificate: bytes, record: PairingRecord):
         """Save after owner approval. The protected record commits trust."""
         record.validate()
         pin = hashlib.sha256(certificate).hexdigest()
-        if (pin != record.pin or pin != record.instance_id or record.pairing_version != PAIRING_VERSION
+        if (pin != record.pin or not self._matches_identity(record) or record.pairing_version != PAIRING_VERSION
                 or not 0 < len(certificate) <= CERT_LIMIT):
             raise CorruptPairingError("Wireless certificate and pairing do not match")
         pem = ssl.DER_cert_to_PEM_cert(certificate)
@@ -48,7 +53,7 @@ class WirelessPairings:
         records, _ = self.records.list_records()
         phones = {}
         for pin, record in records.items():
-            if record.instance_id != pin or record.pairing_version != PAIRING_VERSION:
+            if not self._matches_identity(record) or record.pairing_version != PAIRING_VERSION:
                 continue
             try:
                 certificate = certificate_der(self.path / f"{pin}.pem")

@@ -53,3 +53,26 @@ class WirelessCliTest(unittest.TestCase):
         self.assertIs(worker.call_args.args[0], session)
         worker.return_value.run.assert_called_once_with(session.stop)
         listener.close.assert_called_once()
+
+    def test_pair_dispatches_with_a_saved_usb_selection_and_never_calls_adb(self):
+        with patch.object(app, "resolve_launch_adb") as adb, patch.object(app, "KeyStore") as keys, \
+                patch.object(cli, "pair_phone", return_value=0) as pair:
+            argv = ["--wireless-pair", "--wireless-interface", "en0", "--serial", "TESTPHONE"]
+            self.assertEqual(app.main(argv, data_dir=Path(".")), 0)
+        adb.assert_not_called()
+        self.assertEqual(keys.call_args.args[1], "TESTPHONE")
+        self.assertEqual(pair.call_args.args[3](), keys.return_value.load.return_value)
+        keys.return_value.load.assert_called_once_with()
+
+    def test_pair_requires_an_existing_usb_record_before_starting_listener(self):
+        args = app.arguments(["--wireless-pair", "--wireless-interface", "en0", "--serial", "TESTPHONE"])
+        with patch.object(cli, "WirelessListener") as listener:
+            self.assertEqual(cli.pair_phone(args, Mock(), Mock(), Mock(return_value=None)), 2)
+        listener.assert_not_called()
+
+    def test_pair_rejects_missing_or_ambiguous_usb_selection(self):
+        argv = ["--wireless-pair", "--wireless-interface", "en0"]
+        with patch("sys.stderr"):
+            for serials in ([], ["--serial", "TESTPHONE1", "--serial", "TESTPHONE2"]):
+                with self.subTest(serials=serials), self.assertRaises(SystemExit):
+                    app.arguments([*argv, *serials])
