@@ -4,6 +4,7 @@ package os.opos.launcher;
 public final class AnswerMarkdownParserTest {
     public static void main(String[] args) {
         completedAnswers();
+        unclosedListLeadBold();
         AnswerMarkdownParser.Result mixed = AnswerMarkdownParser.parse(
                 "First **Vertex Processing** uses *light* and `**literal**`.");
         equal("First Vertex Processing uses light and **literal**.", mixed.text);
@@ -373,6 +374,116 @@ public final class AnswerMarkdownParserTest {
         equal(2, complete.lists.size());
         mark(complete, "bold", AnswerMarkdownParser.BOLD);
         mark(complete, "italic", AnswerMarkdownParser.ITALIC);
+    }
+
+    /** A model that opens bold at the start of a list item and never closes it. */
+    private static void unclosedListLeadBold() {
+        String intro = "1. **Introduction to the GPU Components";
+        String raw = "How a GPU Works: A Step-by-Step Explanation\n\n" + intro
+                + "\n\nA Graphics Processing Unit (GPU) is a specialized computer hardware.";
+        for (boolean provisional : new boolean[] {false, true}) {
+            AnswerMarkdownParser.Result result = AnswerMarkdownParser.parse(raw, true, provisional);
+            equal("How a GPU Works: A Step-by-Step Explanation\n\n1. Introduction to the GPU Components"
+                    + "\n\nA Graphics Processing Unit (GPU) is a specialized computer hardware.", result.text);
+            mark(result, "Introduction to the GPU Components", AnswerMarkdownParser.BOLD);
+            equal(1, result.marks.size());
+        }
+        // The same line as the streamed tail looks the same once it is no longer the tail.
+        AnswerMarkdownParser.Result tail = AnswerMarkdownParser.parse(intro, true, true);
+        equal("1. Introduction to the GPU Components", tail.text);
+        mark(tail, "Introduction to the GPU Components", AnswerMarkdownParser.BOLD);
+        AnswerMarkdownParser.Result bullet = AnswerMarkdownParser.parse(
+                "- **Memory bandwidth \nnext", true);
+        equal("\u2022 Memory bandwidth \nnext", bullet.text);
+        mark(bullet, "Memory bandwidth", AnswerMarkdownParser.BOLD);
+
+        // Anything that is not a plain unclosed lead-in keeps its asterisks.
+        String[][] literals = {
+            {"1. **Intro *x\nnext", "1. **Intro *x\nnext"},
+            {"- use **kwargs and `x`\nnext", "\u2022 use **kwargs and x\nnext"},
+            {"- ** spaced\nnext", "\u2022 ** spaced\nnext"},
+            {"- 2 ** 3\nnext", "\u2022 2 ** 3\nnext"},
+            {"- a **b\nnext", "\u2022 a **b\nnext"},
+            {"**plain paragraph\nnext", "**plain paragraph\nnext"},
+        };
+        for (String[] literal : literals) {
+            AnswerMarkdownParser.Result result = AnswerMarkdownParser.parse(literal[0], true, false);
+            equal(literal[1], result.text);
+            for (AnswerMarkdownParser.Mark mark : result.marks) {
+                if (mark.kind == AnswerMarkdownParser.BOLD) throw new AssertionError("Bold: " + literal[0]);
+            }
+        }
+        // A bold span that does close on a later line, or sits inside code, is left to the parser.
+        for (boolean provisional : new boolean[] {false, true}) {
+            AnswerMarkdownParser.Result spanning = AnswerMarkdownParser.parse(
+                    "- **bold\ncontinued**\nend", true, provisional);
+            equal("\u2022 bold\ncontinued\nend", spanning.text);
+            mark(spanning, "bold\ncontinued", AnswerMarkdownParser.BOLD);
+            equal(1, spanning.marks.size());
+            AnswerMarkdownParser.Result code = AnswerMarkdownParser.parse(
+                    "`code\n- **literal\nend`\nafter", true, provisional);
+            equal("code\n\u2022 **literal\nend\nafter", code.text);
+            mark(code, "code\n\u2022 **literal\nend", AnswerMarkdownParser.CODE);
+            equal(1, code.marks.size());
+        }
+        String[][] more = {
+            {"- **", "\u2022 **"},
+            {"- **\nnext", "\u2022 **\nnext"},
+            {"- \\*\\*text\nnext", "\u2022 **text\nnext"},
+            {"- **a\\*b\nnext", "\u2022 **a*b\nnext"},
+            {"- **`code` lead\nnext", "\u2022 **code lead\nnext"},
+            {"- **a\\_b\nnext", "\u2022 **a_b\nnext"},
+            {"- **\u00a0x\nnext", "\u2022 **\u00a0x\nnext"},
+        };
+        for (String[] literal : more) {
+            AnswerMarkdownParser.Result result = AnswerMarkdownParser.parse(literal[0], true, false);
+            equal(literal[1], result.text);
+            for (AnswerMarkdownParser.Mark mark : result.marks) {
+                if (mark.kind == AnswerMarkdownParser.BOLD) throw new AssertionError("Bold: " + literal[0]);
+            }
+        }
+        // Many unclosed lead-ins in one long answer: every one is repaired.
+        StringBuilder many = new StringBuilder();
+        int items = 2_000;
+        for (int i = 0; i < items; i++) {
+            many.append(i == 0 ? "" : "\n").append("- **Step ").append(i).append(" lead");
+            many.append("\nA *second* line.");
+        }
+        AnswerMarkdownParser.Result manyResult = AnswerMarkdownParser.parse(many.toString(), true, false);
+        int bolds = 0;
+        for (AnswerMarkdownParser.Mark mark : manyResult.marks) {
+            if (mark.kind == AnswerMarkdownParser.BOLD) {
+                bolds++;
+                if (manyResult.text.substring(mark.start, mark.end).contains("*")) {
+                    throw new AssertionError("Asterisks inside a bold lead-in");
+                }
+            }
+        }
+        equal(items, bolds);
+        mark(manyResult, "Step 1999 lead", AnswerMarkdownParser.BOLD);
+        mark(manyResult, "second", AnswerMarkdownParser.ITALIC);
+        // The streaming last line is the inline parser's: a non-breaking space after the stars keeps them.
+        AnswerMarkdownParser.Result streamingTail = AnswerMarkdownParser.parse("- **\u00a0x", true, true);
+        equal("\u2022 **\u00a0x", streamingTail.text);
+        equal(0, streamingTail.marks.size());
+        // Later lists and quotes keep their ranges once the asterisks are removed.
+        AnswerMarkdownParser.Result later = AnswerMarkdownParser.parse(
+                "- **first\n- second *italic*\n> quoted", true, false);
+        equal("\u2022 first\n\u2022 second italic\nquoted", later.text);
+        mark(later, "first", AnswerMarkdownParser.BOLD);
+        mark(later, "italic", AnswerMarkdownParser.ITALIC);
+        equal(2, later.lists.size());
+        equal(0, later.lists.get(0).start);
+        equal(8, later.lists.get(0).end);
+        equal(8, later.lists.get(1).start);
+        equal(1, later.quotes.size());
+        equal(later.text.indexOf("quoted"), later.quotes.get(0).start);
+        equal("\u2022 **x\nnext", AnswerMarkdownParser.parse("- **x\nnext", false).text);
+        AnswerMarkdownParser.Result closed = AnswerMarkdownParser.parse(
+                "1. **Introduction**: the parts\nnext", true, false);
+        equal("1. Introduction: the parts\nnext", closed.text);
+        mark(closed, "Introduction", AnswerMarkdownParser.BOLD);
+        equal(1, closed.marks.size());
     }
 
     private static void inline(String raw, String text, String styled, int kind) {
