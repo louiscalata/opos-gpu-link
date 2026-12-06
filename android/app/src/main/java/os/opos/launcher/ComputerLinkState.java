@@ -18,31 +18,41 @@ final class ComputerLinkState {
         return wireless.healthy ? Transport.WIFI : null;
     }
 
-    boolean usbOnly() {
-        return wireless.session == 0;
-    }
-
     boolean retryAllowed() {
-        return usbOnly() ? !Boolean.FALSE.equals(cable) : preferredTransport() != null;
+        return wireless.healthy || !Boolean.FALSE.equals(cable);
     }
 
-    boolean wifiUnavailable() {
-        return !usbOnly() && !retryAllowed();
+    boolean gpuCanQueue(boolean panePresent, boolean usbPaired) {
+        return usbPaired || panePresent && wifiSelected();
     }
 
     Boolean linkSignal() {
-        return preferredTransport() == Transport.WIFI ? Boolean.TRUE
-                : wifiUnavailable() ? null : cable;
+        if (wifiSelected()) return Boolean.TRUE;
+        return cable;
     }
 
     boolean usbDisconnected() {
-        return usbOnly() && Boolean.FALSE.equals(cable);
+        return !wireless.healthy && Boolean.FALSE.equals(cable);
+    }
+
+    Transport answerTransport(String pane, String id) {
+        if (!PaneKeys.pc(pane)) return null;
+        if ((id == null || id.isEmpty()) && wifiSelected()) return null;
+        // The wireless client claims its work before publication. Existing answers use USB.
+        return wireless.ownsAnswer(pane, id) ? Transport.WIFI : Transport.USB;
+    }
+
+    boolean wifiInterrupted(String pane, String id) {
+        return wireless.interrupted(pane, id);
+    }
+
+    Boolean answerSignal(String pane, String id) {
+        if (answerTransport(pane, id) == Transport.WIFI) return !wifiInterrupted(pane, id);
+        return cable;
     }
 
     Transport pauseTransport(String pane, String id) {
-        if (!PaneKeys.pc(pane)) return null;
-        if (wireless.interrupted(pane, id) || wifiUnavailable()) return Transport.WIFI;
-        return usbDisconnected() ? Transport.USB : null;
+        return Boolean.FALSE.equals(answerSignal(pane, id)) ? answerTransport(pane, id) : null;
     }
 
     boolean wifiSelected() {

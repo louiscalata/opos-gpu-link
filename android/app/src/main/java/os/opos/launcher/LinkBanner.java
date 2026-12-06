@@ -23,8 +23,8 @@ final class LinkBanner {
     }
 
     static ComputerLinkState.Transport pausedTransport(ComputerLinkState link,
-            boolean computerWorkVisible, boolean wifiPaused) {
-        if (wifiPaused) return ComputerLinkState.Transport.WIFI;
+            boolean computerWorkVisible, ComputerLinkState.Transport pausedWork) {
+        if (pausedWork != null) return pausedWork;
         return showBanner(link.linkSignal(), computerWorkVisible)
                 ? ComputerLinkState.Transport.USB : null;
     }

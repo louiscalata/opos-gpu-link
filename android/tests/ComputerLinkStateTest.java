@@ -33,17 +33,28 @@ public final class ComputerLinkStateTest {
         equal(WIFI, new ComputerLinkState(null, true, health.snapshot()).preferredTransport());
         check(!PcPausePolicy.paused("gpu", "answering", "answer-1", both));
         check(!PcPausePolicy.paused("gpu", "answering", "answer-1", wifi));
-        equal(null, LinkBanner.pausedTransport(wifi, true, false));
+        equal(null, LinkBanner.pausedTransport(wifi, true, null));
+
+        checkUsbAnswerKeepsItsTransport(health.snapshot());
 
         health.disconnected(first);
+        checkUsbParity(health.snapshot());
+        ComputerLinkState warming = new ComputerLinkState(true, false, health.snapshot());
+        equal(null, warming.preferredTransport());
+        check(warming.gpuCanQueue(true, true));
+        check(!warming.gpuCanQueue(true, false));
+        check(warming.retryAllowed());
+        equal(null, warming.pauseTransport("gpu", "usb-answer"));
+        equal(WIFI, warming.pauseTransport("gpu", "answer-1"));
         ComputerLinkState dropped = new ComputerLinkState(false, false, health.snapshot());
         check(PcPausePolicy.paused("gpu", "answering", "answer-1", dropped));
         check(!PcPausePolicy.paused("gpu", "done", "answer-1", dropped));
         check(!PcPausePolicy.paused("phone", "answering", "answer-1", dropped));
         check(!RetryControls.transportEnabled("gpu", dropped, true, true, false, false));
         check(RetryControls.transportEnabled("phone", dropped, true, true, false, false));
-        boolean wifiPaused = PcPausePolicy.wifiPaused("gpu", "answering", "answer-1", dropped);
-        equal(WIFI, LinkBanner.pausedTransport(dropped, true, wifiPaused));
+        check(PcPausePolicy.wifiPaused("gpu", "answering", "answer-1", dropped));
+        equal(WIFI, LinkBanner.pausedTransport(dropped, true,
+                dropped.pauseTransport("gpu", "answer-1")));
         equal(R.string.wifi_drop_recovery, PcPausePolicy.wifiRecoveryPrompt());
         equal("The Wi-Fi link dropped. Retry, or connect the USB cable.",
                 TestStrings.string("wifi_drop_recovery"));
@@ -63,10 +74,47 @@ public final class ComputerLinkStateTest {
         check(PcPausePolicy.wifiPaused("gpu", "answering", "answer-1", reconnected));
         check(RetryControls.transportEnabled("gpu", reconnected, true, true, false, false));
         check(health.claimAnswer(next, "gpu", "answer-2"));
-        check(RetryControls.transportEnabled("gpu", reconnected, true, true, false, false));
-        check(!PcPausePolicy.paused("gpu", "answering", "answer-2",
-                new ComputerLinkState(false, false, health.snapshot())));
+        check(health.claimAnswer(next, "g1", "answer-1"));
+        check(!health.claimAnswer(next, "gpu", "answer-1"));
+        WirelessLinkHealth.Snapshot latest = health.snapshot();
+        check(latest.interrupted("gpu", "answer-1"));
+        check(!latest.interrupted("g1", "answer-1"));
+        check(!latest.interrupted("gpu", "answer-2"));
+        ComputerLinkState afterNewClaim = new ComputerLinkState(false, false, latest);
+        check(PcPausePolicy.wifiPaused("gpu", "answering", "answer-1", afterNewClaim));
+        check(!PcPausePolicy.paused("gpu", "answering", "answer-2", afterNewClaim));
         System.out.println("ComputerLinkStateTest: OK");
+    }
+
+    private static void checkUsbAnswerKeepsItsTransport(WirelessLinkHealth.Snapshot wifi) {
+        String id = "usb-answer";
+        ComputerLinkState both = new ComputerLinkState(true, true, wifi);
+        equal(USB, both.answerTransport("gpu", id));
+        equal(Boolean.TRUE, both.answerSignal("gpu", id));
+        check(!PcPausePolicy.paused("g1", "answering", id, both));
+
+        ComputerLinkState unplugged = new ComputerLinkState(false, false, wifi);
+        equal(WIFI, unplugged.preferredTransport());
+        equal(Boolean.TRUE, unplugged.linkSignal());
+        equal(USB, unplugged.answerTransport("gpu", id));
+        equal(Boolean.FALSE, unplugged.answerSignal("gpu", id));
+        equal(USB, unplugged.pauseTransport("gpu", id));
+        check(PcPausePolicy.paused("g1", "answering", id, unplugged));
+        check(!PcPausePolicy.wifiPaused("g1", "answering", id, unplugged));
+        equal(USB, LinkBanner.pausedTransport(unplugged, true,
+                unplugged.pauseTransport("gpu", id)));
+        check(!PcPausePolicy.paused("gpu", "answering", "answer-1", unplugged));
+        AnswerTimingPolicy timing = new AnswerTimingPolicy();
+        timing.observe("gpu", "answering", id, both.answerSignal("gpu", id), 0);
+        check(!timing.interrupted(id));
+        timing.observe("gpu", "answering", id, unplugged.answerSignal("gpu", id), 10);
+        check(timing.interrupted(id));
+        equal(10L, timing.pauseMs(id, 20));
+
+        LaneHealth laneHealth = new LaneHealth();
+        laneHealth.observeCable(false, 0);
+        equal(LaneHealth.Status.PAUSED, laneHealth.observe("gpu", id, "answering",
+                null, 0, "", "Question", true, 0, unplugged).status);
     }
 
     private static void checkUsbParity(WirelessLinkHealth.Snapshot absent) {
@@ -81,13 +129,13 @@ public final class ComputerLinkStateTest {
                                 link.linkSignal()));
                 for (boolean visible : new boolean[]{false, true}) {
                     equal(LinkBanner.showBanner(cable, visible) ? USB : null,
-                            LinkBanner.pausedTransport(link, visible, false));
+                            LinkBanner.pausedTransport(link, visible, null));
                 }
                 for (String pane : List.of("phone", "gpu", "g1")) {
                     for (String state : List.of("waiting", "queued", "loading", "answering",
                             "paused", "done", "failed", "cancelled", "")) {
                         equal(PcPausePolicy.paused(pane, state, cable),
-                                PcPausePolicy.paused(pane, state, "answer-1", link));
+                                PcPausePolicy.paused(pane, state, "usb-parity-answer", link));
                     }
                     for (int flags = 0; flags < 16; flags++) {
                         boolean ready = (flags & 1) != 0;

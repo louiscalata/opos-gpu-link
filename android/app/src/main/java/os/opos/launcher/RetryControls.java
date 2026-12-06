@@ -20,6 +20,10 @@ final class RetryControls {
         return laneEnabled(pane, link.retryAllowed(), laneReady, reachable, acting, quitting);
     }
 
+    static boolean allowsSubmission(String pane, String id, boolean automatic, ComputerLinkState link) {
+        return !automatic || !link.wifiInterrupted(pane, id);
+    }
+
     static void mirrorLaneRetry(Button inspector, Button lane, boolean offline) {
         boolean visible = lane != null && lane.getVisibility() == View.VISIBLE;
         inspector.setVisibility(visible ? View.VISIBLE : View.GONE);

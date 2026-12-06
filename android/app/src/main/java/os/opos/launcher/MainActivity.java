@@ -223,12 +223,7 @@ public final class MainActivity extends Activity {
             if (!CABLE_SNAPSHOTS.observe(observed)) return;
             awaitingReplugSnapshot = observed;
             cableConnected = observed;
-            ComputerLinkState transport = computerLink();
-            if (transport.usbOnly()) {
-                laneHealth.observeCable(observed, SystemClock.elapsedRealtime());
-            } else {
-                laneHealth.observeCable(transport.linkSignal(), SystemClock.elapsedRealtime());
-            }
+            laneHealth.observeCable(observed, SystemClock.elapsedRealtime());
             if (!observed) {
                 lastGoodPcAtMs = 0;
                 lastPcLiveAtMs = 0;
@@ -2071,10 +2066,14 @@ public final class MainActivity extends Activity {
     }
 
     private String pausePrompt(String pane) {
-        if (wifiPaused(pane, answerOf(snapshot, pane))) {
+        JSONObject answer = answerOf(snapshot, pane);
+        ComputerLinkState transport = computerLink();
+        if (pausedTransport(pane, answer, transport) == ComputerLinkState.Transport.WIFI) {
             return getString(PcPausePolicy.wifiRecoveryPrompt());
         }
-        return getString(PaneKeys.pc(pane) && !Boolean.TRUE.equals(computerLink().linkSignal())
+        Boolean signal = answer == null ? transport.linkSignal()
+                : transport.answerSignal(pane, answer.optString("id"));
+        return getString(PaneKeys.pc(pane) && !Boolean.TRUE.equals(signal)
                 ? R.string.lane_reconnect_prompt : R.string.lane_resume_prompt);
     }
 
@@ -4650,8 +4649,7 @@ public final class MainActivity extends Activity {
             JSONObject view = paneOf(data, pane);
             boolean laneReady = "gpu".equals(pane) ? gpuCanQueue(view, transport)
                     : view != null && view.optBoolean("ready");
-            ready.put(pane, laneReady
-                    && (!PaneKeys.pc(pane) || transport.usbOnly() || transport.retryAllowed()));
+            ready.put(pane, laneReady);
         }
         return ready;
     }
@@ -4799,7 +4797,8 @@ public final class MainActivity extends Activity {
         setOffline(true);
         updateNoSelectionCard();
         stopWaitingForId = false;
-        boolean pcPaused = computerLink().usbDisconnected() && hasVisiblePcWork();
+        ComputerLinkState transport = computerLink();
+        boolean pcPaused = transport.usbDisconnected() && hasVisiblePcWork();
         setMainStatus(getString(R.string.phone_unreachable));
         updateModelSelectionRows();
         if (infoDialog != null && infoDialog.isShowing()) {
@@ -4816,10 +4815,11 @@ public final class MainActivity extends Activity {
             }
         } else {
             for (PaneViews pane : paneViews.values()) {
-                boolean wifiPaused = wifiPaused(pane.pane, answerOf(snapshot, pane.pane));
-                if (wifiPaused || pcPaused && PaneKeys.pc(pane.pane)
-                        && (open(answerOf(snapshot, pane.pane))
-                        || isPausedDateline(pane))) {
+                JSONObject answer = answerOf(snapshot, pane.pane);
+                ComputerLinkState.Transport paused = pausedTransport(pane.pane, answer, transport);
+                boolean wifiPaused = paused == ComputerLinkState.Transport.WIFI;
+                if (wifiPaused || transport.wifiSelected() && paused == ComputerLinkState.Transport.USB
+                        || pcPaused && PaneKeys.pc(pane.pane) && (open(answer) || isPausedDateline(pane))) {
                     setWaitingLayout(pane, false);
                     setLaneState(pane.state, pane.card, wifiPaused
                             ? getString(R.string.wifi_answer_paused) : pcWords(R.string.gpu_paused));
@@ -5137,10 +5137,11 @@ public final class MainActivity extends Activity {
             if (!paneViews.containsKey(pane)) paneViews.put(pane, createExtraArticle(pane));
         }
         List<String> available = paneNames(data);
+        ComputerLinkState transport = computerLink();
         List<String> chosen = displayPinned && !displayedPanes.isEmpty()
                 ? displayedPanes : PcPausePolicy.visiblePanes(paneOrder,
                 laneSelection.selected(available, readyPanes(data)),
-                hasWifiPausedWork() ? Boolean.FALSE : computerLink().linkSignal());
+                pausedWorkTransport(transport) != null ? Boolean.FALSE : transport.linkSignal());
         List<String> desired = new ArrayList<>();
         if (chosen.contains("gpu")) desired.add("gpu");
         if (chosen.contains("phone")) desired.add("phone");
@@ -6164,7 +6165,8 @@ public final class MainActivity extends Activity {
                 : answerWords(paneName, state, id, answerText, failureCode);
         ComputerLinkState transport = computerLink();
         DeviceLayoutPolicy.SnapshotState projection = DeviceLayoutPolicy.snapshotState(
-                transport.linkSignal(), pcConnection(snapshot.optJSONObject("gpu")) == Connection.CONNECTED,
+                transport.answerSignal(paneName, id),
+                pcConnection(snapshot.optJSONObject("gpu")) == Connection.CONNECTED,
                 "paused".equals(state) || PcPausePolicy.paused(paneName, state, id, transport),
                 "failed".equals(state), "answering".equals(state));
         boolean pcPaused = PaneKeys.pc(paneName) && "Paused".equals(projection.lane);
@@ -6430,8 +6432,9 @@ public final class MainActivity extends Activity {
         if (!shown.contains("gpu")) gpuWork = null;
         ComputerLinkState transport = computerLink(gpu);
         Connection connection = pcConnection(gpu);
-        boolean wifiPaused = hasWifiPausedWork();
-        boolean pcPaused = pausedAfterFreshSnapshot || wifiPaused
+        ComputerLinkState.Transport pausedWork = pausedWorkTransport(transport);
+        boolean wifiPaused = pausedWork == ComputerLinkState.Transport.WIFI;
+        boolean pcPaused = pausedAfterFreshSnapshot || pausedWork != null
                 || transport.usbDisconnected() && (pcOpen || hasVisiblePcWork());
         boolean pcError = offline || pc != null && "error".equals(pc.optString("state"));
         DeviceLayoutPolicy.SnapshotState linkState = DeviceLayoutPolicy.snapshotState(
@@ -6447,7 +6450,7 @@ public final class MainActivity extends Activity {
         String line;
         if (wifiPaused) {
             line = getString(PcPausePolicy.wifiRecoveryPrompt());
-        } else if (transport.usbDisconnected()) {
+        } else if (pausedWork == ComputerLinkState.Transport.USB || transport.usbDisconnected()) {
             line = pcOpen || hasVisiblePcWork() ? getString(R.string.paused_plug_cable)
                     : getString(R.string.info_usb_disconnected);
         } else if (checkingUsbReplug()) {
@@ -6561,14 +6564,15 @@ public final class MainActivity extends Activity {
         if (name.isEmpty()) name = ComputerWords.title(ComputerWords.current());
         boolean errorState = offline || pc != null && "error".equals(pc.optString("state"));
         ComputerLinkState transport = computerLink(gpu);
+        ComputerLinkState.Transport pausedWork = pausedWorkTransport(transport);
         DeviceLayoutPolicy.SnapshotState projection = suppliedProjection == null
                 ? DeviceLayoutPolicy.snapshotState(
-                transport.linkSignal(), linkConnected, pausedAfterFreshSnapshot || hasWifiPausedWork()
+                transport.linkSignal(), linkConnected, pausedAfterFreshSnapshot || pausedWork != null
                         || transport.usbDisconnected() && hasVisiblePcWork(), errorState,
                 hasVisibleStreamingPcAnswer()) : suppliedProjection;
         deviceLinkState = projection.band;
-        deviceLinkUsesWifi = transport.wifiSelected() || transport.wifiUnavailable()
-                || deviceLinkState == DeviceLayoutPolicy.LinkState.PAUSED && hasWifiPausedWork();
+        deviceLinkUsesWifi = deviceLinkState == DeviceLayoutPolicy.LinkState.PAUSED && pausedWork != null
+                ? pausedWork == ComputerLinkState.Transport.WIFI : transport.wifiSelected();
         setIfChanged(deviceComputerName, name);
         if (deviceLinkUsesWifi) {
             setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState, true)));
@@ -6742,8 +6746,9 @@ public final class MainActivity extends Activity {
     private void renderCableBanner(boolean computerWorkVisible) {
         if (cableBanner == null) return;
         String noun = ComputerWords.current();
+        ComputerLinkState transport = computerLink();
         ComputerLinkState.Transport paused = LinkBanner.pausedTransport(
-                computerLink(), computerWorkVisible, hasWifiPausedWork());
+                transport, computerWorkVisible, pausedWorkTransport(transport));
         if (!coverMode && paused != null) {
             boolean wifi = paused == ComputerLinkState.Transport.WIFI;
             cableBanner.setVisibility(View.VISIBLE);
@@ -6880,9 +6885,7 @@ public final class MainActivity extends Activity {
     }
 
     private Boolean pauseSignal(String pane, JSONObject answer) {
-        ComputerLinkState transport = computerLink();
-        return PcPausePolicy.wifiPaused(pane, textField(answer, "state"),
-                textField(answer, "id"), transport) ? Boolean.FALSE : transport.linkSignal();
+        return computerLink().answerSignal(pane, textField(answer, "id"));
     }
 
     private boolean wifiPaused(String pane, JSONObject answer) {
@@ -6890,21 +6893,27 @@ public final class MainActivity extends Activity {
                 textField(answer, "id"), computerLink());
     }
 
-    private boolean hasWifiPausedWork() {
-        ComputerLinkState transport = computerLink();
-        if (transport.usbOnly()) return false;
+    private static ComputerLinkState.Transport pausedTransport(
+            String pane, JSONObject answer, ComputerLinkState transport) {
+        if (!open(answer)) return null;
+        return transport.pauseTransport(pane, textField(answer, "id"));
+    }
+
+    private ComputerLinkState.Transport pausedWorkTransport(ComputerLinkState transport) {
+        ComputerLinkState.Transport pausedWork = null;
         for (String pane : paneOrder) {
             JSONObject answer = answerOf(snapshot, pane);
-            if (answerShown(pane, answer) && PcPausePolicy.wifiPaused(pane,
-                    textField(answer, "state"), textField(answer, "id"), transport)) return true;
+            if (!answerShown(pane, answer)) continue;
+            ComputerLinkState.Transport paused = pausedTransport(pane, answer, transport);
+            if (paused == ComputerLinkState.Transport.WIFI) return paused;
+            if (paused == ComputerLinkState.Transport.USB && transport.wifiSelected()) pausedWork = paused;
         }
-        return false;
+        return pausedWork;
     }
 
     private Connection pcConnection(JSONObject gpu) {
         ComputerLinkState transport = computerLink(gpu);
         if (transport.wifiSelected()) return Connection.CONNECTED;
-        if (transport.wifiUnavailable() && reachable && gpu != null) return Connection.DISCONNECTED;
         return usbConnection(gpu);
     }
 
@@ -7511,9 +7520,8 @@ public final class MainActivity extends Activity {
     }
 
     private boolean gpuCanQueue(JSONObject gpu, ComputerLinkState transport) {
-        if (transport.wifiSelected()) return gpu != null;
         JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
-        return link != null && link.optJSONObject("pc") != null;
+        return transport.gpuCanQueue(gpu != null, link != null && link.optJSONObject("pc") != null);
     }
 
     private void updateButtons() {
@@ -7696,7 +7704,7 @@ public final class MainActivity extends Activity {
     private void updateLaneRetry(JSONObject data) {
         long now = SystemClock.elapsedRealtime();
         ComputerLinkState transport = computerLink(data == null ? null : data.optJSONObject("gpu"));
-        laneHealth.observeCable(transport.linkSignal(), now);
+        laneHealth.observeCable(cableConnected, now);
         Map<String, Boolean> ready = readyPanes(data);
         String autoPane = null;
         String cancelledCoverAnswer = "";
@@ -7722,12 +7730,9 @@ public final class MainActivity extends Activity {
             laneRetryReady.put(pane, laneReady);
             String question = answer.optString("question");
             String state = answer.optString("state");
-            boolean wifiPaused = PcPausePolicy.wifiPaused(pane, state, id, transport);
-            LaneHealth.Verdict verdict = wifiPaused
-                    ? new LaneHealth.Verdict(LaneHealth.Status.PAUSED, true, false)
-                    : laneHealth.observe(pane, id, state, answer.optString("error"),
+            LaneHealth.Verdict verdict = laneHealth.observe(pane, id, state, answer.optString("error"),
                     answer.optLong("bytes", answer.optString("text").length()),
-                    answer.optString("text"), question, laneReady, now);
+                    answer.optString("text"), question, laneReady, now, transport);
             if (!verdict.retryVisible) {
                 positionStoppedRetry(pane, button, false);
                 button.setVisibility(View.GONE);
@@ -7828,12 +7833,10 @@ public final class MainActivity extends Activity {
      */
     private void retryLane(String pane, boolean automatic) {
         if (snapshot == null || !reachable || isBusy() || quitting) return;
-        ComputerLinkState transport = computerLink();
-        if (!transport.usbOnly() && PaneKeys.pc(pane) && !transport.retryAllowed()) return;
         JSONObject answer = answerOf(snapshot, pane);
-        if (automatic && wifiPaused(pane, answer)) return;
         if (answer == null || answer.optString("id").isEmpty()) return;
         String oldId = answer.optString("id");
+        if (!RetryControls.allowsSubmission(pane, oldId, automatic, computerLink())) return;
         String question = answer.optString("question");
         if (automatic && FollowUpPolicy.bareFollowUp(
                 FollowUpPolicy.originalQuestion(question, lastSubmittedQuestion))) return;
