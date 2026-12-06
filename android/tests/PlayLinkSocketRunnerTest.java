@@ -40,6 +40,7 @@ public final class PlayLinkSocketRunnerTest {
         checkQueuedRecordDuringResponse();
         checkBufferedRequestAtCompletion(true);
         checkBufferedRequestAtCompletion(false);
+        checkCopiedHeaderAtCompletion();
         checkQueueExpiry();
         checkPollRecoveryAndShutdown();
         checkStopRace();
@@ -143,6 +144,49 @@ public final class PlayLinkSocketRunnerTest {
             test.readers.jobs.remove().run();
             check(test.fixture.responseCompleted && test.fixture.requests == 1 && test.handlers.jobs.isEmpty(),
                     "the buffered request never reaches a handler");
+        }
+    }
+
+    private static void checkCopiedHeaderAtCompletion() throws Exception {
+        try (var test = new Harness()) {
+            byte[] commit = PlayEnrolFrameTest.message("commit", new byte[] {'x'}, PlayEnrolFrameTest.SECRET);
+            byte[] reveal = PlayEnrolFrameTest.message("reveal", PlayEnrolFrameTest.SECRET, PlayEnrolFrameTest.SECRET);
+            byte[] next = PlayTlsTransportTest.record(enrolment(reveal));
+            var socket = new Client(PlayTlsTransportTest.join(PlayTlsTransportTest.record(new byte[0]),
+                    PlayTlsTransportTest.record(enrolment(commit)), next));
+            test.fixture.pairing = true;
+            test.fixture.listener.openWindow(PlayLinkListener.REVEAL_MS);
+            var copied = new CountDownLatch(1);
+            var resume = new CountDownLatch(1);
+            socket.afterRead = () -> {
+                if (socket.source.available() == next.length - PlayTlsTransport.HEADER_BYTES) {
+                    copied.countDown();
+                    await(resume);
+                }
+            };
+            test.accept(socket);
+            test.handshakes.jobs.remove().run();
+            var reader = new FutureTask<Void>(test.readers.jobs.remove(), null);
+            new Thread(reader).start();
+            try {
+                await(copied);
+                var response = new FutureTask<Void>(socket.runHandler, null);
+                var writer = new Thread(response);
+                writer.start();
+                long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PlayLinkListener.WRITE_MS);
+                // Wait for completion to reach the reader's lock, or to pass it on the unfixed transport.
+                while (!response.isDone() && writer.getState() != Thread.State.WAITING) {
+                    check(System.nanoTime() < deadline, "writer did not reach response completion");
+                    Thread.yield();
+                }
+                resume.countDown();
+                response.get(PlayLinkListener.WRITE_MS, TimeUnit.MILLISECONDS);
+                reader.get(PlayLinkListener.WRITE_MS, TimeUnit.MILLISECONDS);
+                check(test.fixture.responseCompleted && socket.isClosed() && test.fixture.requests == 1
+                        && test.handlers.jobs.isEmpty(), "a request with a copied TLS header must be rejected");
+            } finally {
+                resume.countDown();
+            }
         }
     }
 
@@ -251,6 +295,7 @@ public final class PlayLinkSocketRunnerTest {
                 if (pairing) {
                     requests++;
                     check(PlayEnrolFrame.parse(body).step() == PlayEnrolFrame.Step.COMMIT, "unexpected pairing step");
+                    issueNp(socket);
                     try { writer.write(new byte[] {1}); }
                     catch (IOException expected) { return false; }
                     responseCompleted = true;
@@ -270,6 +315,10 @@ public final class PlayLinkSocketRunnerTest {
         List<PeerAdmission.Interface> interfaces() {
             if (interfacesUnavailable) throw new IllegalStateException("interfaces unavailable");
             return List.of(owner);
+        }
+
+        private void issueNp(PlayLinkListener.SocketPort socket) {
+            listener.npIssued(socket);
         }
     }
 
@@ -407,6 +456,7 @@ public final class PlayLinkSocketRunnerTest {
         final ByteArrayInputStream source;
         Runnable runHandler = () -> { };
         Runnable beforeRead = () -> { };
+        Runnable afterRead = () -> { };
         Runnable afterUnwrap = () -> { };
         Runnable onClose = () -> { };
         OutputStream output = OutputStream.nullOutputStream();
@@ -415,7 +465,9 @@ public final class PlayLinkSocketRunnerTest {
             @Override public int read(byte[] bytes, int offset, int length) {
                 beforeRead.run();
                 if (source.available() == 0 && !isClosed()) runHandler.run();
-                return source.read(bytes, offset, length);
+                int count = source.read(bytes, offset, length);
+                afterRead.run();
+                return count;
             }
         };
 

@@ -9,6 +9,7 @@ import java.nio.ByteBuffer;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.IntConsumer;
 import java.util.function.LongSupplier;
 import javax.net.ssl.SSLEngine;
@@ -28,8 +29,8 @@ final class PlayTlsTransport {
     private ByteBuffer incoming;
     private ByteBuffer outgoing;
     private final Object outputLock = new Object();
-    // Order delivery of request bytes against response completion without locking across socket I/O.
-    private final Object deliveryLock = new Object();
+    // Let a queued response completion run before the reader retries an idle socket.
+    private final ReentrantLock deliveryLock = new ReentrantLock(true);
     private ByteBuffer plaintext;
     private InputStream input;
     private int recordBytes = HEADER_BYTES;
@@ -89,11 +90,14 @@ final class PlayTlsTransport {
             }
             applicationData = true;
             int count = Math.min(bytes.length, plaintext.remaining());
-            synchronized (deliveryLock) {
+            deliveryLock.lock();
+            try {
                 if (socket.isClosed()) return -1;
                 plaintext.get(bytes, 0, count);
                 updateBufferedInput();
                 deliver.accept(count);
+            } finally {
+                deliveryLock.unlock();
             }
             return count;
         } catch (SocketTimeoutException timeout) {
@@ -159,12 +163,15 @@ final class PlayTlsTransport {
                         var state = engine.getHandshakeStatus();
                         if (!wrap(source, state)) throw new EOFException("TLS output closed");
                     }
-                    writeRemaining(remaining);
-                    if (!pending.getAndSet(false) || socket.isClosed()) {
-                        throw new SocketTimeoutException("TLS write deadline expired");
-                    }
-                    synchronized (deliveryLock) {
+                    deliveryLock.lock();
+                    try {
+                        writeRemaining(remaining);
+                        if (!pending.getAndSet(false) || socket.isClosed()) {
+                            throw new SocketTimeoutException("TLS write deadline expired");
+                        }
                         complete.run();
+                    } finally {
+                        deliveryLock.unlock();
                     }
                 }
             } finally {
@@ -224,21 +231,32 @@ final class PlayTlsTransport {
     private boolean readRecord(LongSupplier remaining) throws IOException {
         if (recordReady) return true;
         while (incoming.position() < recordBytes) {
-            if (remaining != null) {
-                long millis = remaining.getAsLong();
-                if (millis <= 0) throw new SocketTimeoutException("TLS read deadline expired");
-                socket.setSoTimeout((int) Math.min(Integer.MAX_VALUE, millis));
-            }
+            // Before the first delivery there is no response, and partial records are already pending.
+            boolean firstRead = applicationData && incoming.position() == 0;
+            long millis = remaining == null ? Long.MAX_VALUE : remaining.getAsLong();
+            if (millis <= 0) throw new SocketTimeoutException("TLS read deadline expired");
+            // An idle read must yield to completion even if the peer is waiting for the response.
+            if (firstRead) socket.setSoTimeout(1);
+            else if (remaining != null) socket.setSoTimeout((int) Math.min(Integer.MAX_VALUE, millis));
             int length = recordBytes - incoming.position();
             if (!applicationData) length = Math.min(length, MAX_HANDSHAKE_BYTES - preRequestBytes + 1);
-            int count = input.read(incoming.array(), incoming.position(), length);
+            int count;
+            if (firstRead) {
+                deliveryLock.lock();
+                try {
+                    if (socket.isClosed()) return false;
+                    count = readAndPublish(length);
+                } finally {
+                    deliveryLock.unlock();
+                }
+            } else {
+                count = readAndPublish(length);
+            }
             if (count < 0) {
                 if (incoming.position() == 0) return false;
                 throw new EOFException("Truncated TLS record");
             }
             if (count == 0) throw new IOException("TLS socket read made no progress");
-            // Keep input pending across unwrap until the reader publishes the resulting plaintext state.
-            bufferedInput = true;
             if (!applicationData) {
                 preRequestBytes += count;
                 if (preRequestBytes > MAX_HANDSHAKE_BYTES) throw new SSLException("TLS pre-request byte limit exceeded");
@@ -252,6 +270,13 @@ final class PlayTlsTransport {
         incoming.flip();
         recordReady = true;
         return true;
+    }
+
+    private int readAndPublish(int length) throws IOException {
+        int count = input.read(incoming.array(), incoming.position(), length);
+        // Keep input pending across unwrap until the reader publishes the resulting plaintext state.
+        if (count > 0) bufferedInput = true;
+        return count;
     }
 
     private void updateBufferedInput() {
