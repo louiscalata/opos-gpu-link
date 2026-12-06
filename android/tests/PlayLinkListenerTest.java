@@ -33,6 +33,30 @@ public final class PlayLinkListenerTest {
                 .getBytes(java.nio.charset.StandardCharsets.US_ASCII);
     }
 
+    private static final String PLAY_ENROL = "/v1/play/enrol";
+    private static final byte[] COMMIT = PlayEnrolFrameTest.message("commit", new byte[] {'x'}, PlayEnrolFrameTest.SECRET);
+    private static final byte[] REVEAL = PlayEnrolFrameTest.message("reveal", PlayEnrolFrameTest.SECRET, PlayEnrolFrameTest.SECRET);
+    private static final byte[] CONFIRM = PlayEnrolFrameTest.message("companion-confirm", PlayEnrolFrameTest.SECRET);
+    private static final byte[] SAVED = PlayEnrolFrameTest.message("companion-saved", PlayEnrolFrameTest.SECRET);
+
+    private static byte[] pairingPost(String route, byte[] body) {
+        return pairingPost(route, "application/octet-stream", body);
+    }
+
+    private static byte[] pairingPost(String route, String contentType, byte[] body) {
+        byte[] header = ("POST " + route + " HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
+                + "Content-Type: " + contentType + "\r\nContent-Length: " + body.length + "\r\n\r\n")
+                .getBytes(StandardCharsets.US_ASCII);
+        byte[] request = Arrays.copyOf(header, header.length + body.length);
+        System.arraycopy(body, 0, request, header.length, body.length);
+        return request;
+    }
+
+    private static void finishResponse(PlayLinkListener listener, Socket socket) {
+        listener.outputStarted(socket);
+        listener.responseWritten(socket);
+    }
+
     private static void rejectsDeadline(PlayLinkListener listener, long deadline) {
         try {
             listener.openWindow(deadline);
@@ -60,12 +84,12 @@ public final class PlayLinkListenerTest {
         var owner = new PeerAdmission.Interface("wlan0", PeerAdmission.Kind.WIFI, true, List.of(prefix));
         List<PeerAdmission.Interface> interfaces = List.of(owner);
         long windowDuration = 100 * PlayLinkListener.REQUEST_MS;
-        byte[] commit = post("/v1/enrol", "{}");
+        byte[] commit = pairingPost(PLAY_ENROL, COMMIT);
         PlayLinkListener listener = new PlayLinkListener(() -> now[0], () -> acceptClosed[0] = true,
                 (socket, protocols, callback) -> {
                     check(protocols.length == 1 && protocols[0].equals("TLSv1.3"));
                     handshakes.add(callback);
-        }, (socket, method, target, headers, body) -> { received.add(method + " " + target); return target.equals("/v1/enrol"); }, owner, prefix, pending, windowDuration);
+        }, (socket, method, target, headers, body) -> { received.add(method + " " + target); return target.equals(PLAY_ENROL); }, owner, prefix, pending, windowDuration);
 
         Socket outside = new Socket("192.168.2.4");
         listener.accepted(outside, interfaces);
@@ -125,7 +149,7 @@ public final class PlayLinkListenerTest {
         Socket oversized = new Socket("192.168.1.4");
         listener.accepted(oversized, interfaces);
         handshakes.get(handshakes.size() - 1).complete(true);
-        listener.read(oversized, "POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\nContent-Length: 1025\r\n\r\n".getBytes());
+        listener.read(oversized, "POST /v1/play/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\nContent-Length: 1025\r\n\r\n".getBytes());
         check(oversized.closed && received.size() == 1);
 
         rejectsDeadline(listener, now[0]);
@@ -142,28 +166,26 @@ public final class PlayLinkListenerTest {
         Socket enrol = new Socket("192.168.1.4");
         listener.accepted(enrol, interfaces);
         handshakes.get(handshakes.size() - 1).complete(true);
-        listener.read(enrol, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
-                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        listener.read(enrol, commit);
         check(!enrol.closed && received.size() == 2);
         Socket contender = new Socket("192.168.1.8");
         listener.accepted(contender, interfaces);
         handshakes.get(handshakes.size() - 1).complete(true);
-        listener.read(contender, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
-                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        listener.read(contender, commit);
         check(contender.closed && !enrol.closed);
         listener.npIssued(enrol);
         long firstDeadline = now[0] + PlayLinkListener.REVEAL_MS;
         now[0]++;
         listener.npIssued(enrol);
+        finishResponse(listener, enrol);
         now[0] = firstDeadline;
-        check(!listener.revealReceived(enrol));
+        listener.read(enrol, pairingPost(PLAY_ENROL, REVEAL));
         check(enrol.closed);
 
         Socket evicted = new Socket("192.168.1.4");
         listener.accepted(evicted, interfaces);
         handshakes.get(handshakes.size() - 1).complete(true);
-        listener.read(evicted, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
-                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        listener.read(evicted, commit);
         check(!evicted.closed);
         listener.ownerEvict();
         check(evicted.closed);
@@ -192,18 +214,15 @@ public final class PlayLinkListenerTest {
         Socket noNp = new Socket("192.168.1.4");
         listener.accepted(noNp, interfaces);
         handshakes.get(handshakes.size() - 1).complete(true);
-        listener.read(noNp, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
-                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        listener.read(noNp, commit);
         check(!noNp.closed);
-        listener.read(noNp, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
-                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        listener.read(noNp, commit);
         check(noNp.closed);
 
         Socket noIssue = new Socket("192.168.1.4");
         listener.accepted(noIssue, interfaces);
         handshakes.get(handshakes.size() - 1).complete(true);
-        listener.read(noIssue, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
-                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        listener.read(noIssue, commit);
         check(!noIssue.closed);
         now[0] += PlayLinkListener.REQUEST_MS;
         listener.poll(interfaces);
@@ -212,8 +231,7 @@ public final class PlayLinkListenerTest {
         Socket lateIssue = new Socket("192.168.1.4");
         listener.accepted(lateIssue, interfaces);
         handshakes.get(handshakes.size() - 1).complete(true);
-        listener.read(lateIssue, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
-                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        listener.read(lateIssue, commit);
         now[0] += PlayLinkListener.REQUEST_MS;
         listener.npIssued(lateIssue);
         check(lateIssue.closed);
@@ -224,14 +242,12 @@ public final class PlayLinkListenerTest {
         continuing.openWindow(now[0] + windowDuration);
         Socket sequence = new Socket("192.168.1.4");
         continuing.accepted(sequence, interfaces);
-        continuing.read(sequence, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
-                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        continuing.read(sequence, commit);
         continuing.outputStarted(sequence);
         continuing.npIssued(sequence);
+        continuing.responseWritten(sequence);
         now[0]++;
-        check(continuing.revealReceived(sequence));
-        check(!continuing.revealReceived(sequence));
-        continuing.read(sequence, "GET /v1/hello HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n\r\n".getBytes());
+        continuing.read(sequence, pairingPost(PLAY_ENROL, REVEAL));
         check(!sequence.closed);
         continuing.outputStarted(sequence);
         check(continuing.readRemaining(sequence) == PlayLinkListener.WRITE_MS);
@@ -247,12 +263,13 @@ public final class PlayLinkListenerTest {
         revealWindow.openWindow(windowEnd);
         Socket lateReveal = new Socket("192.168.1.4");
         revealWindow.accepted(lateReveal, interfaces);
-        revealWindow.read(lateReveal, ("POST /v1/enrol HTTP/1.1\r\nHost: 192.168.1.2:8767\r\n"
-                + "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}").getBytes());
+        revealWindow.read(lateReveal, commit);
         now[0]++;
         revealWindow.npIssued(lateReveal);
+        finishResponse(revealWindow, lateReveal);
         now[0] = windowEnd;
-        check(!revealWindow.revealReceived(lateReveal) && lateReveal.closed);
+        revealWindow.read(lateReveal, pairingPost(PLAY_ENROL, REVEAL));
+        check(lateReveal.closed);
         Socket lateCommit = new Socket("192.168.1.4");
         revealWindow.accepted(lateCommit, interfaces);
         revealWindow.read(lateCommit, commit);
@@ -321,9 +338,101 @@ public final class PlayLinkListenerTest {
         throwing.accepted(second, interfaces);
         try { throwing.stop(); throw new AssertionError(); } catch (IllegalStateException expected) { }
         check(first.closed && second.closed && lastClosed[0] && throwing.activeCount() == 0);
+        checkPairingSequence(owner, prefix, pending);
         checkPostRoutes(owner, prefix, pending);
         checkHttpBoundaries(owner, prefix, pending);
         System.out.println("PlayLinkListenerTest: OK");
+    }
+
+    private static void checkPairingSequence(PeerAdmission.Interface owner, PeerAdmission.Prefix prefix,
+                                             PlayLinkListener.PendingEnrolment pending) throws Exception {
+        long[] now = {0};
+        long end = PlayLinkListener.REVEAL_MS + PlayLinkListener.REQUEST_MS;
+        List<PlayEnrolFrame.Step> steps = new ArrayList<>();
+        var listener = new PlayLinkListener(() -> now[0], () -> { },
+                (socket, protocols, callback) -> callback.complete(true),
+                (socket, method, target, headers, body) -> {
+                    steps.add(PlayEnrolFrame.parse(body).step());
+                    return true;
+                }, owner, prefix, pending, end);
+        listener.openWindow(end);
+        for (var malformed : PlayEnrolFrameTest.malformedBodies().entrySet()) {
+            Socket socket = readySocket(listener, owner);
+            listener.read(socket, pairingPost(PLAY_ENROL, malformed.getValue()));
+            if (!socket.closed || !steps.isEmpty()) throw new AssertionError(malformed.getKey());
+        }
+        for (byte[] invalid : List.of(pairingPost("/v1/enrol", COMMIT), pairingPost(PLAY_ENROL, "application/json", COMMIT),
+                pairingPost(PLAY_ENROL, REVEAL))) {
+            Socket socket = readySocket(listener, owner);
+            listener.read(socket, invalid);
+            check(socket.closed && steps.isEmpty());
+        }
+
+        Socket socket = readySocket(listener, owner);
+        listener.read(socket, pairingPost(PLAY_ENROL, COMMIT));
+        listener.npIssued(socket);
+        listener.outputStarted(socket);
+        listener.read(socket, pairingPost(PLAY_ENROL, REVEAL));
+        check(socket.closed && steps.size() == 1);
+
+        socket = readySocket(listener, owner);
+        byte[] commitRequest = pairingPost(PLAY_ENROL, COMMIT);
+        byte[] coalesced = Arrays.copyOf(commitRequest, commitRequest.length * 2);
+        System.arraycopy(commitRequest, 0, coalesced, commitRequest.length, commitRequest.length);
+        listener.read(socket, coalesced);
+        check(socket.closed && steps.size() == 1);
+
+        for (byte[] invalid : List.of(COMMIT, CONFIRM)) {
+            socket = readySocket(listener, owner);
+            listener.read(socket, commitRequest);
+            listener.npIssued(socket);
+            finishResponse(listener, socket);
+            int before = steps.size();
+            listener.read(socket, pairingPost(PLAY_ENROL, invalid));
+            check(socket.closed && steps.size() == before);
+        }
+
+        steps.clear();
+        socket = readySocket(listener, owner);
+        int split = commitRequest.length - 1;
+        listener.read(socket, Arrays.copyOf(commitRequest, split));
+        check(!socket.closed && steps.isEmpty());
+        listener.read(socket, Arrays.copyOfRange(commitRequest, split, commitRequest.length));
+        listener.npIssued(socket);
+        finishResponse(listener, socket);
+        Socket other = readySocket(listener, owner);
+        listener.read(other, pairingPost(PLAY_ENROL, REVEAL));
+        check(other.closed && !socket.closed && steps.size() == 1);
+
+        listener.read(socket, pairingPost(PLAY_ENROL, REVEAL));
+        finishResponse(listener, socket);
+        now[0] = PlayLinkListener.REVEAL_MS;
+        listener.read(socket, pairingPost(PLAY_ENROL, CONFIRM));
+        finishResponse(listener, socket);
+        listener.read(socket, pairingPost(PLAY_ENROL, SAVED));
+        finishResponse(listener, socket);
+        check(!socket.closed && steps.equals(List.of(PlayEnrolFrame.Step.values())));
+        listener.read(socket, pairingPost(PLAY_ENROL, SAVED));
+        check(socket.closed && steps.equals(List.of(PlayEnrolFrame.Step.values())));
+
+        socket = readySocket(listener, owner);
+        listener.read(socket, commitRequest);
+        listener.npIssued(socket);
+        finishResponse(listener, socket);
+        listener.read(socket, pairingPost(PLAY_ENROL, REVEAL));
+        finishResponse(listener, socket);
+        int before = steps.size();
+        now[0] = end;
+        listener.read(socket, pairingPost(PLAY_ENROL, CONFIRM));
+        check(socket.closed && steps.size() == before);
+        listener.stop();
+    }
+
+    private static Socket readySocket(PlayLinkListener listener, PeerAdmission.Interface owner) throws Exception {
+        Socket socket = new Socket("192.168.1.4");
+        listener.accepted(socket, List.of(owner));
+        check(!socket.closed);
+        return socket;
     }
 
     private static void checkHttpBoundaries(PeerAdmission.Interface owner, PeerAdmission.Prefix prefix,
@@ -337,11 +446,10 @@ public final class PlayLinkListenerTest {
                 }, owner, prefix, pending, PlayLinkListener.REVEAL_MS);
         listener.openWindow(PlayLinkListener.REVEAL_MS);
         String run = "/v1/runs/0123456789abcdef0123456789abcdef/text";
-        // gpu_link.py body_limit(): enrol 1024, status/advertise/lane status 2048, text 8192, GET zero.
-        for (String target : List.of("/v1/enrol", "/v1/status", "/v1/advertise",
+        // gpu_link.py body_limit(): status/advertise/lane status 2048, text 8192, GET zero.
+        for (String target : List.of("/v1/status", "/v1/advertise",
                 "/v1/lanes/g1/status", "/v1/lanes/g2/status", "/v1/lanes/g3/status", run, "/v1/hello")) {
             int limit = switch (target) {
-                case "/v1/enrol" -> 1_024;
                 case "/v1/hello" -> 0;
                 default -> target.equals(run) ? 8_192 : 2_048;
             };

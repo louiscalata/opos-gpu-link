@@ -33,6 +33,8 @@ final class PlayLinkListener {
     // .design.md, Owner-opened pairing: five seconds from Np issuance.
     static final long REVEAL_MS = 5_000;
 
+    private static final String PLAY_ENROL = "/v1/play/enrol";
+
     interface Clock { long now(); }
     interface AcceptPort { void close(); }
     interface SocketPort {
@@ -70,7 +72,6 @@ final class PlayLinkListener {
     private long revealDeadline = Long.MAX_VALUE;
     private long npDeadline = Long.MAX_VALUE;
     private boolean npSent;
-    private boolean revealed;
 
     PlayLinkListener(Clock clock, AcceptPort acceptPort, TlsPort tls, Requests requests,
                      PeerAdmission.Interface owner, PeerAdmission.Prefix local,
@@ -148,10 +149,15 @@ final class PlayLinkListener {
             close(socket);
             return null;
         }
-        if (connection.handedOff && socket != pendingSocket) { close(socket); return null; }
+        if (bytes.length == 0) return null;
         if (connection.handedOff) {
+            if (!connection.responseWritten || socket != pendingSocket) {
+                close(socket);
+                return null;
+            }
             connection.handedOff = false;
             connection.outputStarted = false;
+            connection.responseWritten = false;
             connection.requestDeadline = clock.now() + REQUEST_MS;
             connection.headerDeadline = Math.min(connection.requestDeadline, clock.now() + HEADER_MS);
             connection.headersDone = false;
@@ -168,8 +174,7 @@ final class PlayLinkListener {
 
     synchronized void poll(List<PeerAdmission.Interface> interfaces) {
         for (Connection connection : new ArrayList<>(active.values())) {
-            if (PeerAdmission.closeOnPoll(owner, local, interfaces) || expired(connection)
-                    || connection.socket == pendingSocket && clock.now() >= (npSent ? revealDeadline : npDeadline)) {
+            if (PeerAdmission.closeOnPoll(owner, local, interfaces) || expired(connection)) {
                 try { close(connection.socket); }
                 catch (RuntimeException ignored) {
                     // Cleanup of one socket must not prevent cleanup of the others.
@@ -205,14 +210,6 @@ final class PlayLinkListener {
         }
     }
 
-    synchronized boolean revealReceived(SocketPort socket) {
-        if (socket != pendingSocket || !npSent || revealed) return false;
-        if (clock.now() >= Math.min(revealDeadline, windowDeadline)) { close(socket); return false; }
-        revealed = true;
-        revealDeadline = Long.MAX_VALUE;
-        return true;
-    }
-
     synchronized boolean handedOff(SocketPort socket) {
         Connection connection = active.get(socket);
         return connection != null && connection.handedOff;
@@ -228,6 +225,19 @@ final class PlayLinkListener {
             connection.outputStarted = true;
             connection.requestDeadline = Math.min(connection.requestDeadline, clock.now() + WRITE_MS);
         }
+    }
+
+    /** Called after the writer finishes sending the entire response for this step. */
+    synchronized void responseWritten(SocketPort socket) {
+        Connection connection = active.get(socket);
+        if (connection == null || socket != pendingSocket || !connection.outputStarted
+                || connection.responseWritten) return;
+        if (expired(connection)) {
+            close(socket);
+            return;
+        }
+        connection.responseWritten = true;
+        connection.requestDeadline = windowDeadline;
     }
 
     synchronized long readRemaining(SocketPort socket) {
@@ -265,7 +275,8 @@ final class PlayLinkListener {
         long now = clock.now();
         return !connection.ready ? now >= connection.handshakeDeadline
                 : now >= connection.requestDeadline || !connection.headersDone && now >= connection.headerDeadline
-                || connection.socket == pendingSocket && now >= windowDeadline;
+                || connection.socket == pendingSocket
+                && now >= Math.min(windowDeadline, npSent ? revealDeadline : npDeadline);
     }
 
     private Request parse(Connection connection) {
@@ -282,6 +293,13 @@ final class PlayLinkListener {
         if (parts.length != 3 || !(parts[0].equals("GET") || parts[0].equals("POST"))
                 || !parts[1].startsWith("/") || !parts[2].equals("HTTP/1.1")) {
             close(connection.socket); return null;
+        }
+        // gpu_link_network_mode.py: _send() uses only the Play enrolment route.
+        boolean enrol = parts[0].equals("POST") && parts[1].equals(PLAY_ENROL);
+        if (parts[1].equals("/v1/enrol") || parts[1].equals(PLAY_ENROL) && !enrol
+                || connection.socket == pendingSocket && !enrol) {
+            close(connection.socket);
+            return null;
         }
         int pos = lineEnd + 2;
         Map<String, String> headers = new HashMap<>();
@@ -322,29 +340,44 @@ final class PlayLinkListener {
         if (size > routeLimit || parts[0].equals("GET") && size != 0
                 || buffer.length - pos > size) { close(connection.socket); return null; }
         if (buffer.length - pos < size) return null;
-        if (parts[0].equals("POST") && parts[1].equals("/v1/enrol")) {
-            if (!"application/json".equals(headers.get("content-type"))
-                    || clock.now() >= windowDeadline || connection.socket == pendingSocket
-                    || !pending.claim(connection.socket)) {
-                close(connection.socket); return null;
-            }
-        }
-        boolean enrol = parts[0].equals("POST") && parts[1].equals("/v1/enrol");
-        if (enrol) {
-            pendingSocket = connection.socket;
-            // gpu_link_server.py BODY_SECONDS bounds a handler that never issues Np.
-            npDeadline = clock.now() + REQUEST_MS;
-            revealDeadline = Long.MAX_VALUE;
-            npSent = false;
-            revealed = false;
+        byte[] body = Arrays.copyOfRange(buffer, pos, pos + size);
+        if (enrol && !acceptEnrolStep(connection, headers, body)) {
+            close(connection.socket);
+            return null;
         }
         connection.handedOff = true;
         connection.requestDeadline = enrol ? windowDeadline : clock.now() + HANDLER_AND_WRITE_MS;
         connection.buffer = new byte[0];
         connection.headersDone = true;
         connection.headerDeadline = Long.MAX_VALUE;
-        byte[] body = Arrays.copyOfRange(buffer, pos, pos + size);
-        return new Request(parts[0], parts[1], headers, body, enrol);
+        return new Request(parts[0], parts[1], headers, body);
+    }
+
+    private boolean acceptEnrolStep(Connection connection, Map<String, String> headers, byte[] body) {
+        if (!"application/octet-stream".equals(headers.get("content-type"))
+                || clock.now() >= windowDeadline) return false;
+        PlayEnrolFrame.Parsed frame = PlayEnrolFrame.parse(body);
+        if (frame == null || frame.step() != connection.nextStep) return false;
+        SocketPort socket = connection.socket;
+        if (frame.step() == PlayEnrolFrame.Step.COMMIT) {
+            if (pendingSocket != null || !pending.claim(socket)) return false;
+            pendingSocket = socket;
+            // gpu_link_server.py BODY_SECONDS bounds a handler that never issues Np.
+            npDeadline = clock.now() + REQUEST_MS;
+        } else if (socket != pendingSocket) {
+            return false;
+        }
+        switch (frame.step()) {
+            case COMMIT -> connection.nextStep = PlayEnrolFrame.Step.REVEAL;
+            case REVEAL -> {
+                if (!npSent || clock.now() >= Math.min(revealDeadline, windowDeadline)) return false;
+                revealDeadline = Long.MAX_VALUE;
+                connection.nextStep = PlayEnrolFrame.Step.COMPANION_CONFIRM;
+            }
+            case COMPANION_CONFIRM -> connection.nextStep = PlayEnrolFrame.Step.COMPANION_SAVED;
+            case COMPANION_SAVED -> connection.nextStep = null;
+        }
+        return true;
     }
 
     private static int findCrlf(byte[] data, int from) {
@@ -361,7 +394,7 @@ final class PlayLinkListener {
 
     private static int bodyLimit(String method, String target) {
         if (!method.equals("POST")) return 0;
-        if (target.equals("/v1/enrol")) return 1_024;
+        if (target.equals(PLAY_ENROL)) return PlayEnrolFrame.MAX_BODY;
         // companion/src/opos/gpu_link_proto.py: parse_target(), _LANE_STATUS, _TEXT.
         if (target.equals("/v1/status") || target.equals("/v1/advertise")
                 || target.matches("/v1/lanes/g[1-3]/status")) return 2_048;
@@ -381,7 +414,6 @@ final class PlayLinkListener {
                 revealDeadline = Long.MAX_VALUE;
                 npDeadline = Long.MAX_VALUE;
                 npSent = false;
-                revealed = false;
             }
             try { pending.release(socket); }
             finally { socket.close(); }
@@ -392,9 +424,8 @@ final class PlayLinkListener {
         final String method, target;
         final Map<String, String> headers;
         final byte[] body;
-        final boolean enrol;
-        Request(String method, String target, Map<String, String> headers, byte[] body, boolean enrol) {
-            this.method = method; this.target = target; this.headers = headers; this.body = body; this.enrol = enrol;
+        Request(String method, String target, Map<String, String> headers, byte[] body) {
+            this.method = method; this.target = target; this.headers = headers; this.body = body;
         }
     }
 
@@ -407,6 +438,8 @@ final class PlayLinkListener {
         boolean handedOff;
         boolean headersDone;
         boolean outputStarted;
+        boolean responseWritten;
+        PlayEnrolFrame.Step nextStep = PlayEnrolFrame.Step.COMMIT;
         byte[] buffer = new byte[0];
         Connection(SocketPort socket, long now) {
             this.socket = socket;
