@@ -22,6 +22,7 @@
         <uses-library android:name="androidx.window.extensions" android:required="false" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:label="@string/launcher_app_name"
             android:resizeableActivity="true"
             android:theme="@style/NewspaperTheme"
             android:windowSoftInputMode="adjustResize">
