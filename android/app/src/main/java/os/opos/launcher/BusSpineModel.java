@@ -65,7 +65,8 @@ final class BusSpineModel {
     private BusSpineModel() {}
 
     static String phoneLabel(CharSequence name, String format, String fallback) {
-        return name.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))
+        return fallback.contentEquals(name)
+                || name.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))
                 ? fallback : String.format(format, name);
     }
 

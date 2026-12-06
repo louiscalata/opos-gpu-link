@@ -29,23 +29,10 @@ final class CoverScreenPolicy {
 
     private CoverScreenPolicy() {}
 
-    /**
-     * Cover on a small non-default display (at most 600 dp on both sides), or on the default display
-     * when both sides are at most 400 dp. A wide inner window keeps its own short-screen layout
-     * instead of being treated like the cover. Undefined (zero) sizes never select the cover.
-     */
-    static Mode select(int widthDp, int heightDp, int displayId) {
-        if (widthDp > 0 && heightDp > 0) {
-            int longSide = Math.max(widthDp, heightDp);
-            // Flex Window is display 1 on the Flip 6. On the default display only a window that is
-            // small on both sides (the cover is 374x360 dp) counts, so an inner-screen split-screen
-            // half (for example 360x440 dp) stays on the compact page.
-            if (displayId != 0 && longSide <= 600) return Mode.COVER;
-            if (displayId == 0 && widthDp <= 400 && heightDp <= 400) return Mode.COVER;
-            if (widthDp >= DeviceLayoutPolicy.TWO_COLUMN_MIN_WIDTH_DP
-                    && widthDp > heightDp && heightDp < 700) {
-                return Mode.WIDE;
-            }
+    static Mode frontPageMode(int widthDp, int heightDp) {
+        if (widthDp >= WindowSizeClass.MEDIUM_WIDTH_DP
+                && widthDp > heightDp && heightDp > 0 && heightDp < 700) {
+            return Mode.WIDE;
         }
         return NewspaperLayoutDecision.compact(widthDp, heightDp) ? Mode.COMPACT : Mode.FULL;
     }

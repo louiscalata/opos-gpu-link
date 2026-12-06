@@ -52,6 +52,7 @@ import android.text.style.AbsoluteSizeSpan;
 import android.text.style.TypefaceSpan;
 import android.text.style.UpdateAppearance;
 import android.util.TypedValue;
+import android.view.Display;
 import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -103,6 +104,7 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.text.DateFormat;
@@ -155,7 +157,7 @@ public final class MainActivity extends Activity {
     private static volatile boolean resumed;
     /** Kept only across a layout-family recreate, so a fold does not blank the newspaper. */
     private record RetainedPage(JSONObject snapshot, PostureContinuity continuity, RetainedNotes notes,
-                                boolean offline) {}
+                                boolean offline, FoldingWindow.State folding) {}
     private record RetainedNotes(String notebookId, String noteId, boolean pageOpen,
                                  String title, String body, int titleStart, int titleEnd,
                                  int bodyStart, int bodyEnd, boolean titleFocused, boolean bodyFocused,
@@ -326,7 +328,10 @@ public final class MainActivity extends Activity {
     private String readingLane = "";
     private LinearLayout foldHistory;
     private final FoldingWindow foldingWindow = new FoldingWindow();
-    private DeviceProfile.Posture posture = DeviceProfile.Posture.UNKNOWN;
+    private FoldingWindow.State foldingState = FoldingWindow.UNKNOWN;
+    private WindowSizeClass.Split windowSplit;
+    private boolean hasHingeSensor;
+    private int contentWidthDp;
     private DeviceProfile.Kind panel;
     private FormFactorLayoutPolicy.Result formFactor;
     private TextView frontDateline;
@@ -732,6 +737,9 @@ public final class MainActivity extends Activity {
         gpuAnswer = findViewById(R.id.gpu_answer);
         RetainedPage carried = getLastNonConfigurationInstance() instanceof RetainedPage page
                 ? page : null;
+        if (carried != null) foldingState = carried.folding();
+        hasHingeSensor = Build.VERSION.SDK_INT >= 30 && getPackageManager().hasSystemFeature(
+                android.content.pm.PackageManager.FEATURE_SENSOR_HINGE_ANGLE);
         PostureContinuity continuity = carried == null ? null : carried.continuity();
         if (continuity != null) {
             readingLane = continuity.selectedLane;
@@ -774,8 +782,10 @@ public final class MainActivity extends Activity {
         Configuration config = getResources().getConfiguration();
         DeviceProfile profile = currentDeviceProfile(config);
         panel = profile.kind;
-        formFactor = resolveLayout(profile, config, config.screenHeightDp);
-        layoutMode = currentLayoutMode(profile, formFactor);
+        contentWidthDp = profile.widthDp;
+        applyWindowSplit(profile.window.split());
+        formFactor = FormFactorLayoutPolicy.resolve(profile, config.screenHeightDp);
+        layoutMode = FormFactorLayoutPolicy.pageMode(profile);
         coverMode = CoverScreenPolicy.cover(layoutMode);
         frontPageEnabled = true;
         reduceMotionEnabled = readReducedMotion();
@@ -859,8 +869,9 @@ public final class MainActivity extends Activity {
             showAlert(new AlertDialog.Builder(this).setMessage(R.string.notes_draft_too_large)
                     .setPositiveButton(android.R.string.ok, null));
         }
-        foldingWindow.observe(this, observedPosture -> {
-            posture = observedPosture;
+        foldingWindow.observe(this, observation -> {
+            if (observation.equals(foldingState)) return;
+            foldingState = observation;
             updateWindowLayout(getResources().getConfiguration());
         });
         boolean hasAnswerHistory = !latestRequestIds.isEmpty() || !latestRequestedPanes.isEmpty()
@@ -1019,22 +1030,49 @@ public final class MainActivity extends Activity {
     }
 
     private DeviceProfile currentDeviceProfile(Configuration config) {
+        WindowSizeClass.Feature feature = foldingState.feature();
+        if (feature != null) {
+            Rect bounds = FoldingWindow.windowBounds(this);
+            if (feature.bounds().windowW != bounds.width() || feature.bounds().windowH != bounds.height()) {
+                foldingState = FoldingWindow.UNKNOWN;
+                feature = null;
+            }
+        }
+        if (feature == null) {
+            SpanGeometry hinge = HingeProbe.probe(this);
+            if (hinge != SpanGeometry.NONE) {
+                feature = new WindowSizeClass.Feature(WindowSizeClass.Orientation.VERTICAL, true, hinge);
+            }
+        }
+        Display display = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
+        boolean onSecondaryDisplay = display != null && display.getDisplayId() != Display.DEFAULT_DISPLAY;
         return DeviceProfile.identify(config.screenWidthDp, config.screenHeightDp,
-                getResources().getDisplayMetrics().density, posture, Build.MODEL);
+                getResources().getDisplayMetrics().density, config.fontScale, foldingState.posture(),
+                feature, hasHingeSensor, onSecondaryDisplay);
     }
 
-    private FormFactorLayoutPolicy.Result resolveLayout(DeviceProfile profile, Configuration config,
-                                                         int availableHeightDp) {
-        return FormFactorLayoutPolicy.resolve(profile, config.screenWidthDp,
-                Math.max(1, availableHeightDp), config.fontScale);
+    private void applyWindowSplit(WindowSizeClass.Split split) {
+        windowSplit = split;
+        if (split == null) return;
+        WindowSizeClass.Pane pane = split.primaryPane();
+        View root = findViewById(R.id.root);
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) root.getLayoutParams();
+        params.leftMargin = pane.leftPx();
+        params.rightMargin = split.windowWidthPx() - pane.rightPx();
+        root.setLayoutParams(params);
     }
 
-    private CoverScreenPolicy.Mode currentLayoutMode(DeviceProfile profile,
-                                                     FormFactorLayoutPolicy.Result result) {
-        android.view.Display display = Build.VERSION.SDK_INT >= 30 ? getDisplay()
-                : getWindowManager().getDefaultDisplay();
-        return FormFactorLayoutPolicy.pageMode(profile, result,
-                display == null ? 0 : display.getDisplayId());
+    private void fitDialogToPane(Window window) {
+        if (windowSplit == null) return;
+        WindowSizeClass.Pane pane = windowSplit.primaryPane();
+        WindowManager.LayoutParams params = window.getAttributes();
+        params.width = pane.widthPx();
+        params.gravity = (params.gravity & Gravity.VERTICAL_GRAVITY_MASK) | Gravity.LEFT;
+        if ((params.gravity & Gravity.VERTICAL_GRAVITY_MASK) == 0) {
+            params.gravity |= Gravity.CENTER_VERTICAL;
+        }
+        params.x = pane.leftPx();
+        window.setAttributes(params);
     }
 
     private boolean foldFrontPage() {
@@ -1066,23 +1104,20 @@ public final class MainActivity extends Activity {
             applyDockVisibility();
             return;
         }
-        if ((changes & (ActivityInfo.CONFIG_SCREEN_SIZE | ActivityInfo.CONFIG_ORIENTATION)) != 0) {
-            posture = DeviceProfile.Posture.UNKNOWN;
-        }
         updateWindowLayout(newConfig);
     }
 
     private void updateWindowLayout(Configuration config) {
         if (recreating) return;
         DeviceProfile profile = currentDeviceProfile(config);
-        FormFactorLayoutPolicy.Result result = resolveLayout(profile, config, config.screenHeightDp);
-        if (CoverScreenPolicy.needsRecreate(layoutMode, currentLayoutMode(profile, result))
-                || panel != profile.kind) {
+        if (CoverScreenPolicy.needsRecreate(layoutMode, FormFactorLayoutPolicy.pageMode(profile))
+                || panel != profile.kind || !Objects.equals(windowSplit, profile.window.split())) {
             retainedPage = captureRetainedPage();
             if (focusMotion != null) focusMotion.cancel();
             recreating = true;
             recreate();
         } else {
+            contentWidthDp = profile.widthDp;
             if (foldFrontPage()) refreshFoldLayout();
             arrangeArticles();
             applyUi();
@@ -1625,6 +1660,7 @@ public final class MainActivity extends Activity {
     private void applyPaletteToAlert(Dialog dialog) {
         Window window = dialog.getWindow();
         if (window == null) return;
+        fitDialogToPane(window);
         readerTextStyle.watch(window.getDecorView());
         window.setBackgroundDrawable(new ColorDrawable(themeColor(R.color.newspaper_paper)));
         recolorAlertText(window.getDecorView(), themeColor(R.color.newspaper_ink));
@@ -2383,7 +2419,7 @@ public final class MainActivity extends Activity {
         DeviceProfile profile = currentDeviceProfile(config);
         int height = resultsScroll.getHeight();
         int available = height > 0 ? Math.round(height / profile.density) : config.screenHeightDp;
-        FormFactorLayoutPolicy.Result result = resolveLayout(profile, config, available);
+        FormFactorLayoutPolicy.Result result = FormFactorLayoutPolicy.resolve(profile, available);
         refreshScoreboardCompact(foldFrontPage()
                 && result.layout == FormFactorLayoutPolicy.Layout.TWO_PANE);
         if (result.layout != formFactor.layout) return;
@@ -2588,7 +2624,18 @@ public final class MainActivity extends Activity {
                 list.addView(horizontalRule(), ruleLayoutParams());
             }
         }
-        PopupWindow popup = new PopupWindow(list, dp(232),
+        int menuWidth = dp(232);
+        int menuOffset = dp(12);
+        if (windowSplit != null) {
+            WindowSizeClass.Pane pane = windowSplit.primaryPane();
+            int[] anchor = new int[2];
+            header.getLocationInWindow(anchor);
+            menuWidth = Math.min(menuWidth, pane.widthPx());
+            int menuLeft = Math.max(pane.leftPx(), Math.min(anchor[0] + menuOffset,
+                    pane.rightPx() - menuWidth));
+            menuOffset = menuLeft - anchor[0];
+        }
+        PopupWindow popup = new PopupWindow(list, menuWidth,
                 dp(52) * MenuState.ENTRIES.size() + stroke * (MenuState.ENTRIES.size() + 1), true);
         menuPopup = popup;
         popup.setBackgroundDrawable(new ColorDrawable(themeColor(R.color.newspaper_paper)));
@@ -2600,7 +2647,8 @@ public final class MainActivity extends Activity {
             if (menuPopup == popup) menuPopup = null;
         });
         if (typography.readerEnabled()) readerTextStyle.apply(list);
-        popup.showAsDropDown(header, dp(12), 0);
+        if (windowSplit == null) popup.showAsDropDown(header, menuOffset, 0);
+        else popup.showAsDropDown(header, menuOffset, 0, Gravity.LEFT);
     }
 
     private View.AccessibilityDelegate mastheadButtonRole() {
@@ -4017,7 +4065,7 @@ public final class MainActivity extends Activity {
         columns.removeAllViews();
         int columnCount = foldSplit() && DesignTokens.active != null
                 ? DesignTokens.active.foldAnswerColumns : foldFrontPage() ? 1 : DeviceLayoutPolicy.columns(
-                getResources().getConfiguration().screenWidthDp, coverMode, paneOrder.size());
+                contentWidthDp, coverMode, paneOrder.size());
         if (coverMode && !frontPageEnabled) {
             arrangeCoverArticles();
         } else if (columnCount == 1) {
@@ -4541,7 +4589,8 @@ public final class MainActivity extends Activity {
                 ? focusEditor.getText() : prompt.getText();
         return new RetainedPage(data, new PostureContinuity(
                 data == null ? "" : latestQuestion, answerField(data, panes, "state"),
-                answerField(data, panes, "text"), selected, draft.toString(), anchor), null, offline);
+                answerField(data, panes, "text"), selected, draft.toString(), anchor), null, offline,
+                foldingState);
     }
 
     @Override
@@ -4550,7 +4599,7 @@ public final class MainActivity extends Activity {
         RetainedNotes notesState = captureNotes();
         handler.removeCallbacks(checkPanelRewrite);
         panelRewrite = null;
-        return new RetainedPage(page.snapshot(), page.continuity(), notesState, page.offline());
+        return new RetainedPage(page.snapshot(), page.continuity(), notesState, page.offline(), foldingState);
     }
 
     private RetainedNotes captureNotes() {
@@ -5901,9 +5950,8 @@ public final class MainActivity extends Activity {
     }
 
     private void installPairingSheet(String computer, String code) {
-        int width = getResources().getConfiguration().screenWidthDp;
         int height = getResources().getConfiguration().screenHeightDp;
-        PairingSheetModel model = PairingSheetModel.create(computer, code, width, height,
+        PairingSheetModel model = PairingSheetModel.create(computer, code, contentWidthDp, height,
                 getResources().getConfiguration().fontScale,
                 getString(R.string.pairing_sheet_title, computer),
                 getString(R.string.pairing_sheet_instruction),
@@ -9172,7 +9220,7 @@ public final class MainActivity extends Activity {
         if (focusLayer == null || focusCard == null) return;
         float density = getResources().getDisplayMetrics().density;
         int widthPx = focusLayer.getWidth() > 0 ? focusLayer.getWidth()
-                : Math.round(getResources().getConfiguration().screenWidthDp * density);
+                : Math.round(contentWidthDp * density);
         int heightPx = focusLayer.getHeight() > 0 ? focusLayer.getHeight()
                 : Math.round(getResources().getConfiguration().screenHeightDp * density);
         int side = dp(ComposeFocusLayout.sideMarginDp(Math.round(widthPx / density),
@@ -11429,6 +11477,7 @@ public final class MainActivity extends Activity {
     private void applyPaletteToDialog(Dialog dialog) {
         if (dialog == null || dialog.getWindow() == null) return;
         Window window = dialog.getWindow();
+        fitDialogToPane(window);
         readerTextStyle.watch(window.getDecorView());
         int paper = themeColor(R.color.newspaper_paper);
         int ink = themeColor(R.color.newspaper_ink);

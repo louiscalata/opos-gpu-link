@@ -25,12 +25,14 @@ final class FormFactorLayoutPolicy {
 
     private FormFactorLayoutPolicy() {}
 
-    static Result resolve(DeviceProfile profile, int widthDp, int heightDp, float fontScale) {
-        if (profile == null || widthDp <= 0 || heightDp <= 0) {
-            return new Result(Layout.COVER_LEDGER, 1, 14, 0, 0, Math.max(0, heightDp));
+    static Result resolve(DeviceProfile profile, int availableHeightDp) {
+        int widthDp = profile.widthDp;
+        if (widthDp <= 0 || availableHeightDp <= 0) {
+            return new Result(Layout.CANDYBAR_FRONT_PAGE, 1, 14, 0, 0,
+                    Math.max(0, availableHeightDp));
         }
-        float scale = Math.max(0.8f, Math.min(fontScale, 1.5f));
-        int height = Math.max(0, heightDp);
+        float scale = profile.window.fontScale();
+        int height = availableHeightDp;
         if (profile.kind == DeviceProfile.Kind.FOLD8_INNER) {
             int gutter = 32;
             int ledger = clamp(widthDp / 3, 300, 360);
@@ -53,26 +55,21 @@ final class FormFactorLayoutPolicy {
             return new Result(Layout.CANDYBAR_FRONT_PAGE, rows,
                     Math.max(14, Math.round(16 * scale)), 0, 0, height);
         }
-        if (widthDp >= 600) {
-            int gutter = Math.max(24, Math.min(40, widthDp / 32));
-            int ledger = clamp(widthDp / 3, 300, 360);
+        if (WindowSizeClass.widthOf(widthDp) != WindowSizeClass.Size.COMPACT) {
             return new Result(Layout.TWO_PANE, Math.max(1, (int) ((height - 220) / (52 * scale))),
-                    Math.max(14, Math.round(16 * scale)), ledger, gutter, height);
+                    Math.max(14, Math.round(16 * scale)), 0, 0, height);
         }
-        return new Result(Layout.COVER_LEDGER,
+        return new Result(Layout.CANDYBAR_FRONT_PAGE,
                 Math.max(1, (int) ((height - 260) / (56 * scale))),
                 Math.max(14, Math.round(16 * scale)), Math.max(0, widthDp - 32), 0, height);
     }
 
-    static CoverScreenPolicy.Mode pageMode(DeviceProfile profile, Result result, int displayId) {
-        if (profile.kind == DeviceProfile.Kind.GENERIC
-                || profile.kind == DeviceProfile.Kind.FLIP6_INNER) {
-            return CoverScreenPolicy.select(profile.widthDp, profile.heightDp, displayId);
-        }
-        return switch (result.layout) {
-            case COVER_LEDGER -> CoverScreenPolicy.Mode.COVER;
-            case CANDYBAR_FRONT_PAGE -> CoverScreenPolicy.Mode.COMPACT;
-            case TWO_PANE -> CoverScreenPolicy.Mode.WIDE;
+    static CoverScreenPolicy.Mode pageMode(DeviceProfile profile) {
+        return switch (profile.kind) {
+            case FLIP6_COVER -> CoverScreenPolicy.Mode.COVER;
+            case FOLD8_OUTER -> CoverScreenPolicy.Mode.COMPACT;
+            case FOLD8_INNER -> CoverScreenPolicy.Mode.WIDE;
+            case GENERIC, FLIP6_INNER -> CoverScreenPolicy.frontPageMode(profile.widthDp, profile.heightDp);
         };
     }
 
