@@ -183,6 +183,12 @@ final class InfoPageBuilder {
         if (!description.equals(row.getContentDescription())) row.setContentDescription(description);
     }
 
+    static void updateForgetAction(View action, SettingsPcState state, boolean busy) {
+        boolean canForget = state.canForget && !state.fingerprint.isEmpty();
+        action.setVisibility(canForget ? View.VISIBLE : View.GONE);
+        action.setEnabled(canForget && !busy);
+    }
+
     static android.graphics.drawable.GradientDrawable outline(int paper, int rule, int width) {
         android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
         shape.setColor(paper);

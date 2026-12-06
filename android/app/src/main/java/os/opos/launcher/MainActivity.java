@@ -7190,10 +7190,7 @@ public final class MainActivity extends Activity {
         setIfChanged(pairingView, infoPairingStatus(rows.pairing));
         applyTone(pairingView);
         View forgetPc = dialog.findViewById(R.id.info_forget_pc);
-        if (forgetPc != null) {
-            forgetPc.setVisibility(rows.canForget ? View.VISIBLE : View.GONE);
-            forgetPc.setEnabled(rows.canForget && !isBusy());
-        }
+        if (forgetPc != null) InfoPageBuilder.updateForgetAction(forgetPc, rows, isBusy());
     }
 
     private void fillTimingRows(LinearLayout container, String timing) {

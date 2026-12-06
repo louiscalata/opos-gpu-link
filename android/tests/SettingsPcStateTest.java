@@ -1,5 +1,8 @@
 package os.opos.launcher;
 
+import android.content.Context;
+import android.view.View;
+
 /** Host checks for Settings rows as a PC is forgotten and replaced. */
 public final class SettingsPcStateTest {
     public static void main(String[] args) {
@@ -11,6 +14,22 @@ public final class SettingsPcStateTest {
         equal(SettingsPcState.Connection.CONNECTED, paired.connection);
         equal(SettingsPcState.Pairing.SAVED, paired.pairing);
         check(paired.canForget);
+
+        View forget = new View(new Context());
+        InfoPageBuilder.updateForgetAction(forget, paired, false);
+        equal(View.VISIBLE, forget.getVisibility());
+        check(forget.isEnabled());
+        InfoPageBuilder.updateForgetAction(forget, paired, true);
+        equal(View.VISIBLE, forget.getVisibility());
+        check(!forget.isEnabled());
+        for (String fingerprint : new String[]{"", "invalid"}) {
+            SettingsPcState noFingerprint = SettingsPcState.from(true, true, false, false,
+                    "MacBook", fingerprint, SettingsPcState.Connection.CONNECTED, true);
+            equal("", noFingerprint.fingerprint);
+            InfoPageBuilder.updateForgetAction(forget, noFingerprint, false);
+            equal(View.GONE, forget.getVisibility());
+            check(!forget.isEnabled());
+        }
 
         SettingsPcState forgotten = SettingsPcState.from(true, false, false, false,
                 "Stage PC", "0123456789abcdef",
@@ -41,6 +60,9 @@ public final class SettingsPcStateTest {
                 SettingsPcState.Connection.UNKNOWN, false);
         check(!offline.canForget);
         equal(SettingsPcState.Pairing.SAVED, offline.pairing);
+        InfoPageBuilder.updateForgetAction(forget, offline, false);
+        equal(View.GONE, forget.getVisibility());
+        check(!forget.isEnabled());
 
         for (SettingsPcState.Connection connection : SettingsPcState.Connection.values()) {
             UiPalette.Tone expected = connection == SettingsPcState.Connection.CONNECTED
