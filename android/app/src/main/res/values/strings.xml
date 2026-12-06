@@ -60,7 +60,7 @@
     <string name="pairing_key_missing">Pairing key not set up yet. Keep the phone plugged into the computer with the companion running.</string>
     <string name="pairing_key_missing_paired">Plug the phone into the paired computer with the companion running, then try again.</string>
     <string name="pairing_disclosure">If allowed, this PC can see what you ask the GPU model and keeps a copy of the model file.</string>
-    <string name="pairing_closed">New PC requests are paused. You can allow pairing again.</string>
+    <string name="pairing_closed">Requests from new computers are paused. You can allow pairing again.</string>
     <string name="pairing_closed_title">Pairing requests closed</string>
     <string name="allow_pc">Allow this PC</string>
     <string name="reopen_pc">Allow pairing again</string>
@@ -203,7 +203,7 @@
     <string name="forget_pc_confirm_title">Confirm PC change</string>
     <string name="forget_pc_second_message">Forget %1$s? The next PC will need a new code comparison and your Allow tap.</string>
     <string name="forget_pc_final">Forget PC</string>
-    <string name="forget_pc_changed">PC state changed. Open Info and check it again.</string>
+    <string name="forget_pc_changed">The saved computer changed. Check the details and try again.</string>
     <string name="close">Close</string>
     <string name="cancel">Cancel</string>
     <string name="history_clear_action">Clear history</string>
