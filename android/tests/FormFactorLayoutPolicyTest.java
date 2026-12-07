@@ -28,6 +28,7 @@ public final class FormFactorLayoutPolicyTest {
         foldInnerColumns();
         separatingFoldInner();
         foldSplitTracksMeasuredWidth();
+        foldColumnsFollowVisibleAnswers();
         flipProfiles();
         flipInnerColumns();
         System.out.println("FormFactorLayoutPolicyTest: OK");
@@ -128,6 +129,17 @@ public final class FormFactorLayoutPolicyTest {
                 FormFactorLayoutPolicy.Layout.COVER_LEDGER, CoverScreenPolicy.Mode.COVER);
         flip(360, 440, 1.5f, DeviceProfile.Posture.OPENED,
                 FormFactorLayoutPolicy.Layout.CANDYBAR_FRONT_PAGE, CoverScreenPolicy.Mode.COMPACT);
+    }
+
+    private static void foldColumnsFollowVisibleAnswers() {
+        eq(new FormFactorLayoutPolicy.FoldAnswerColumns(true, false, 0),
+                FormFactorLayoutPolicy.foldAnswerColumns(true, false, 12));
+        eq(new FormFactorLayoutPolicy.FoldAnswerColumns(false, true, 0),
+                FormFactorLayoutPolicy.foldAnswerColumns(false, true, 12));
+        eq(new FormFactorLayoutPolicy.FoldAnswerColumns(true, true, 12),
+                FormFactorLayoutPolicy.foldAnswerColumns(true, true, 12));
+        eq(new FormFactorLayoutPolicy.FoldAnswerColumns(false, false, 0),
+                FormFactorLayoutPolicy.foldAnswerColumns(false, false, 12));
     }
 
     private static void flipInnerColumns() {

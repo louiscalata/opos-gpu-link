@@ -2337,8 +2337,24 @@ public final class MainActivity extends Activity {
     private void scrollToPane(String pane) {
         PaneViews article = paneViews.get(pane);
         if (article == null || article.card.getVisibility() != View.VISIBLE) return;
-        resultsScroll.post(() -> resultsScroll.smoothScrollTo(0,
-                Math.max(0, yInScrollContent(article.card) - dp(Space.S))));
+        ScrollView scroll = foldReadingScroll == null ? resultsScroll : foldReadingScroll;
+        Runnable show = () -> scroll.smoothScrollTo(0,
+                Math.max(0, yInScrollContent(article.card, scroll) - dp(Space.S)));
+        if (scroll == resultsScroll) {
+            scroll.post(show);
+            return;
+        }
+        scroll.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                scroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (pane.equals(readingLane) && article.card.isShown()) {
+                    pageReader.nextRestore();
+                    show.run();
+                }
+                return true;
+            }
+        });
+        scroll.invalidate();
     }
 
     private void selectReadingLane(String pane) {
@@ -2347,8 +2363,7 @@ public final class MainActivity extends Activity {
             readingLane = pane;
             updateFrontPageScoreboard(timingLanes);
         }
-        if (foldReadingScroll != null) foldReadingScroll.scrollTo(0, 0);
-        else scrollToPane(pane);
+        scrollToPane(pane);
     }
 
     private void setupFoldLedger() {
@@ -2376,6 +2391,9 @@ public final class MainActivity extends Activity {
             foldReadingSplit = split;
             foldLedgerScroll = new ScrollView(this);
             foldReadingScroll = new ScrollView(this);
+            // The outer results scroll can still scroll to controls below the split.
+            foldLedgerScroll.setNestedScrollingEnabled(true);
+            foldReadingScroll.setNestedScrollingEnabled(true);
             foldSpine = new LinearLayout(this);
             foldSpine.setOrientation(LinearLayout.VERTICAL);
             LinearLayout reading = new LinearLayout(this);
@@ -2539,6 +2557,7 @@ public final class MainActivity extends Activity {
         }
         FlipLedgerPageBuilder.updateInnerPage(innerAnswers,
                 FormFactorLayoutPolicy.flipLedgerInner(panel));
+        refreshFoldAnswerColumns();
         syncLedgerRetries();
         refreshBusSpine();
     }
@@ -2773,7 +2792,8 @@ public final class MainActivity extends Activity {
         heading.setOnClickListener(open);
         answerView.setOnClickListener(open);
         enableSmoothGrowth(card);
-        addReveal(card);
+        // The split reader scrolls independently of the outer reveal listener.
+        if (!foldSplit()) addReveal(card);
         paneView.recoveryPrompt = bylineText("");
         paneView.recoveryPrompt.setVisibility(View.GONE);
         card.addView(paneView.recoveryPrompt, card.indexOfChild(paneView.workingRow) + 1);
@@ -4155,11 +4175,34 @@ public final class MainActivity extends Activity {
                 }
             }
         }
+        refreshFoldAnswerColumns();
         updateNoSelectionCard();
         resultsScroll.post(() -> {
             revealVisible(!initialRevealDone);
             syncWorkingAnimation();
         });
+    }
+
+    private void refreshFoldAnswerColumns() {
+        if (!foldSplit() || leftColumn.getParent() != columns) return;
+        FormFactorLayoutPolicy.FoldAnswerColumns layout = FormFactorLayoutPolicy.foldAnswerColumns(
+                columnHasAnswer(leftColumn), columnHasAnswer(rightColumn), dp(LaneCardLayout.CARD_GAP_DP));
+        setVisibilityIfNeeded(leftColumn, layout.phone() ? View.VISIBLE : View.GONE);
+        setVisibilityIfNeeded(rightColumn, layout.computer() ? View.VISIBLE : View.GONE);
+        setTopMargin(columns, layout.phone() || layout.computer() ? dp(LaneCardLayout.CARD_GAP_DP) : 0);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) rightColumn.getLayoutParams();
+        if (params.leftMargin != layout.gap()) {
+            params.leftMargin = layout.gap();
+            rightColumn.setLayoutParams(params);
+        }
+    }
+
+    private static boolean columnHasAnswer(LinearLayout column) {
+        // Child 0 is the device heading.
+        for (int i = 1; i < column.getChildCount(); i++) {
+            if (column.getChildAt(i).getVisibility() == View.VISIBLE) return true;
+        }
+        return false;
     }
 
     private void updateNoSelectionCard() {

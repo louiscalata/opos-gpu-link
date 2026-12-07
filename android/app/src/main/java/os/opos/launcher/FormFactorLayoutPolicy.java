@@ -113,6 +113,12 @@ final class FormFactorLayoutPolicy {
         return DeviceLayoutPolicy.columns(widthDp, cover, laneCount);
     }
 
+    record FoldAnswerColumns(boolean phone, boolean computer, int gap) {}
+
+    static FoldAnswerColumns foldAnswerColumns(boolean phone, boolean computer, int gap) {
+        return new FoldAnswerColumns(phone, computer, phone && computer ? gap : 0);
+    }
+
     record FoldWidths(int split, int ledger, int gutter, int ledgerContent) {}
 
     static FoldWidths foldWidths(int specSize, boolean bounded, int padding, int gutter, int ledgerCap) {
