@@ -389,12 +389,13 @@ public final class MainActivity extends Activity {
     private String historyTiming = "";
     private String historyElapsed = "—";
     private TextView
-            expandedState, expandedWorkingCount, expandedAnswer,
+            expandedState, expandedWorkingCount,
             expandedStatus, expandedTitle, expandedByline;
     private final WorkingSpans expandedWorkingSpans = new WorkingSpans();
     private boolean expandedWorkingAnimated;
     private ScrollView expandedScroll;
     private Button expandedSaveToNotes;
+    private AnswerBlocksView expandedBlocks;
     private NewspaperLayoutDecision.FollowTail expandedFollow;
     private boolean expandedTouching;
     private boolean expandedWasPaused;
@@ -2796,6 +2797,12 @@ public final class MainActivity extends Activity {
         return ScrollPolicy.targetScroll(wanted, max, lineTops(answer));
     }
 
+    private static int snappedScrollY(ScrollView scroll, AnswerBlocksView blocks, int wanted) {
+        int max = ScrollPolicy.maxScroll(blocks.view().getHeight(), scroll.getHeight(),
+                scroll.getPaddingTop(), scroll.getPaddingBottom());
+        return ScrollPolicy.targetScroll(wanted, max, blocks.lineTops());
+    }
+
     private void alignArticleScroll(PaneViews article, boolean textChanged,
                                     boolean reachedDone, boolean reachedPaused) {
         if (article.bodyScroll == null) return;
@@ -4320,16 +4327,41 @@ public final class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT));
         page.addView(expandedStateRow);
-        expandedScroll = new ScrollView(this);
+        expandedScroll = new ScrollView(this) {
+            private boolean resizing;
+
+            @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+                resizing = true;
+                try {
+                    super.onSizeChanged(w, h, oldw, oldh);
+                } finally {
+                    resizing = false;
+                }
+            }
+
+            @Override protected int computeScrollDeltaToGetChildRectOnScreen(Rect rect) {
+                // Keep the answer from jumping to the focused part on resize.
+                return resizing ? 0 : super.computeScrollDeltaToGetChildRectOnScreen(rect);
+            }
+        };
         expandedFollow = new NewspaperLayoutDecision.FollowTail();
-        expandedAnswer = bodyText("");
-        expandedAnswer.setTextIsSelectable(true);
-        expandedScroll.addView(expandedAnswer);
+        final AnswerBlocksView blocks = new AnswerBlocksView(this, () -> {
+            TextView text = bodyText("");
+            text.setTextIsSelectable(true);
+            text.setRevealOnFocusHint(false);
+            return text;
+        }, () -> outlineButton(getString(R.string.code_copy)),
+                (view, raw, provisional, answerStart) -> setMarkdownText(view, raw, true, provisional, answerStart),
+                message -> showTextNotice(dialog.getWindow(), message, Toast.LENGTH_SHORT, true),
+                dp(Space.M));
+        expandedBlocks = blocks;
+        expandedScroll.addView(blocks.view(), new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
         expandedScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
             if (expandedProgrammaticScroll) return;
-            if (expandedFollow != null && expandedAnswer != null) {
+            if (expandedFollow != null && expandedBlocks != null) {
                 if (expandedTouching || expandedUserScrolled) {
-                    int max = ScrollPolicy.maxScroll(expandedAnswer.getHeight(),
+                    int max = ScrollPolicy.maxScroll(expandedBlocks.view().getHeight(),
                             expandedScroll.getHeight(), expandedScroll.getPaddingTop(),
                             expandedScroll.getPaddingBottom());
                     expandedFollow.userMoved(oldY, y, max);
@@ -4370,10 +4402,11 @@ public final class MainActivity extends Activity {
         }
         dialog.setContentView(page);
         dialog.setOnDismissListener(ignored -> {
+            blocks.release();
+            if (expandedBlocks == blocks) expandedBlocks = null;
             if (articleDialog == dialog) {
                 articleDialog = null;
                 expandedPane = null;
-                expandedAnswer = null;
                 expandedState = null;
                 expandedWorkingCount = null;
                 expandedStatus = null;
@@ -4417,14 +4450,14 @@ public final class MainActivity extends Activity {
         expandedUserScrolled = saved.userScrolled();
         if (!saved.following()) expandedFollow.userMoved(1, 0, 1);
         ScrollView scroll = expandedScroll;
-        TextView text = expandedAnswer;
+        AnswerBlocksView blocks = expandedBlocks;
         scroll.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override public boolean onPreDraw() {
                 scroll.getViewTreeObserver().removeOnPreDrawListener(this);
                 if (expandedScroll == scroll && saved.matches(article.renderedAnswerId)) {
                     boolean streaming = progressing(answerOf(snapshot, saved.pane()));
                     expandedProgrammaticScroll = true;
-                    scroll.scrollTo(0, snappedScrollY(scroll, text, saved.wantedScrollY(streaming)));
+                    scroll.scrollTo(0, snappedScrollY(scroll, blocks, saved.wantedScrollY(streaming)));
                     expandedProgrammaticScroll = false;
                 }
                 return true;
@@ -4433,15 +4466,15 @@ public final class MainActivity extends Activity {
     }
 
     private void updateExpanded(PaneViews article) {
-        if (!article.pane.equals(expandedPane) || expandedAnswer == null) return;
+        if (!article.pane.equals(expandedPane) || expandedBlocks == null) return;
         expandedSaveToNotes.setVisibility(canSaveAnswer(article) ? View.VISIBLE : View.GONE);
         setIfChanged(expandedTitle, article.heading.getText().toString());
         copyByline(expandedByline, article.byline);
         expandedWorkingSpans.line = "";
         setIfChanged(expandedWorkingCount, "");
         setIfChanged(expandedState, "");
-        boolean changed = setMarkdownText(expandedAnswer, article.rawAnswer, true,
-                provisionalAnswer(article.answer));
+        boolean changed = expandedBlocks.update(article.rawAnswer,
+                PcPausePolicy.openState(article.lastRenderedState), provisionalAnswer(article.answer), !coverMode);
         boolean done = article.lastRenderedState.equals("done");
         boolean paused = article.lastRenderedState.equals("paused");
         boolean reachedDone = done && !expandedWasDone;
@@ -4450,9 +4483,9 @@ public final class MainActivity extends Activity {
         expandedWasPaused = paused;
         boolean followTail = expandedFollow != null && expandedFollow.following();
         ScrollView targetScroll = expandedScroll;
-        TextView targetAnswer = expandedAnswer;
+        AnswerBlocksView targetAnswer = expandedBlocks;
         if (ScrollPolicy.shouldAlign(changed, reachedDone, reachedPaused, expandedTouching)) targetScroll.post(() -> {
-            if (expandedScroll != targetScroll || expandedAnswer != targetAnswer) return;
+            if (expandedScroll != targetScroll || expandedBlocks != targetAnswer) return;
             String currentState = article.lastRenderedState;
             int wanted = "done".equals(currentState)
                     ? (expandedUserScrolled ? targetScroll.getScrollY() : 0)
@@ -7673,10 +7706,15 @@ public final class MainActivity extends Activity {
     }
 
     private boolean setMarkdownText(TextView view, String raw, boolean answer, boolean provisional) {
-        if (!AnswerRenderState.needsRender(view.getTag(), raw, provisional)) return false;
+        return setMarkdownText(view, raw, answer, provisional, true);
+    }
+
+    private boolean setMarkdownText(TextView view, String raw, boolean answer, boolean provisional,
+                                    boolean answerStart) {
+        if (!AnswerRenderState.needsRender(view.getTag(), raw, provisional, answerStart)) return false;
         if (typography.readerEnabled()) readerTextStyle.apply(view);
-        view.setText(AnswerMarkdown.render(raw, view.getPaint(), typography, answer, provisional));
-        view.setTag(new AnswerRenderState(raw, provisional));
+        view.setText(AnswerMarkdown.render(raw, view.getPaint(), typography, answer, provisional, answerStart));
+        view.setTag(new AnswerRenderState(raw, provisional, answerStart));
         return true;
     }
 

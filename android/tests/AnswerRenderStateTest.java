@@ -17,16 +17,17 @@ final class AnswerRenderStateTest {
         }
         String raw = "Before\n_config.yaml";
         boolean streaming = AnswerRenderState.provisional("answering", "");
-        AnswerRenderState cached = new AnswerRenderState(raw, streaming);
-        check(AnswerRenderState.needsRender(null, raw, streaming), "first snapshot");
-        check(!AnswerRenderState.needsRender(cached, raw, streaming), "identical snapshot");
-        check(AnswerRenderState.needsRender(cached, raw + "!", streaming), "added text");
+        AnswerRenderState cached = new AnswerRenderState(raw, streaming, true);
+        check(AnswerRenderState.needsRender(null, raw, streaming, true), "first snapshot");
+        check(!AnswerRenderState.needsRender(cached, raw, streaming, true), "identical snapshot");
+        check(AnswerRenderState.needsRender(cached, raw + "!", streaming, true), "added text");
+        check(AnswerRenderState.needsRender(cached, raw, streaming, false), "changed answer start");
         for (String finish : new String[] {"stop", ""}) {
             boolean done = AnswerRenderState.provisional("done", finish);
             check(!done, "Done");
-            check(AnswerRenderState.needsRender(cached, raw, done), "same text when Done");
+            check(AnswerRenderState.needsRender(cached, raw, done, true), "same text when Done");
             checkText(raw, raw, done);
-            check(!AnswerRenderState.needsRender(new AnswerRenderState(raw, done), raw, done),
+            check(!AnswerRenderState.needsRender(new AnswerRenderState(raw, done, true), raw, done, true),
                     "repeated Done snapshot");
         }
         System.out.println("AnswerRenderStateTest: OK");

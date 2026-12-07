@@ -13,7 +13,12 @@ final class AnswerMarkdown {
 
     static CharSequence render(String raw, TextPaint paint, Typography typography,
                                boolean answer, boolean provisional) {
-        AnswerMarkdownParser.Result parsed = AnswerMarkdownParser.parse(raw, answer, provisional);
+        return render(raw, paint, typography, answer, provisional, true);
+    }
+
+    static CharSequence render(String raw, TextPaint paint, Typography typography,
+                               boolean answer, boolean provisional, boolean answerStart) {
+        AnswerMarkdownParser.Result parsed = AnswerMarkdownParser.parse(raw, answer, provisional, answerStart);
         SpannableStringBuilder styled = new SpannableStringBuilder(parsed.text);
         String bodyFace = (answer ? typography.choice().body() : TypeConfig.body()).face;
         Typeface bold = typography.face(TypeConfig.emphasisFace(bodyFace));
