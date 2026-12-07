@@ -15,6 +15,7 @@ public final class StandaloneSendTest {
         connectedSendRequiresSelectedExtra();
         noSelectedOrReadyPhone();
         disconnectedWorkDoesNotHoldStop();
+        missedHeartbeatKeepsComputerRoutingAndStop();
         failedOnlyUsesPhoneWhenOffline();
         System.out.println("StandaloneSendTest: OK");
     }
@@ -75,6 +76,28 @@ public final class StandaloneSendTest {
                 Map.of("phone", true, "g1", true), false));
         equal(new LaneSelection.SendPlan(List.of("phone"), null, true),
                 selection.planSend(PANES, READY, false, false, pane -> !computerWorking.containsKey(pane)));
+    }
+
+    private static void missedHeartbeatKeepsComputerRoutingAndStop() {
+        LaneSelection selection = selection(new HashMap<>(Map.of("lane_on_g1", true)));
+        Map<String, Boolean> open = Map.of("g1", true);
+        long lastLive = 1000;
+        long hold = 3500;
+        boolean grace = PcHeartbeat.liveOrInGrace(true, false, lastLive, lastLive + hold - 1, hold);
+        boolean connected = LaneSelection.computerConnected(true, false, grace);
+        equal(List.of("phone", "gpu", "g1"),
+                selection.planSend(PANES, READY, connected, false, pane -> true).panes());
+        equal(List.of("g1"), LaneSelection.participatingPanes(List.of("g1"), connected));
+        equal(true, selection.composerStop(List.of("g1"), PANES, READY, open, connected));
+
+        boolean expired = PcHeartbeat.liveOrInGrace(true, false, lastLive, lastLive + hold, hold);
+        for (boolean absent : new boolean[]{LaneSelection.computerConnected(true, false, expired),
+                LaneSelection.computerConnected(false, false, grace)}) {
+            equal(List.of("phone"),
+                    selection.planSend(PANES, READY, absent, false, pane -> true).panes());
+            equal(List.of(), LaneSelection.participatingPanes(List.of("g1"), absent));
+            equal(false, selection.composerStop(List.of("g1"), PANES, READY, open, absent));
+        }
     }
 
     private static void failedOnlyUsesPhoneWhenOffline() {

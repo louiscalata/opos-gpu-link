@@ -6721,9 +6721,8 @@ public final class MainActivity extends Activity {
         }
         String line;
         if (!computerConnected && !awaitingReplugSnapshot && pending == null && anyReadyPane(false)) {
-            line = getString(streaming ? R.string.streaming
-                    : open(phoneWork) || extraOpen || awaitingAnswerId() ? R.string.thinking
-                    : R.string.ready_to_ask);
+            line = getString(StopPolicy.standaloneStatus(stopWaitingForId, streaming,
+                    open(phoneWork) || extraOpen || awaitingAnswerId()));
         } else if (Boolean.FALSE.equals(cableConnected)) {
             line = pcOpen || hasVisiblePcWork() ? getString(R.string.paused_plug_cable)
                     : getString(R.string.info_usb_disconnected);
@@ -7140,7 +7139,7 @@ public final class MainActivity extends Activity {
         boolean readyGrace = PcHeartbeat.readyGrace(pc != null, lastGoodPcAtMs,
                 now, LINK_STATUS_HOLD_MS);
         if (live && gpu.optBoolean("ready") || readyGrace) return Connection.CONNECTED;
-        if (live || PcHeartbeat.liveGrace(pc != null, lastPcLiveAtMs,
+        if (PcHeartbeat.liveOrInGrace(pc != null, live, lastPcLiveAtMs,
                 now, LINK_STATUS_HOLD_MS)) {
             return Connection.PREPARING;
         }
@@ -7781,11 +7780,16 @@ public final class MainActivity extends Activity {
     }
 
     private boolean computerLinkLive(JSONObject data) {
+        return LaneSelection.computerConnected(cableConnected, awaitingReplugSnapshot,
+                computerHeartbeatLive(data));
+    }
+
+    private boolean computerHeartbeatLive(JSONObject data) {
         JSONObject gpu = data == null ? null : data.optJSONObject("gpu");
         JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
         JSONObject pc = link == null ? null : link.optJSONObject("pc");
-        return LaneSelection.computerConnected(cableConnected, awaitingReplugSnapshot,
-                pc != null && pc.optBoolean("live"));
+        return PcHeartbeat.liveOrInGrace(pc != null, pc != null && pc.optBoolean("live"),
+                lastPcLiveAtMs, SystemClock.elapsedRealtime(), LINK_STATUS_HOLD_MS);
     }
 
     private void updateButtons() {
@@ -8633,54 +8637,17 @@ public final class MainActivity extends Activity {
         boolean pairingDecision = allowing || "deny".equals(actionName);
         JSONObject beforeAtTap = snapshot;
         boolean needsReconcile = sentQuestion != null && askRecovery.unresolved();
-        Map<String, String> retryIds = new HashMap<>();
-        Map<String, String> retryStates = new HashMap<>();
-        if (retrying && !needsReconcile && retryChecked == null && snapshot != null) {
+        if (retrying && !needsReconcile && retryChecked == null) {
+            Map<String, String> retryIds = new HashMap<>();
+            Map<String, String> retryStates = new HashMap<>();
             JSONArray panes = body.optJSONArray("panes");
-            for (int index = 0; panes != null && index < panes.length(); index++) {
+            for (int index = 0; snapshot != null && panes != null && index < panes.length(); index++) {
                 String pane = panes.optString(index);
                 JSONObject answer = answerOf(snapshot, pane);
                 retryIds.put(pane, answer == null ? "" : answer.optString("id"));
                 retryStates.put(pane, answer == null ? "" : answer.optString("state"));
             }
-        }
-        if (retrying && !needsReconcile && retryChecked == null) {
-            acting = true;
-            handler.removeCallbacks(poll);
-            updateButtons();
-            network.execute(() -> {
-                try {
-                    JSONObject checked = client.getSnapshot();
-                    handler.post(() -> {
-                        acting = false;
-                        if (!visible || quitting) return;
-                        JSONArray requested = body.optJSONArray("panes");
-                        if (!computerLinkLive(checked)) {
-                            for (int i = requested.length() - 1; i >= 0; i--) {
-                                if (PaneKeys.pc(requested.optString(i))) requested.remove(i);
-                            }
-                        }
-                        if (requested.length() == 0 || retryChanged(checked, requested,
-                                sentQuestion, retryIds, retryStates)) {
-                            reachable = true;
-                            showSnapshot(checked);
-                            schedule(0);
-                        } else {
-                            if (!sendAction(body, sentQuestion, startedAtMs, true, checked)) {
-                                schedule(0);
-                            }
-                        }
-                    });
-                } catch (IOException | JSONException failure) {
-                    handler.post(() -> {
-                        acting = false;
-                        if (!visible || quitting) return;
-                        reachable = false;
-                        showOffline(failure);
-                        schedule(2000);
-                    });
-                }
-            });
+            checkRetrySnapshot(body, sentQuestion, startedAtMs, retryIds, retryStates, false);
             return true;
         }
         final PendingAsk submitted = sentQuestion != null && !needsReconcile
@@ -8839,6 +8806,66 @@ public final class MainActivity extends Activity {
             }
         });
         return true;
+    }
+
+    private void checkRetrySnapshot(JSONObject body, String sentQuestion, long startedAtMs,
+                                    Map<String, String> retryIds, Map<String, String> retryStates,
+                                    boolean rechecked) {
+        acting = true;
+        handler.removeCallbacks(poll);
+        updateButtons();
+        long generation = CABLE_SNAPSHOTS.generation();
+        network.execute(() -> {
+            JSONObject result = null;
+            Exception problem = null;
+            try {
+                result = client.getSnapshot();
+            } catch (IOException | JSONException failure) {
+                problem = failure;
+            }
+            JSONObject checked = result;
+            Exception failure = problem;
+            handler.post(() -> {
+                acting = false;
+                if (!visible || quitting) return;
+                RetryControls.SnapshotDecision decision = RetryControls.snapshotDecision(
+                        CABLE_SNAPSHOTS, generation, !rechecked && reachable, cableConnected,
+                        computerHeartbeatLive(checked));
+                if (decision == RetryControls.SnapshotDecision.RECHECK) {
+                    checkRetrySnapshot(body, sentQuestion, startedAtMs, retryIds, retryStates, true);
+                    return;
+                }
+                if (decision == RetryControls.SnapshotDecision.STALE) {
+                    if (reachable) {
+                        setIfChanged(error, getString(R.string.action_failed));
+                        applyErrorView();
+                    }
+                    updateButtons();
+                    schedule(reachable ? 2000 : 0);
+                    return;
+                }
+                if (failure != null) {
+                    reachable = false;
+                    showOffline(failure);
+                    schedule(2000);
+                    return;
+                }
+                JSONArray requested = body.optJSONArray("panes");
+                if (decision == RetryControls.SnapshotDecision.PHONE_ONLY) {
+                    for (int i = requested.length() - 1; i >= 0; i--) {
+                        if (PaneKeys.pc(requested.optString(i))) requested.remove(i);
+                    }
+                }
+                if (requested.length() == 0 || retryChanged(checked, requested,
+                        sentQuestion, retryIds, retryStates)) {
+                    reachable = true;
+                    showSnapshot(checked);
+                    schedule(0);
+                } else if (!sendAction(body, sentQuestion, startedAtMs, true, checked)) {
+                    schedule(0);
+                }
+            });
+        });
     }
 
     private void onSendOutcome(long token, SendOutcome outcome, Throwable unexpected) {

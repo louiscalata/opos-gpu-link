@@ -7,7 +7,20 @@ import java.util.List;
 
 /** Keeps on-phone Retry available while an independent computer lane has lost its cable. */
 final class RetryControls {
+    enum SnapshotDecision { RECHECK, STALE, ALL_TARGETS, PHONE_ONLY }
+
     private RetryControls() {}
+
+    static SnapshotDecision snapshotDecision(CableSnapshotState cable, long generation,
+                                             boolean canRecheck, Boolean cableConnected,
+                                             boolean heartbeatLive) {
+        if (!cable.accepts(generation)) {
+            return canRecheck ? SnapshotDecision.RECHECK : SnapshotDecision.STALE;
+        }
+        // A current-generation snapshot satisfies the replug check.
+        boolean computerConnected = LaneSelection.computerConnected(cableConnected, false, heartbeatLive);
+        return computerConnected ? SnapshotDecision.ALL_TARGETS : SnapshotDecision.PHONE_ONLY;
+    }
 
     static boolean laneEnabled(String pane, Boolean cableConnected, boolean laneReady,
                                boolean reachable, boolean acting, boolean quitting) {

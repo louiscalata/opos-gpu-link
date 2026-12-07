@@ -41,6 +41,12 @@ final class StopPolicy {
         return blocking && hasOpenWithoutId(idsByOpenPane);
     }
 
+    static int standaloneStatus(boolean stopWaitingForId, boolean streaming, boolean working) {
+        if (stopWaitingForId) return R.string.stop_not_ready;
+        if (streaming) return R.string.streaming;
+        return working ? R.string.thinking : R.string.ready_to_ask;
+    }
+
     /** A fresh snapshot, or a usable response after cancel, must show no open answers. */
     static boolean quitConfirmedStopped(boolean beforeFresh, boolean openBefore,
                                         boolean afterUsable, boolean openAfter) {

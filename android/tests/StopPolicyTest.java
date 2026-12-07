@@ -33,6 +33,11 @@ public final class StopPolicyTest {
         check(StopPolicy.noIdStillOpen(true, Arrays.asList("gpu", "")));
         check(!StopPolicy.noIdStillOpen(false, Arrays.asList("gpu", "")));
         check(!StopPolicy.noIdStillOpen(true, Arrays.asList("phone", "gpu")));
+        check(StopPolicy.standaloneStatus(true, false, true) == R.string.stop_not_ready);
+        check(StopPolicy.standaloneStatus(true, true, true) == R.string.stop_not_ready);
+        check(StopPolicy.standaloneStatus(false, false, true) == R.string.thinking);
+        check(StopPolicy.standaloneStatus(false, true, true) == R.string.streaming);
+        check(StopPolicy.standaloneStatus(false, false, false) == R.string.ready_to_ask);
         // A failed cancel is harmless only when a usable snapshot shows all lanes ended.
         check(StopPolicy.quitConfirmedStopped(true, true, true, false));
         check(!StopPolicy.quitConfirmedStopped(true, true, true, true));
