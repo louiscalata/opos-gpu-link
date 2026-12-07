@@ -146,6 +146,9 @@ public class View implements ViewParent {
     public boolean isFocusable() { return focusable; }
     public void setClickable(boolean clickable) { this.clickable = clickable; }
     public boolean isClickable() { return clickable; }
+    private boolean filterTouchesWhenObscured;
+    public void setFilterTouchesWhenObscured(boolean filter) { filterTouchesWhenObscured = filter; }
+    public boolean getFilterTouchesWhenObscured() { return filterTouchesWhenObscured; }
     public void setPadding(int left, int top, int right, int bottom) {
         paddingLeft = left;
         paddingTop = top;

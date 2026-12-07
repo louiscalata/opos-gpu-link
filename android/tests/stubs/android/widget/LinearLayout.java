@@ -9,6 +9,7 @@ public class LinearLayout extends ViewGroup {
     public LinearLayout(Context context) { super(context); }
     private int orientation = VERTICAL;
     public void setOrientation(int orientation) { this.orientation = orientation; }
+    public int getOrientation() { return orientation; }
     public void setGravity(int gravity) {}
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int width = android.view.View.MeasureSpec.getSize(widthSpec);
@@ -35,9 +36,14 @@ public class LinearLayout extends ViewGroup {
     }
     public static class LayoutParams extends ViewGroup.MarginLayoutParams {
         public final int width;
+        public final float weight;
         public static final int MATCH_PARENT = -1;
         public static final int WRAP_CONTENT = -2;
-        public LayoutParams(int width, int height) { super(width, height); this.width = width; }
-        public LayoutParams(int width, int height, float weight) { this(width, height); }
+        public LayoutParams(int width, int height) { this(width, height, 0f); }
+        public LayoutParams(int width, int height, float weight) {
+            super(width, height);
+            this.width = width;
+            this.weight = weight;
+        }
     }
 }

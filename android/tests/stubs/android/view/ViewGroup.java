@@ -7,8 +7,9 @@ import java.util.List;
 public class ViewGroup extends View {
     public static class LayoutParams {
         public static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
+        public int height;
         public LayoutParams() {}
-        public LayoutParams(int width, int height) {}
+        public LayoutParams(int width, int height) { this.height = height; }
     }
     public static class MarginLayoutParams extends LayoutParams {
         public int leftMargin, topMargin, rightMargin, bottomMargin;

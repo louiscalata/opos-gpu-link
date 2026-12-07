@@ -6037,12 +6037,6 @@ public final class MainActivity extends Activity {
         if (disclosure != null) typography.body(disclosure, typography.bodySp());
         if (allow != null) typography.headline(allow, typography.headingSp());
         if (deny != null) typography.retry(deny);
-        if (allow != null) {
-            setMinHeightPx(allow, dp(PairingPrompt.allowMinHeightDp(coverMode)));
-        }
-        if (deny != null) {
-            setMinHeightPx(deny, dp(PairingPrompt.denyMinHeightDp(coverMode)));
-        }
         int pad = dp(PairingPrompt.paddingDp(coverMode));
         View body = findViewById(R.id.pairing_body);
         if (body != null) body.setPadding(pad, pad, pad, pad);
@@ -6063,21 +6057,7 @@ public final class MainActivity extends Activity {
         int gap = dp(PairingPrompt.gapDp(coverMode));
         setTopMargin(codeLabel, coverMode ? gap : dp(24));
         setTopMargin(disclosure, gap);
-        if (!(actions instanceof LinearLayout) || allow == null || deny == null) return;
-        boolean row = PairingPrompt.actionsSideBySide(coverMode);
-        ((LinearLayout) actions).setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams allowParams = row
-                ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-        LinearLayout.LayoutParams denyParams = row
-                ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-        if (row) denyParams.leftMargin = dp(8);
-        else denyParams.topMargin = dp(8);
-        allow.setLayoutParams(allowParams);
-        deny.setLayoutParams(denyParams);
+        PairingSheetBuilder.layoutActions(actions, allow, deny, coverMode);
     }
 
     private static void setTopMargin(View view, int px) {
@@ -6094,20 +6074,6 @@ public final class MainActivity extends Activity {
                 ? R.color.newspaper_error
                 : R.color.newspaper_ink);
         pairingCountdown.setTextColor(color);
-    }
-
-    private static void setMinHeightPx(View view, int px) {
-        if (view instanceof TextView) {
-            ((TextView) view).setMinHeight(px);
-            ((TextView) view).setMinimumHeight(px);
-        } else {
-            view.setMinimumHeight(px);
-        }
-        ViewGroup.LayoutParams lp = view.getLayoutParams();
-        if (lp != null) {
-            lp.height = px;
-            view.setLayoutParams(lp);
-        }
     }
 
     private void renderAnswers(boolean preservePosition) {

@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -79,6 +80,34 @@ final class PairingSheetBuilder {
         actions.addView(allow, allowParams);
         page.addView(actions);
         return page;
+    }
+
+    static void layoutActions(View actions, Button allow, Button deny, boolean cover) {
+        if (allow != null) setMinHeight(allow, PairingPrompt.allowMinHeightDp(cover));
+        if (deny != null) setMinHeight(deny, PairingPrompt.denyMinHeightDp(cover));
+        if (!(actions instanceof LinearLayout legacyActions) || allow == null || deny == null) return;
+        boolean row = PairingPrompt.actionsSideBySide(cover);
+        legacyActions.setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        if (allow.getParent() != legacyActions || deny.getParent() != legacyActions) return;
+        LinearLayout.LayoutParams allowParams = row
+                ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams denyParams = row
+                ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+        int gap = dp(actions.getContext(), 8);
+        if (row) denyParams.leftMargin = gap;
+        else denyParams.topMargin = gap;
+        allow.setLayoutParams(allowParams);
+        deny.setLayoutParams(denyParams);
+    }
+
+    private static void setMinHeight(Button button, int heightDp) {
+        int height = dp(button.getContext(), heightDp);
+        button.setMinHeight(height);
+        button.setMinimumHeight(height);
     }
 
     private static Button button(Context context, String label, int ink, Runnable action) {
