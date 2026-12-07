@@ -4327,7 +4327,23 @@ public final class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT));
         page.addView(expandedStateRow);
-        expandedScroll = new ScrollView(this);
+        expandedScroll = new ScrollView(this) {
+            private boolean resizing;
+
+            @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+                resizing = true;
+                try {
+                    super.onSizeChanged(w, h, oldw, oldh);
+                } finally {
+                    resizing = false;
+                }
+            }
+
+            @Override protected int computeScrollDeltaToGetChildRectOnScreen(Rect rect) {
+                // Keep the answer from jumping to the focused part on resize.
+                return resizing ? 0 : super.computeScrollDeltaToGetChildRectOnScreen(rect);
+            }
+        };
         expandedFollow = new NewspaperLayoutDecision.FollowTail();
         final AnswerBlocksView blocks = new AnswerBlocksView(this, () -> {
             TextView text = bodyText("");

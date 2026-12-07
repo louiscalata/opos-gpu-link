@@ -79,7 +79,7 @@ final class CodeBlocks {
 
     private static void addProse(List<Part> parts, List<String> lines, int start, int end,
                                  boolean provisional) {
-        String raw = trimmedLines(lines, start, end, !provisional);
+        String raw = trimmedLines(lines, start, end, end < lines.size());
         if (!raw.isEmpty()) parts.add(new Part(false, raw, "", false, false, provisional, 0, 0));
     }
 

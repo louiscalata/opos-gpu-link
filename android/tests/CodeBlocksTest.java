@@ -94,6 +94,7 @@ public final class CodeBlocksTest {
         check("  ```\n  a \t\n    b  \n\n \n  ```", false, false, "  a \t\n    b  ");
         expect(true, checkedParts(null, false, false).isEmpty());
         expect(true, checkedParts("", true, true).isEmpty());
+        checkTrailingProse();
         checkSegments();
         checkRenderParity();
         checkProvisional();
@@ -152,6 +153,30 @@ public final class CodeBlocksTest {
         expect(expected, marked);
     }
 
+    private static void checkTrailingProse() {
+        String intro = "Intro\n\n";
+        String block = "```\nx\n```";
+        for (boolean[] state : new boolean[][] {{true, true}, {false, true}, {false, false}}) {
+            boolean arriving = state[0];
+            boolean provisional = state[1];
+
+            List<CodeBlocks.Part> parts = checkedParts(block + "\n\nEnd\n\n", arriving, provisional);
+            expect(2, parts.size());
+            checkProse(parts.get(1), "End\n\n");
+            expect(1, checkedParts(block + "\n\n \n", arriving, provisional).size());
+
+            for (String raw : List.of(intro, "\n\nIntro\n", "Line one\n\nLine two\n", "Intro\n```\n")) {
+                List<CodeBlocks.Part> prose = checkedParts(raw, arriving, provisional);
+                expect(1, prose.size());
+                CodeBlocks.Part part = prose.get(0);
+                expect(false, part.code);
+                if (raw.equals(intro)) checkProse(part, intro);
+                expect(AnswerMarkdownParser.parse(raw, true, provisional).text,
+                        AnswerMarkdownParser.parse(part.raw, true, part.provisional).text);
+            }
+        }
+    }
+
     private static void checkSegments() {
         List<CodeBlocks.Part> one = checkedParts(ONE, false, false);
         expect(3, one.size());
@@ -170,7 +195,7 @@ public final class CodeBlocksTest {
         expect(3, padded.size());
         checkProse(padded.get(0), "Intro");
         expect(true, padded.get(1).code);
-        checkProse(padded.get(2), "End");
+        checkProse(padded.get(2), "End\n\n");
 
         String adjacent = "```\na\n```\n```\nb\n```";
         List<CodeBlocks.Part> blocks = checkedParts(adjacent, false, false);
