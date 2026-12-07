@@ -150,7 +150,7 @@ public final class DeviceLayoutPolicyTest {
         eq(false, bandMode.contains("setSingleLine(") || bandMode.contains("setEllipsize("));
 
         Element band = element(layout, "LinearLayout", "device_band");
-        Element question = element(layout, "TextView", "question");
+        Element question = element(layout, QuestionHeadlineView.class.getName(), "question");
         eq(element(layout, "LinearLayout", "content"), band.getParentNode());
         eq(band.getParentNode(), question.getParentNode());
         eq(true, (band.compareDocumentPosition(question)

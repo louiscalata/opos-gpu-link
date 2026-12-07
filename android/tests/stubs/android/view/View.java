@@ -95,7 +95,9 @@ public class View implements ViewParent {
     }
     public int getPaddingLeft() { return paddingLeft; }
 
-    public void requestLayout() {}
+    private int layoutRequestCount;
+    public void requestLayout() { layoutRequestCount++; }
+    public int getLayoutRequestCount() { return layoutRequestCount; }
 
     public View() { this(new Context()); }
     public View(Context context) { this.context = context == null ? new Context() : context; }

@@ -381,7 +381,8 @@ public final class MainActivity extends Activity {
     private EditText noteTitleInput;
     private Button send, stop, retry, reconnect, resetAsk, info, settings, allow, deny, reopen;
     private TextView resetAskCopy;
-    private TextView status, error, question, pairingText, pairingCode, pairingCountdown;
+    private TextView status, error, pairingText, pairingCode, pairingCountdown;
+    private QuestionHeadlineView question;
     private TextView composerNotice;
     private int pairingSeconds = -1;
     private int lastPairingSeconds = -1;
@@ -1004,7 +1005,7 @@ public final class MainActivity extends Activity {
                 getResources().getConfiguration().fontScale, compactLayout, landscapeLayout)) {
             stackLargeFontHeader();
         }
-        applyQuestionLayout(question);
+        configureQuestionHeadline(question);
         applyResultsContentPadding();
         syncErrorVisibility();
         if (coverMode) applyCoverChrome();
@@ -5318,7 +5319,7 @@ public final class MainActivity extends Activity {
                     question, getString(R.string.you_asked, latestQuestion));
             revealQuestion = changed || revealSubmittedQuestion;
             revealSubmittedQuestion = false;
-            question.setVisibility(FormFactorLayoutPolicy.flipLedgerCover(panel)
+            setVisibilityIfNeeded(question, FormFactorLayoutPolicy.flipLedgerCover(panel)
                     ? View.GONE : View.VISIBLE);
             if (!displayPinned) {
                 displayedPanes.clear();
@@ -7547,25 +7548,21 @@ public final class MainActivity extends Activity {
         stopWorkingAnimation();
     }
 
-    private boolean setQuestionHeadline(TextView view, String fullText) {
-        if (view == null) return false;
+    private boolean setQuestionHeadline(QuestionHeadlineView view, String fullText) {
         String prefix = getString(R.string.you_asked, "");
         String formatted = QuestionHeadline.formatHeadline(fullText, prefix);
-        if (formatted.contentEquals(view.getText()) && view.getText() instanceof Spanned) {
-            applyQuestionLayout(view);
-            return false;
-        }
+        return view.setHeadline(formatted, () -> styleQuestionHeadline(formatted, prefix));
+    }
+
+    private CharSequence styleQuestionHeadline(String formatted, String prefix) {
         SpannableStringBuilder styled = new SpannableStringBuilder(formatted);
         int prefixEnd = QuestionHeadline.prefixLength(formatted, prefix);
         if (prefixEnd > 0) {
-            styled.setSpan(new TypefaceSpan(typography.face(TypeConfig.FACE_SUBHEAD_SEMIBOLD)), 0, prefixEnd,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            styled.setSpan(new TypefaceSpan(typography.face(TypeConfig.FACE_SUBHEAD_SEMIBOLD)),
+                    0, prefixEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             styled.setSpan(questionPrefixSize(), 0, prefixEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        view.setTextColor(themeColor(R.color.newspaper_ink));
-        view.setText(styled);
-        applyQuestionLayout(view);
-        return true;
+        return styled;
     }
 
     private AbsoluteSizeSpan questionPrefixSize() {
@@ -7575,125 +7572,24 @@ public final class MainActivity extends Activity {
         return new AbsoluteSizeSpan(pixels);
     }
 
-    private void updateQuestionPrefix(TextView view) {
-        SpannableStringBuilder styled = new SpannableStringBuilder(view.getText());
-        for (TypefaceSpan span : styled.getSpans(0, styled.length(), TypefaceSpan.class)) {
-            int start = styled.getSpanStart(span);
-            int end = styled.getSpanEnd(span);
-            int flags = styled.getSpanFlags(span);
-            styled.removeSpan(span);
-            styled.setSpan(new TypefaceSpan(typography.face(TypeConfig.FACE_SUBHEAD_SEMIBOLD)),
-                    start, end, flags);
-        }
-        for (AbsoluteSizeSpan span : styled.getSpans(0, styled.length(), AbsoluteSizeSpan.class)) {
-            int start = styled.getSpanStart(span);
-            int end = styled.getSpanEnd(span);
-            int flags = styled.getSpanFlags(span);
-            styled.removeSpan(span);
-            styled.setSpan(questionPrefixSize(), start, end, flags);
-        }
-        view.setText(styled);
+    private TextView historyQuestionHeadline(String text) {
+        QuestionHeadlineView view = new QuestionHeadlineView(this);
+        view.setTextColor(themeColor(R.color.newspaper_ink));
+        configureQuestionHeadline(view);
+        setQuestionHeadline(view, text);
+        return view;
     }
 
-    private int questionSizeSp() {
-        return landscapeLayout ? typography.headingSp() : QuestionHeadline.baseSp(coverMode);
-    }
-
-    private int questionMinLines() {
-        return landscapeLayout ? 1 : QuestionHeadline.minLines(coverMode);
-    }
-
-    private int questionMaxLines() {
-        return landscapeLayout ? 2 : QuestionHeadline.maxLines(coverMode);
-    }
-
-    /** Bigger H5/S5-scale question type: wrap, 1.25 leading, shrink so it never clips. */
-    private void applyQuestionLayout(TextView view) {
-        if (view == null) return;
-        view.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
-        view.setScaleX(1f);
-        view.setScaleY(1f);
-        // A leftover maxHeight of a few pixels will crush wrap_content; lift any cap first.
-        view.setMaxHeight(Integer.MAX_VALUE);
-        int sizeSp = questionSizeSp();
-        applyQuestionType(view, sizeSp);
-        view.setIncludeFontPadding(true);
-        view.setSingleLine(false);
-        view.setMinLines(questionMinLines());
-        view.setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY);
-        view.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
-        view.setEllipsize(null);
-        int maxLines = questionMaxLines();
-        view.setMaxLines(maxLines);
-        applyQuestionMinHeight(view, sizeSp);
-        ViewGroup.LayoutParams params = view.getLayoutParams();
-        if (params != null) {
-            params.width = ViewGroup.LayoutParams.MATCH_PARENT;
-            params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-            view.setLayoutParams(params);
-        }
-        view.requestLayout();
-        view.post(() -> shrinkQuestionToFit(view));
-    }
-
-    /**
-     * Size with StaticLayout, never measure() the live view (that can leave a
-     * hairline measured height in the next layout pass).
-     */
-    private void shrinkQuestionToFit(TextView view) {
-        if (view == null || view.getWidth() <= 0) return;
-        view.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
-        view.setMaxHeight(Integer.MAX_VALUE);
-        int maxLines = questionMaxLines();
-        int floor = QuestionHeadline.floorSp(coverMode);
-        int sizeSp = questionSizeSp();
-        int width = Math.max(1, view.getWidth() - view.getPaddingLeft() - view.getPaddingRight());
-        CharSequence text = view.getText();
-        if (text == null) text = "";
-        while (true) {
-            applyQuestionType(view, sizeSp);
-            int lines = questionLineCount(view, text, width);
-            int next = QuestionHeadline.shrinkSp(sizeSp, floor, lines, maxLines);
-            if (next == sizeSp) break;
-            sizeSp = next;
-        }
-        applyQuestionType(view, sizeSp);
-        int lines = Math.max(1, questionLineCount(view, text, width));
-        int fittedLines = sizeSp == floor ? Math.max(maxLines, lines) : maxLines;
-        view.setEllipsize(null);
-        view.setMinLines(questionMinLines());
-        view.setMaxLines(fittedLines);
-        applyQuestionMinHeight(view, sizeSp);
-        view.requestLayout();
-    }
-
-    private void applyQuestionType(TextView view, int sizeSp) {
-        typography.headline(view, sizeSp);
-        typography.applyLineHeight(view, sizeSp, QuestionHeadline.LEADING);
-        if (typography.readerEnabled()) readerTextStyle.apply(view);
-    }
-
-    private void applyQuestionMinHeight(TextView view, int sizeSp) {
-        int line = Math.max(dp(20), Math.max(view.getLineHeight(),
-                Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
-                        sizeSp * QuestionHeadline.LEADING, getResources().getDisplayMetrics()))));
-        int min = Math.max(dp(landscapeLayout ? 28 : 48), line * questionMinLines());
-        view.setMinHeight(min);
-        view.setMinimumHeight(min);
-        view.setMaxHeight(Integer.MAX_VALUE);
-    }
-
-    private static int questionLineCount(TextView view, CharSequence text, int width) {
-        if (text.length() == 0 || width <= 0) return 1;
-        android.text.StaticLayout layout = android.text.StaticLayout.Builder
-                .obtain(text, 0, text.length(), view.getPaint(), width)
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setIncludePad(true)
-                .setLineSpacing(view.getLineSpacingExtra(), view.getLineSpacingMultiplier())
-                .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
-                .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
-                .build();
-        return Math.max(1, layout.getLineCount());
+    private void configureQuestionHeadline(QuestionHeadlineView view) {
+        int baseSp = landscapeLayout ? typography.headingSp() : QuestionHeadline.baseSp(coverMode);
+        int minLines = landscapeLayout ? 1 : QuestionHeadline.minLines(coverMode);
+        int maxLines = landscapeLayout ? 2 : QuestionHeadline.maxLines(coverMode);
+        view.configure(baseSp, QuestionHeadline.floorSp(coverMode),
+                minLines, maxLines, dp(landscapeLayout ? 28 : 48), sizeSp -> {
+                    typography.headline(view, sizeSp);
+                    typography.applyLineHeight(view, sizeSp, QuestionHeadline.LEADING);
+                    if (typography.readerEnabled()) readerTextStyle.apply(view);
+                });
     }
 
     private void revealCoverQuestion() {
@@ -10374,8 +10270,7 @@ public final class MainActivity extends Activity {
             TextView date = stateText(issueDate(issue.askedAtMs));
             typography.tabular(date);
             row.addView(date);
-            TextView headline = headingText(mapped.headline);
-            setQuestionHeadline(headline, mapped.headline);
+            TextView headline = historyQuestionHeadline(mapped.headline);
             row.addView(headline);
             row.addView(stateText(getString(R.string.history_answered_by, mapped.answeredBy)));
             if (!issue.sourceId.isEmpty()) {
@@ -10458,8 +10353,7 @@ public final class MainActivity extends Activity {
         typography.tabular(date);
         date.setPadding(0, dp(Space.M), 0, 0);
         page.addView(date);
-        TextView headline = headingText(issue.headline);
-        setQuestionHeadline(headline, issue.headline);
+        TextView headline = historyQuestionHeadline(issue.headline);
         headline.setPadding(0, dp(Space.S), 0, dp(Space.M));
         page.addView(headline);
         if (!saved.sourceId.isEmpty()) {
@@ -10838,12 +10732,7 @@ public final class MainActivity extends Activity {
         }
         readerTextStyle.restore();
         typography.useReader(uiSettings);
-        if (!typography.readerEnabled()) {
-            clearNoteEditorError();
-            if (question != null && question.getText() instanceof Spanned) {
-                updateQuestionPrefix(question);
-            }
-        }
+        if (!typography.readerEnabled()) clearNoteEditorError();
         updateReaderLabels();
         applyUi();
         applyComposerRowHeight(compactImeVisible);
@@ -11217,9 +11106,6 @@ public final class MainActivity extends Activity {
         typography.useReader(uiSettings);
         typography.useChoice(uiSettings.typography());
         typography.useCover(coverMode);
-        if (typography.readerEnabled() && question != null && question.getText() instanceof Spanned) {
-            updateQuestionPrefix(question);
-        }
         palette = uiSettings.palette(systemDark());
         applyPaletteToPage();
         applyTypographyToPage();
@@ -11819,7 +11705,13 @@ public final class MainActivity extends Activity {
             typography.display(bigMasthead, coverMode
                     ? CoverScreenPolicy.MASTHEAD_SP : MASTHEAD_DISPLAY_SP);
         }
-        if (question != null) applyQuestionLayout(question);
+        if (question != null) {
+            if (question.getText() instanceof Spanned) {
+                question.setText(styleQuestionHeadline(question.getText().toString(),
+                        getString(R.string.you_asked, "")));
+            }
+            configureQuestionHeadline(question);
+        }
         if (notesTabLabel != null) typography.kicker(notesTabLabel);
         if (cableBannerTitle != null) typography.headline(cableBannerTitle, typography.headingSp());
         if (cableBannerBody != null) typography.body(cableBannerBody, typography.bodySp());

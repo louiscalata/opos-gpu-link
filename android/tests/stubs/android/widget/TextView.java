@@ -23,14 +23,18 @@ public class TextView extends View {
 
     public TextView() { super(); }
     public TextView(android.content.Context context) { super(context); }
+    public TextView(android.content.Context context, android.util.AttributeSet attrs) { super(context); }
 
     public CharSequence getText() { return text; }
     private int textSetCount;
     public int getTextSetCount() { return textSetCount; }
     public void setText(CharSequence text) {
-        this.text = text;
+        int before = this.text.length();
+        this.text = text == null ? "" : text;
         textSetCount++;
+        onTextChanged(this.text, 0, before, this.text.length());
     }
+    protected void onTextChanged(CharSequence text, int start, int before, int count) {}
     private final android.graphics.Paint paint = new android.graphics.Paint(0);
     public void setTextSize(float size) { paint.setTextSize(size * getResources().getDisplayMetrics().scaledDensity); }
     public void setTextSize(int unit, float size) {
@@ -78,6 +82,7 @@ public class TextView extends View {
     public void setJustificationMode(int mode) { justification = mode; }
     public float getLineSpacingExtra() { return spacingExtra; }
     public float getLineSpacingMultiplier() { return spacingMultiplier; }
+    public int getLineHeight() { return paint.getFontMetricsInt(null) + Math.round(spacingExtra); }
     public void setLineHeight(int value) {}
     public void setBreakStrategy(int strategy) {}
     public void setHyphenationFrequency(int frequency) {}
