@@ -57,9 +57,9 @@ public final class CodeBlocksTest {
         StringBuilder raw = new StringBuilder("```\n");
         for (int i = 1; i <= 400; i++) raw.append("line ").append(i).append('\n');
         raw.append("```");
-        CodeBlocks.Result longAnswer = CodeBlocks.read(raw.toString(), false, false);
-        expect(1, longAnswer.blocks.size());
-        String block = longAnswer.blocks.get(0);
+        List<CodeBlocks.Part> longAnswer = checkedParts(raw.toString(), false, false);
+        expect(1, longAnswer.size());
+        String block = longAnswer.get(0).text;
         expect(3491, block.length());
         expect(true, block.startsWith("line 1\n") && block.endsWith("line 400"));
 
@@ -91,23 +91,11 @@ public final class CodeBlocksTest {
         String indentedLiteral = "1. Run:\n   ```py\n   s = '''a\n\n     b'''\n   ```\nDone";
         check(indentedLiteral, false, false, "   s = '''a\n\n     b'''");
         check("  ```\n  a \t\n    b  \n\n \n  ```", false, false, "  a \t\n    b  ");
-        expect(CodeBlocks.Result.NONE, CodeBlocks.read(null, false, false));
-        expect(CodeBlocks.Result.NONE, CodeBlocks.read("", true, true));
-
-        CodeBlocks.Result x = CodeBlocks.read("```\nx\n```", false, false);
-        expect(true, x.sameAs(CodeBlocks.read("Intro\n```\nx\n```", false, false)));
-        expect(false, x.sameAs(CodeBlocks.read(TWO, false, false)));
-        expect(false, x.sameAs(new CodeBlocks.Result(x.blocks, true)));
-        expect(false, x.sameAs(null));
-        List<String> input = new ArrayList<>(x.blocks);
-        CodeBlocks.Result copy = new CodeBlocks.Result(input, false);
-        input.clear();
-        expect(x.blocks, copy.blocks);
-        try {
-            copy.blocks.clear();
-            throw new AssertionError("Blocks should be unmodifiable");
-        } catch (UnsupportedOperationException expected) {
-        }
+        expect(true, checkedParts(null, false, false).isEmpty());
+        expect(true, checkedParts("", true, true).isEmpty());
+        checkSegments();
+        checkProvisional();
+        checkStreamingPrefix();
 
         expect("print(1)", CodeBlocks.preview("\n  print(1)  \nx"));
         expect("a".repeat(39) + "…", CodeBlocks.preview("a".repeat(50)));
@@ -135,17 +123,16 @@ public final class CodeBlocksTest {
     }
 
     private static void check(String raw, boolean arriving, boolean openBlock, String... blocks) {
-        CodeBlocks.Result result = CodeBlocks.read(raw, arriving, arriving);
-        expect(Arrays.asList(blocks), result.blocks);
-        expect(openBlock, result.openBlock);
-        expect(blocks.length > 0, result.visible());
-        expect(blocks.length > 1 || openBlock && blocks.length > 0, result.needsChooser());
+        List<CodeBlocks.Part> parts = checkedParts(raw, arriving, arriving);
+        expect(Arrays.asList(blocks), copyableTexts(parts));
+        CodeBlocks.Part last = parts.isEmpty() ? null : parts.get(parts.size() - 1);
+        expect(openBlock, arriving && last != null && last.code && !last.closed);
+        checkRenderedCode(arriving ? CodeBlocks.parts(raw, false, false) : parts);
     }
 
     private static void checkTerminal(String raw, String... blocks) {
-        CodeBlocks.Result result = CodeBlocks.read(raw, false, true);
-        expect(Arrays.asList(blocks), result.blocks);
-        expect(false, result.openBlock);
+        expect(Arrays.asList(blocks), copyableTexts(checkedParts(raw, false, true)));
+        checkRenderedCode(CodeBlocks.parts(raw, false, false));
     }
 
     private static void checkParser(String raw, boolean provisional) {
@@ -157,8 +144,144 @@ public final class CodeBlocksTest {
             }
         }
         List<String> expected = new ArrayList<>();
-        for (String block : CodeBlocks.read(raw, false, provisional).blocks) expected.add(block + "\n");
+        for (CodeBlocks.Part part : checkedParts(raw, false, provisional)) {
+            if (part.code) expected.add(part.text + "\n");
+        }
         expect(expected, marked);
+    }
+
+    private static void checkSegments() {
+        List<CodeBlocks.Part> one = checkedParts(ONE, false, false);
+        expect(3, one.size());
+        checkProse(one.get(0), "Here:");
+        CodeBlocks.Part code = one.get(1);
+        expect(true, code.code);
+        expect("```python\nprint(1)\n```", code.raw);
+        expect("print(1)", code.text);
+        expect(true, code.closed);
+        expect(true, code.copyable);
+        expect(1, code.position);
+        expect(1, code.count);
+        checkProse(one.get(2), "Done");
+
+        String adjacent = "```\na\n```\n```\nb\n```";
+        List<CodeBlocks.Part> blocks = checkedParts(adjacent, false, false);
+        expect(2, blocks.size());
+        expect(Arrays.asList("a", "b"), copyableTexts(blocks));
+        expect(1, blocks.get(0).position);
+        expect(2, blocks.get(1).position);
+        expect(2, blocks.get(0).count);
+        expect(2, blocks.get(1).count);
+        blocks = checkedParts(adjacent, true, true);
+        expect(2, blocks.size());
+        expect(true, blocks.get(0).closed);
+        expect(false, blocks.get(1).closed);
+        expect("b", blocks.get(1).text);
+        expect(Arrays.asList("a"), copyableTexts(blocks));
+        expect(1, blocks.get(0).position);
+        expect(0, blocks.get(1).position);
+        expect(1, blocks.get(0).count);
+        expect(1, blocks.get(1).count);
+        checkFlags(blocks, false, true);
+
+        for (String raw : new String[] {"Before\n```\n```\nAfter", "A\n```\n   \n```\nB"}) {
+            List<CodeBlocks.Part> parts = checkedParts(raw, false, false);
+            expect(1, parts.size());
+            checkProse(parts.get(0), raw);
+        }
+    }
+
+    private static void checkProvisional() {
+        for (boolean arriving : new boolean[] {false, true}) {
+            for (boolean provisional : new boolean[] {false, true}) {
+                List<CodeBlocks.Part> parts = checkedParts("A\n```\nx\n``", arriving, provisional);
+                expect(2, parts.size());
+                checkProse(parts.get(0), "A");
+                CodeBlocks.Part code = parts.get(1);
+                expect(true, code.code);
+                expect("```\nx\n``", code.raw);
+                expect(arriving || provisional ? "x" : "x\n``", code.text);
+                expect(false, code.closed);
+                expect(!arriving, code.copyable);
+                checkFlags(parts, false, provisional);
+            }
+        }
+        String closed = "```\nx\n```";
+        checkFlags(checkedParts(closed, true, true), true);
+        checkFlags(checkedParts(closed + "\n", true, true), false);
+        checkFlags(checkedParts("Intro\n" + closed + "\nSome **bold\n", true, true), false, false, true);
+        List<CodeBlocks.Part> parts = checkedParts("Intro\n``\n", true, true);
+        expect(1, parts.size());
+        checkProse(parts.get(0), "Intro\n``");
+        checkFlags(parts, true);
+    }
+
+    private static void checkProse(CodeBlocks.Part part, String raw) {
+        expect(false, part.code);
+        expect(raw, part.raw);
+        expect("", part.text);
+        expect(false, part.closed);
+        expect(false, part.copyable);
+        expect(0, part.position);
+    }
+
+    private static void checkFlags(List<CodeBlocks.Part> parts, boolean... flags) {
+        expect(flags.length, parts.size());
+        for (int i = 0; i < flags.length; i++) expect(flags[i], parts.get(i).provisional);
+    }
+
+    private static void checkStreamingPrefix() {
+        String raw = "Start\n   ```\n   a\n   ```\n~~~\nb\n~~~\nEnd\n````\nc\n````\n";
+        List<String> all = copyableTexts(checkedParts(raw, true, true));
+        expect(Arrays.asList("   a", "b", "c"), all);
+        for (int i = 0; i <= raw.length(); i++) {
+            List<String> prefix = copyableTexts(checkedParts(raw.substring(0, i), true, true));
+            expect(true, prefix.size() <= all.size());
+            expect(all.subList(0, prefix.size()), prefix);
+        }
+    }
+
+    private static List<CodeBlocks.Part> checkedParts(String raw, boolean arriving, boolean provisional) {
+        List<CodeBlocks.Part> parts = CodeBlocks.parts(raw, arriving, provisional);
+        String normalised = raw == null ? "" : LeadingWhitespace.stripAnswerStart(
+                raw.replace("\r\n", "\n").replace('\r', '\n'));
+        List<String> expected = new ArrayList<>();
+        List<String> actual = new ArrayList<>();
+        addNonBlankLines(expected, normalised);
+        int count = copyableTexts(parts).size();
+        for (CodeBlocks.Part part : parts) {
+            addNonBlankLines(actual, part.raw);
+            expect(count, part.count);
+        }
+        expect(expected, actual);
+        return parts;
+    }
+
+    private static void addNonBlankLines(List<String> lines, String raw) {
+        for (String line : raw.split("\n", -1)) {
+            if (!line.trim().isEmpty()) lines.add(line);
+        }
+    }
+
+    private static List<String> copyableTexts(List<CodeBlocks.Part> parts) {
+        List<String> texts = new ArrayList<>();
+        for (CodeBlocks.Part part : parts) {
+            if (part.copyable) texts.add(part.text);
+        }
+        return texts;
+    }
+
+    private static void checkRenderedCode(List<CodeBlocks.Part> parts) {
+        for (CodeBlocks.Part part : parts) {
+            if (!part.code) continue;
+            String rendered = AnswerMarkdownParser.parse(part.raw, true, false).text;
+            List<String> lines = Arrays.asList(rendered.split("\n", -1));
+            int start = 0;
+            int end = lines.size();
+            while (start < end && lines.get(start).trim().isEmpty()) start++;
+            while (end > start && lines.get(end - 1).trim().isEmpty()) end--;
+            expect(part.text, String.join("\n", lines.subList(start, end)));
+        }
     }
 
     private static void expect(Object expected, Object actual) {

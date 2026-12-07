@@ -1,69 +1,72 @@
 package os.opos.launcher;
 
+import java.util.Arrays;
+import java.util.Objects;
+
 final class CodeCopyState {
-    enum Kind { HIDDEN, COPY, COPY_MANY, COPIED, DESCRIBE_ONE, DESCRIBE_MANY, NONE }
-    enum Tap { IGNORE, COPY, CHOOSE }
+    enum Show { HIDE, RESERVE, OFFER }
+    enum Kind { COPY, COPIED, DESCRIBE_ONE, DESCRIBE_NTH, NONE }
 
     static final class Text {
         final Kind kind;
-        final Object arg;
+        final Object[] args;
 
-        Text(Kind kind, Object arg) {
+        Text(Kind kind, Object... args) {
             this.kind = kind;
-            this.arg = arg;
+            this.args = args;
         }
     }
 
-    static Text label(CodeBlocks.Result result, boolean copied) {
-        if (!result.visible()) return new Text(Kind.HIDDEN, null);
-        if (copied) return new Text(Kind.COPIED, null);
-        int count = result.blocks.size();
-        return count > 1 ? new Text(Kind.COPY_MANY, count) : new Text(Kind.COPY, null);
+    static Show showFor(CodeBlocks.Part part, boolean enabled) {
+        if (!part.code || !enabled) return Show.HIDE;
+        return part.copyable ? Show.OFFER : Show.RESERVE;
     }
 
-    static Text description(CodeBlocks.Result result, boolean copied) {
-        if (!result.visible() || copied) return new Text(Kind.NONE, null);
-        int count = result.blocks.size();
-        return count > 1 ? new Text(Kind.DESCRIBE_MANY, count)
-                : new Text(Kind.DESCRIBE_ONE, CodeBlocks.preview(result.blocks.get(0)));
-    }
-
-    private CodeBlocks.Result blocks = CodeBlocks.Result.NONE;
+    private Show show = Show.HIDE;
+    private String text;
+    private int position, count;
     private boolean copied;
-    private CodeBlocks.Result offered;
 
-    CodeBlocks.Result blocks() {
-        return blocks;
+    boolean update(Show show, String text, int position, int count) {
+        Show previousShow = this.show;
+        Kind previousLabel = label().kind;
+        Text previousDescription = description();
+        String previousCopyText = copyText();
+
+        if (!Objects.equals(this.text, text)) copied = false;
+        this.show = show;
+        this.text = text;
+        this.position = position;
+        this.count = count;
+
+        Text description = description();
+        return previousShow != show || previousLabel != label().kind
+                || previousDescription.kind != description.kind
+                || !Arrays.equals(previousDescription.args, description.args)
+                || !Objects.equals(previousCopyText, copyText());
+    }
+
+    Show show() {
+        return show;
+    }
+
+    Text label() {
+        return new Text(copied ? Kind.COPIED : Kind.COPY);
+    }
+
+    Text description() {
+        if (show != Show.OFFER || copied) return new Text(Kind.NONE);
+        String preview = CodeBlocks.preview(text);
+        return count == 1 ? new Text(Kind.DESCRIBE_ONE, preview)
+                : new Text(Kind.DESCRIBE_NTH, position, count, preview);
+    }
+
+    String copyText() {
+        return show == Show.OFFER ? text : null;
     }
 
     boolean copied() {
         return copied;
-    }
-
-    boolean onBlocksChanged(CodeBlocks.Result next) {
-        if (blocks.sameAs(next)) return false;
-        if (blocks.blocks.size() != next.blocks.size()) copied = false;
-        blocks = next;
-        offered = null;
-        return true;
-    }
-
-    Tap tap(boolean chooserShowing) {
-        if (!blocks.visible() || chooserShowing) return Tap.IGNORE;
-        if (!blocks.needsChooser()) return Tap.COPY;
-        offered = blocks;
-        return Tap.CHOOSE;
-    }
-
-    String copyText() {
-        return blocks.blocks.get(0);
-    }
-
-    String pick(int index) {
-        String selected = offered == blocks && index >= 0 && index < blocks.blocks.size()
-                ? blocks.blocks.get(index) : null;
-        offered = null;
-        return selected;
     }
 
     void afterCopy() {

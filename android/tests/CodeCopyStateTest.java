@@ -2,91 +2,94 @@ package os.opos.launcher;
 
 import static os.opos.launcher.CodeCopyState.Kind.COPIED;
 import static os.opos.launcher.CodeCopyState.Kind.COPY;
-import static os.opos.launcher.CodeCopyState.Kind.COPY_MANY;
-import static os.opos.launcher.CodeCopyState.Kind.DESCRIBE_MANY;
+import static os.opos.launcher.CodeCopyState.Kind.DESCRIBE_NTH;
 import static os.opos.launcher.CodeCopyState.Kind.DESCRIBE_ONE;
-import static os.opos.launcher.CodeCopyState.Kind.HIDDEN;
-import static os.opos.launcher.CodeCopyState.Tap.CHOOSE;
-import static os.opos.launcher.CodeCopyState.Tap.IGNORE;
+import static os.opos.launcher.CodeCopyState.Kind.NONE;
+import static os.opos.launcher.CodeCopyState.Show.HIDE;
+import static os.opos.launcher.CodeCopyState.Show.OFFER;
+import static os.opos.launcher.CodeCopyState.Show.RESERVE;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 
 public final class CodeCopyStateTest {
-    private static final CodeBlocks.Result NONE = CodeBlocks.read("Use `x` here.", false, false);
-    private static final CodeBlocks.Result ONE =
-            CodeBlocks.read("Here:\n```python\nprint(1)\n```\nDone", false, false);
-    private static final CodeBlocks.Result TWO =
-            CodeBlocks.read("A:\n```\none\n```\nB:\n```js\ntwo()\n```\nC", false, false);
-    private static final CodeBlocks.Result ONE_PLUS_OPEN =
-            CodeBlocks.read("A\n```\none\n```\nB\n```\ntw", true, true);
-
     public static void main(String[] args) {
-        checkText(NONE, false, HIDDEN, null, CodeCopyState.Kind.NONE, null);
-        checkText(ONE, false, COPY, null, DESCRIBE_ONE, "print(1)");
-        checkText(TWO, false, COPY_MANY, 2, DESCRIBE_MANY, 2);
-        checkText(ONE_PLUS_OPEN, false, COPY, null, DESCRIBE_ONE, "one");
-        checkText(ONE, true, COPIED, null, CodeCopyState.Kind.NONE, null);
-        checkText(CodeBlocks.read("```\n  a()\nb()\n```", false, false),
-                false, COPY, null, DESCRIBE_ONE, "a()");
-        checkText(CodeBlocks.Result.NONE, true, HIDDEN, null, CodeCopyState.Kind.NONE, null);
+        List<CodeBlocks.Part> parts = CodeBlocks.parts("Intro\n```\na\n```\n```\nb", true, true);
+        expect(HIDE, CodeCopyState.showFor(parts.get(0), true));
+        expect(HIDE, CodeCopyState.showFor(parts.get(0), false));
+        expect(OFFER, CodeCopyState.showFor(parts.get(1), true));
+        expect(HIDE, CodeCopyState.showFor(parts.get(1), false));
+        expect(RESERVE, CodeCopyState.showFor(parts.get(2), true));
+        expect(HIDE, CodeCopyState.showFor(parts.get(2), false));
 
         CodeCopyState state = new CodeCopyState();
-        expect(CodeBlocks.Result.NONE, state.blocks());
-        expect(false, state.onBlocksChanged(NONE));
-        expect(IGNORE, state.tap(false));
-        expect(true, state.onBlocksChanged(ONE));
-        expect(CodeCopyState.Tap.COPY, state.tap(false));
-        expect("print(1)", state.copyText());
+        expect(HIDE, state.show());
+        checkText(state.label(), COPY);
+        checkText(state.description(), NONE);
+        expect(null, state.copyText());
+        expect(false, state.copied());
+        expect(false, state.update(HIDE, "a", 0, 0));
 
-        state.onBlocksChanged(TWO);
-        expect(CHOOSE, state.tap(false));
-        expect(IGNORE, state.tap(true));
-        expect("two()", state.pick(1));
-        expect(null, state.pick(0));
-        expect(CHOOSE, state.tap(false));
-        expect(null, state.pick(2));
-        expect(null, state.pick(0));
-        expect(CHOOSE, state.tap(false));
-        state.onBlocksChanged(ONE);
-        expect(null, state.pick(0));
-        state.onBlocksChanged(ONE_PLUS_OPEN);
-        expect(CHOOSE, state.tap(false));
-        expect("one", state.pick(0));
+        expect(true, state.update(RESERVE, "a", 0, 0));
+        expect(RESERVE, state.show());
+        expect(null, state.copyText());
+        checkText(state.label(), COPY);
+        checkText(state.description(), NONE);
+        String text = "  print(1)\n  next()";
+        expect(false, state.update(RESERVE, text, 0, 0));
+        expect(true, state.update(OFFER, text, 1, 1));
+        expect(OFFER, state.show());
+        expect(text, state.copyText());
+        checkText(state.label(), COPY);
+        checkText(state.description(), DESCRIBE_ONE, "print(1)");
+        expect(false, state.update(OFFER, text, 1, 1));
+        expect(true, state.update(OFFER, text, 1, 3));
+        checkText(state.description(), DESCRIBE_NTH, 1, 3, "print(1)");
+        expect(true, state.update(OFFER, text, 2, 3));
+        checkText(state.description(), DESCRIBE_NTH, 2, 3, "print(1)");
 
-        state.onBlocksChanged(ONE);
-        expect(false, state.onBlocksChanged(CodeBlocks.read("```\nprint(1)\n```", false, false)));
-        expect(ONE, state.blocks());
-        state.afterCopy();
         state.afterCopy();
         expect(true, state.copied());
+        checkText(state.label(), COPIED);
+        checkText(state.description(), NONE);
+        expect(text, state.copyText());
+        expect(false, state.update(OFFER, text, 3, 3));
+        expect(false, state.update(OFFER, text, 3, 4));
+        expect(true, state.copied());
+        expect(true, state.update(HIDE, text, 0, 4));
+        expect(true, state.copied());
+        expect(null, state.copyText());
+        expect(true, state.update(OFFER, text, 3, 4));
+        expect(true, state.copied());
+        checkText(state.label(), COPIED);
+
+        String changed = text + "\n  again()";
+        expect(true, state.update(OFFER, changed, 3, 4));
+        expect(false, state.copied());
+        expect(changed, state.copyText());
+        checkText(state.label(), COPY);
+        checkText(state.description(), DESCRIBE_NTH, 3, 4, "print(1)");
+        expect(true, state.update(OFFER, text, 3, 4));
+        checkText(state.description(), DESCRIBE_NTH, 3, 4, "print(1)");
+
+        state.afterCopy();
         state.afterRevert();
         expect(false, state.copied());
+        checkText(state.label(), COPY);
+        checkText(state.description(), DESCRIBE_NTH, 3, 4, "print(1)");
         state.afterCopy();
         state.afterFailure();
         expect(false, state.copied());
-        state.afterCopy();
-        expect(true, state.onBlocksChanged(CodeBlocks.read("```\ny\n```", false, false)));
-        expect(true, state.copied());
-        expect(true, state.onBlocksChanged(TWO));
-        expect(false, state.copied());
-        expect(CHOOSE, state.tap(false));
-        expect(null, state.pick(-1));
-        expect(CHOOSE, state.tap(false));
-        state.onBlocksChanged(ONE);
-        state.onBlocksChanged(TWO);
-        expect(null, state.pick(0));
+        checkText(state.label(), COPY);
+        checkText(state.description(), DESCRIBE_NTH, 3, 4, "print(1)");
+        expect(text, state.copyText());
         System.out.println("CodeCopyStateTest: OK");
     }
 
-    private static void checkText(CodeBlocks.Result result, boolean copied,
-                                  CodeCopyState.Kind label, Object labelArg,
-                                  CodeCopyState.Kind description, Object descriptionArg) {
-        CodeCopyState.Text labelText = CodeCopyState.label(result, copied);
-        expect(label, labelText.kind);
-        expect(labelArg, labelText.arg);
-        CodeCopyState.Text descriptionText = CodeCopyState.description(result, copied);
-        expect(description, descriptionText.kind);
-        expect(descriptionArg, descriptionText.arg);
+    private static void checkText(CodeCopyState.Text text, CodeCopyState.Kind kind, Object... args) {
+        expect(kind, text.kind);
+        expect(Arrays.asList(args), Arrays.asList(text.args));
     }
 
     private static void expect(Object expected, Object actual) {

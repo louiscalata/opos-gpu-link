@@ -1,6 +1,5 @@
 package os.opos.launcher;
 
-import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -10,15 +9,7 @@ import android.view.View;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.Button;
 
-import java.util.List;
-import java.util.Objects;
-import java.util.function.IntConsumer;
-
 final class CodeCopyControl {
-    interface Chooser {
-        Dialog choose(String[] rows, IntConsumer picked);
-    }
-
     interface Failure {
         void show(String message);
     }
@@ -26,22 +17,18 @@ final class CodeCopyControl {
     static final int COPIED_MS = 2000;
 
     private final Button button;
-    private final Chooser chooser;
     private final Failure failure;
     private final CodeCopyState state = new CodeCopyState();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable revert = this::revert;
 
-    private Dialog shown;
-    private String lastRaw;
-    private Boolean lastArriving;
-    private Boolean lastProvisional;
-
-    CodeCopyControl(Button button, Chooser chooser, Failure failure) {
+    CodeCopyControl(Button button, Failure failure) {
         this.button = button;
-        this.chooser = chooser;
         this.failure = failure;
-        button.setOnClickListener(ignored -> tap());
+        button.setOnClickListener(ignored -> {
+            String text = state.copyText();
+            if (text != null) copy(text);
+        });
         button.setVisibility(View.GONE);
     }
 
@@ -49,14 +36,8 @@ final class CodeCopyControl {
         return button;
     }
 
-    void update(String raw, boolean arriving, boolean provisional) {
-        if (Objects.equals(lastRaw, raw) && Objects.equals(lastArriving, arriving)
-                && Objects.equals(lastProvisional, provisional)) return;
-        lastRaw = raw;
-        lastArriving = arriving;
-        lastProvisional = provisional;
-        if (!state.onBlocksChanged(CodeBlocks.read(raw, arriving, provisional))) return;
-        dismissChooser();
+    void update(CodeBlocks.Part part, boolean enabled) {
+        if (!state.update(CodeCopyState.showFor(part, enabled), part.text, part.position, part.count)) return;
         if (!state.copied()) {
             handler.removeCallbacks(revert);
             button.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
@@ -65,43 +46,18 @@ final class CodeCopyControl {
     }
 
     private void render() {
-        CodeBlocks.Result blocks = state.blocks();
-        button.setVisibility(blocks.visible() ? View.VISIBLE : View.GONE);
-        Context context = button.getContext();
-        CodeCopyState.Text label = CodeCopyState.label(blocks, state.copied());
-        switch (label.kind) {
-            case COPY -> button.setText(context.getString(R.string.code_copy));
-            case COPY_MANY -> button.setText(context.getString(R.string.code_copy_many, label.arg));
-            case COPIED -> button.setText(context.getString(R.string.code_copied));
-            default -> { }
-        }
-        CodeCopyState.Text description = CodeCopyState.description(blocks, state.copied());
-        button.setContentDescription(switch (description.kind) {
-            case DESCRIBE_ONE -> context.getString(R.string.code_copy_one_description, description.arg);
-            case DESCRIBE_MANY -> context.getString(R.string.code_copy_many_description, description.arg);
-            default -> null;
+        button.setVisibility(switch (state.show()) {
+            case OFFER -> View.VISIBLE;
+            case RESERVE -> View.INVISIBLE;
+            case HIDE -> View.GONE;
         });
-    }
-
-    private void tap() {
-        switch (state.tap(shown != null && shown.isShowing())) {
-            case COPY -> copy(state.copyText());
-            case CHOOSE -> choose();
-            case IGNORE -> { }
-        }
-    }
-
-    private void choose() {
         Context context = button.getContext();
-        List<String> blocks = state.blocks().blocks;
-        String[] rows = new String[blocks.size()];
-        for (int i = 0; i < rows.length; i++) {
-            rows[i] = context.getString(R.string.code_copy_row, i + 1, CodeBlocks.preview(blocks.get(i)));
-        }
-        shown = chooser.choose(rows, which -> {
-            shown = null;
-            String text = state.pick(which);
-            if (text != null) copy(text);
+        button.setText(state.label().kind == CodeCopyState.Kind.COPIED ? R.string.code_copied : R.string.code_copy);
+        CodeCopyState.Text description = state.description();
+        button.setContentDescription(switch (description.kind) {
+            case DESCRIBE_ONE -> context.getString(R.string.code_copy_one_description, description.args);
+            case DESCRIBE_NTH -> context.getString(R.string.code_copy_nth_description, description.args);
+            default -> null;
         });
     }
 
@@ -139,11 +95,5 @@ final class CodeCopyControl {
 
     void release() {
         handler.removeCallbacks(revert);
-        dismissChooser();
-    }
-
-    private void dismissChooser() {
-        if (shown != null && shown.isShowing()) shown.dismiss();
-        shown = null;
     }
 }

@@ -7,6 +7,7 @@ import android.text.StaticLayout;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -120,7 +121,8 @@ public final class CoverAnswerDeviceTest extends ActivityInstrumentationTestCase
         Dialog dialog = (Dialog) field(activity, "articleDialog");
         assertNotNull(dialog);
         assertTrue(dialog.isShowing());
-        assertEquals(fullAnswer, ((TextView) field(activity, "expandedAnswer")).getText().toString());
+        assertEquals(fullAnswer, ((TextView) ((ViewGroup) ((AnswerBlocksView)
+                field(activity, "expandedBlocks")).view()).getChildAt(0)).getText().toString());
         activity.runOnUiThread(dialog::dismiss);
         getInstrumentation().waitForIdleSync();
         activity.runOnUiThread(summary::performClick);

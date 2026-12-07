@@ -1,6 +1,7 @@
 package os.opos.launcher;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -8,72 +9,84 @@ import java.util.List;
 final class CodeBlocks {
     static final int PREVIEW_CHARS = 40;
 
-    static final class Result {
-        static final Result NONE = new Result(Collections.emptyList(), false);
+    static final class Part {
+        final boolean code;
+        final String raw, text;
+        final boolean closed, copyable, provisional;
+        final int position, count;
 
-        final List<String> blocks;
-        final boolean openBlock;
-
-        Result(List<String> blocks, boolean openBlock) {
-            this.blocks = Collections.unmodifiableList(new ArrayList<>(blocks));
-            this.openBlock = openBlock;
-        }
-
-        boolean visible() {
-            return !blocks.isEmpty();
-        }
-
-        boolean needsChooser() {
-            return blocks.size() > 1 || openBlock && visible();
-        }
-
-        boolean sameAs(Result other) {
-            return other != null && openBlock == other.openBlock && blocks.equals(other.blocks);
+        private Part(boolean code, String raw, String text, boolean closed, boolean copyable,
+                     boolean provisional, int position, int count) {
+            this.code = code;
+            this.raw = raw;
+            this.text = text;
+            this.closed = closed;
+            this.copyable = copyable;
+            this.provisional = provisional;
+            this.position = position;
+            this.count = count;
         }
     }
 
     private CodeBlocks() {}
 
     /** arriving: the answer is open. provisional: the renderer hides a partial closing fence on the last line. */
-    static Result read(String raw, boolean arriving, boolean provisional) {
-        if (raw == null || raw.isEmpty()) return Result.NONE;
+    static List<Part> parts(String raw, boolean arriving, boolean provisional) {
+        if (raw == null || raw.isEmpty()) return Collections.emptyList();
         String source = LeadingWhitespace.stripAnswerStart(
                 raw.replace("\r\n", "\n").replace('\r', '\n'));
-        String[] lines = source.split("\n", -1);
-        List<String> blocks = new ArrayList<>();
-        List<String> body = new ArrayList<>();
+        List<String> lines = Arrays.asList(source.split("\n", -1));
+        List<Part> parts = new ArrayList<>();
+        int proseStart = 0;
+        int codeStart = 0;
+        int count = 0;
         char fence = 0;
         int width = 0;
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i];
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
             if (fence == 0) {
                 width = fenceLength(line, (char) 0, 3, false);
-                if (width > 0) fence = LeadingWhitespace.strip(line).charAt(0);
+                if (width > 0) {
+                    fence = LeadingWhitespace.strip(line).charAt(0);
+                    codeStart = i;
+                }
                 continue;
             }
-            if ((arriving || provisional) && i == lines.length - 1 && fenceLength(line, fence, 1, true) > 0) {
-                break;
-            }
-            if (fenceLength(line, fence, width, true) > 0) {
-                addBlock(blocks, body);
-                body.clear();
-                fence = 0;
-                continue;
-            }
-            if (!body.isEmpty() || !line.trim().isEmpty()) body.add(line);
-        }
+            boolean last = i == lines.size() - 1;
+            boolean partial = last && (arriving || provisional) && fenceLength(line, fence, 1, true) > 0;
+            boolean closed = !partial && fenceLength(line, fence, width, true) > 0;
+            if (!closed && !last) continue;
 
-        if (!arriving) addBlock(blocks, body);
-        boolean openBlock = arriving && !body.isEmpty();
-        return blocks.isEmpty() && !openBlock ? Result.NONE : new Result(blocks, openBlock);
+            String body = trimmedLines(lines, codeStart + 1, closed || partial ? i : i + 1);
+            if (!body.isEmpty()) {
+                addProse(parts, lines, proseStart, codeStart, false);
+                boolean copyable = closed || !arriving;
+                parts.add(new Part(true, String.join("\n", lines.subList(codeStart, i + 1)),
+                        body, closed, copyable, provisional && last, copyable ? ++count : 0, 0));
+                proseStart = i + 1;
+            }
+            fence = 0;
+        }
+        addProse(parts, lines, proseStart, lines.size(), provisional);
+
+        for (int i = 0; i < parts.size(); i++) {
+            Part part = parts.get(i);
+            parts.set(i, new Part(part.code, part.raw, part.text, part.closed, part.copyable,
+                    part.provisional, part.position, count));
+        }
+        return parts;
     }
 
-    private static void addBlock(List<String> blocks, List<String> body) {
-        int end = body.size();
-        while (end > 0 && body.get(end - 1).trim().isEmpty()) end--;
-        if (end == 0) return;
+    private static void addProse(List<Part> parts, List<String> lines, int start, int end,
+                                 boolean provisional) {
+        String raw = trimmedLines(lines, start, end);
+        if (!raw.isEmpty()) parts.add(new Part(false, raw, "", false, false, provisional, 0, 0));
+    }
 
-        blocks.add(String.join("\n", body.subList(0, end)));
+    private static String trimmedLines(List<String> lines, int start, int end) {
+        while (start < end && lines.get(start).trim().isEmpty()) start++;
+        while (end > start && lines.get(end - 1).trim().isEmpty()) end--;
+        return String.join("\n", lines.subList(start, end));
     }
 
     private static int fenceLength(String line, char expected, int minimum,
