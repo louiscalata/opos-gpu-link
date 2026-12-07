@@ -56,6 +56,11 @@ public final class PairingPromptTest {
         long nowMs = 2500;
         check(PairingPrompt.lapsed(lastReportedSeconds, nowMs - observedAtMs));
         check(PairingPrompt.lapsed(0, 0));
+        boolean replacedExpiredRequest = PairingPrompt.newRequest(true, "738 414", "111 222", 0, 60);
+        check(replacedExpiredRequest);
+        check(!PairingPrompt.timedOut(60, 0, 500, replacedExpiredRequest));
+        check(PairingPrompt.timedOut(1, 2, 1000, false));
+        check(PairingPrompt.timedOut(0, -1, 0, true));
 
         equal("45 s left", PairingPrompt.countdownText(45, "%d s left", "Expired"));
         equal("1 s left", PairingPrompt.countdownText(1, "%d s left", "Expired"));

@@ -5,6 +5,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -80,6 +81,20 @@ final class PairingSheetBuilder {
         actions.addView(allow, allowParams);
         page.addView(actions);
         return page;
+    }
+
+    static void replace(LinearLayout body, LinearLayout sheet, TextView message, TextView countdown) {
+        body.removeAllViews();
+        body.addView(sheet, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        message.setContentDescription(null);
+        moveToSheet(sheet, message);
+        if (countdown != null) moveToSheet(sheet, countdown);
+    }
+
+    private static void moveToSheet(LinearLayout sheet, TextView view) {
+        if (view.getParent() instanceof ViewGroup parent) parent.removeView(view);
+        sheet.addView(view);
     }
 
     static void layoutActions(View actions, Button allow, Button deny, boolean cover) {

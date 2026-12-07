@@ -5856,6 +5856,7 @@ public final class MainActivity extends Activity {
         boolean wasClosedHidden = pairingClosed == null
                 || pairingClosed.getVisibility() != View.VISIBLE;
         boolean becamePending = pending != null && !pairingPending;
+        boolean newRequest = false;
         boolean showModal = PairingPrompt.showModal(pending != null);
         boolean showClosed = PairingPrompt.showClosedBanner(pending != null, closed);
         // pairingShowing() reads this flag, so set it first: the dock rule below (and the
@@ -5879,13 +5880,14 @@ public final class MainActivity extends Activity {
                     ? getString(R.string.pairing_unnamed_computer, pendingNoun) : named;
             String formatted = PairingPrompt.formatCode(
                     pending.isNull("code") ? "" : pending.optString("code"));
-            if (becamePending || pairingCode == null || pairingCode.getParent() == null) {
-                installPairingSheet(label, formatted);
-            }
             pairingSeconds = PairingPrompt.secondsFromField(
                     pending.has("seconds"), pending.isNull("seconds"), pending.opt("seconds"));
-            if (PairingPrompt.newRequest(!becamePending, lastPairingCode, formatted,
-                    lastPairingSeconds, pairingSeconds)) {
+            newRequest = PairingPrompt.newRequest(!becamePending, lastPairingCode, formatted,
+                    lastPairingSeconds, pairingSeconds);
+            if (newRequest || pairingCode == null || pairingCode.getParent() == null) {
+                installPairingSheet(label, formatted);
+            }
+            if (newRequest) {
                 rejectedPairingCode = "";
                 pairingTimedOut = false;
                 pairingFailure.clear();
@@ -5907,16 +5909,14 @@ public final class MainActivity extends Activity {
             long previousReportedAtMs = lastPairingSecondsAtMs;
             lastPairingSeconds = pairingSeconds;
             lastPairingSecondsAtMs = SystemClock.elapsedRealtime();
-            if (PairingPrompt.expired(pairingSeconds)) pairingTimedOut = true;
-            boolean lapsed = PairingPrompt.lapsed(previousReportedSeconds,
-                    SystemClock.elapsedRealtime() - previousReportedAtMs);
-            if (lapsed) {
+            long sincePreviousReportMs = lastPairingSecondsAtMs - previousReportedAtMs;
+            if (PairingPrompt.timedOut(pairingSeconds, previousReportedSeconds,
+                    sincePreviousReportMs, newRequest)) {
                 pairingTimedOut = true;
             }
             boolean rejected = !rejectedPairingCode.isEmpty()
                     && rejectedPairingCode.equals(formatted);
-            pairingFailure.observe(formatted, previousReportedSeconds,
-                    SystemClock.elapsedRealtime() - previousReportedAtMs, true,
+            pairingFailure.observe(formatted, previousReportedSeconds, sincePreviousReportMs, true,
                     link.optJSONObject("pc") != null,
                     pairingActionError ? pairingActionMessage
                             : rejected ? getString(R.string.pairing_code_mismatch) : "", "");
@@ -5928,7 +5928,7 @@ public final class MainActivity extends Activity {
             setIfChanged(pairingText, message);
             pairingText.setTextColor(parseHex(pairingTimedOut || rejected || pairingActionError
                     ? palette.error() : palette.ink()));
-            if (!becamePending && pairingProblem != 0 && pairingProblem != lastPairingProblem) {
+            if (!newRequest && pairingProblem != 0 && pairingProblem != lastPairingProblem) {
                 pairing.announceForAccessibility(message);
             }
             lastPairingProblem = pairingProblem;
@@ -5974,7 +5974,7 @@ public final class MainActivity extends Activity {
             pairingActionError = false;
             lastPairingProblem = 0;
         }
-        if (becamePending) {
+        if (newRequest) {
             hideKeyboard();
             applyPairingTypography();
             TextView pairingHeader = findViewById(R.id.pairing_header);
@@ -6004,15 +6004,10 @@ public final class MainActivity extends Activity {
         LinearLayout body = findViewById(R.id.pairing_body);
         View oldActions = findViewById(R.id.pairing_actions);
         if (oldActions != null) oldActions.setVisibility(View.GONE);
-        body.removeAllViews();
-        body.addView(sheet, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        PairingSheetBuilder.replace(body, sheet, pairingText, pairingCountdown);
         pairingCode = sheet.findViewById(R.id.pairing_code);
         allow = sheet.findViewById(R.id.allow_pc);
         deny = sheet.findViewById(R.id.deny_pc);
-        pairingText.setContentDescription(null);
-        sheet.addView(pairingText);
-        if (pairingCountdown != null) sheet.addView(pairingCountdown);
         sheet.setFilterTouchesWhenObscured(true);
     }
 

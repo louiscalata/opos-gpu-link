@@ -110,6 +110,10 @@ final class PairingPrompt {
                 && lastSeconds * 1000L - sinceSeenMs <= EXPIRY_GRACE_MS;
     }
 
+    static boolean timedOut(int seconds, int previousSeconds, long sinceSeenMs, boolean newRequest) {
+        return expired(seconds) || (!newRequest && lapsed(previousSeconds, sinceSeenMs));
+    }
+
     /** {@code expiredWord} is used at 0 s; otherwise {@code "%d s left"}. */
     static String countdownText(int seconds, String remainingTemplate, String expiredWord) {
         if (!hasCountdown(seconds)) return "";
