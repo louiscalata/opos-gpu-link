@@ -206,6 +206,12 @@
     <string name="forget_pc_changed">PC state changed. Open Info and check it again.</string>
     <string name="close">Close</string>
     <string name="cancel">Cancel</string>
+    <string name="code_copy">Copy code</string>
+    <string name="code_copied">Copied</string>
+    <string name="code_copy_failed">Could not copy the code. Try again.</string>
+    <string name="code_clip_label">Code from answer</string>
+    <string name="code_copy_one_description">Copy code block that starts with %1$s</string>
+    <string name="code_copy_nth_description">Copy code block %1$d of %2$d, starts with %3$s</string>
     <string name="history_clear_action">Clear history</string>
     <string name="history_clear_title">Clear history?</string>
     <string name="history_clear_message">Remove all saved questions from this phone?</string>
