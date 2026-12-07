@@ -4922,18 +4922,13 @@ public final class MainActivity extends Activity {
         return view == null ? null : view.optJSONObject("answer");
     }
 
-    /**
-     * Stop stays while any shown lane holds open work. When every open lane is off screen,
-     * Send comes back only if a selected, ready lane is free. Stop cancels every open answer,
-     * shown or not.
-     */
     private boolean composerStop() {
         List<String> listed = paneNames(snapshot);
         Map<String, Boolean> ready = readyPanes(snapshot);
         Map<String, Boolean> blocking = new HashMap<>();
         for (String pane : listed) blocking.put(pane, blockingOpen(pane, answerOf(snapshot, pane)));
-        return ShownLanes.composerStop(shownPanes(), listed,
-                laneSelection.selected(listed, ready), ready, blocking);
+        return laneSelection.composerStop(shownPanes(), listed, ready, blocking,
+                computerLinkLive(snapshot));
     }
 
     /**
@@ -4954,8 +4949,10 @@ public final class MainActivity extends Activity {
         return values;
     }
 
-    private boolean anyReadyPane() {
-        return !laneSelection.eligible(paneNames(snapshot), readyPanes(snapshot)).isEmpty();
+    private boolean anyReadyPane(boolean computerConnected) {
+        return !LaneSelection.participatingPanes(
+                laneSelection.eligible(paneNames(snapshot), readyPanes(snapshot)),
+                computerConnected).isEmpty();
     }
 
     private static boolean progressing(JSONObject answer) {
@@ -4985,7 +4982,8 @@ public final class MainActivity extends Activity {
     }
 
     private boolean awaitingAnswerId() {
-        for (String pane : latestRequestedPanes) {
+        for (String pane : LaneSelection.participatingPanes(latestRequestedPanes,
+                computerLinkLive(snapshot))) {
             if (!latestRequestIds.containsKey(pane) && !missingIdExpired(pane)) return true;
         }
         return false;
@@ -5012,12 +5010,8 @@ public final class MainActivity extends Activity {
     }
 
     private void showAskError() {
-        List<String> missing = new ArrayList<>();
-        for (String pane : latestRequestedPanes) {
-            if (missingIdExpired(pane)) missing.add(pane);
-        }
-        if (askRecovery.unresolved()) error.setText(R.string.answer_ack_uncertain);
-        else if (!missing.isEmpty()) error.setText(missingAnswerMessage(missing));
+        String problem = answerProblem();
+        if (!problem.isEmpty()) error.setText(problem);
     }
 
     private boolean blockingOpen(String pane, JSONObject answer) {
@@ -5259,7 +5253,8 @@ public final class MainActivity extends Activity {
     private String answerProblem() {
         if (askRecovery.unresolved()) return getString(R.string.answer_ack_uncertain);
         List<String> missing = new ArrayList<>();
-        for (String pane : latestRequestedPanes) {
+        for (String pane : LaneSelection.participatingPanes(latestRequestedPanes,
+                computerLinkLive(snapshot))) {
             if (missingIdExpired(pane)) missing.add(pane);
         }
         return missing.isEmpty() ? "" : getString(missingAnswerMessage(missing));
@@ -6119,6 +6114,7 @@ public final class MainActivity extends Activity {
         if (snapshot == null) return;
         JSONObject gpu = snapshot.optJSONObject("gpu");
         if (snapshot.optJSONObject("phone") == null || gpu == null) return;
+        boolean computerConnected = computerLinkLive(snapshot);
         PageScrollAnchor.Position snapshotAnchor = preservePosition ? capturePageAnchor() : null;
         for (String pane : paneOrder) {
             JSONObject view = paneOf(snapshot, pane);
@@ -6128,9 +6124,16 @@ public final class MainActivity extends Activity {
                 if (PaneKeys.extra(pane)) nameExtraLane(article, pane, view);
                 if ("phone".equals(pane)) namePhoneLane(article, view);
                 renderPane(article, view, PaneKeys.pc(pane)
-                        ? gpu.optJSONObject("link") : null);
+                        ? gpu.optJSONObject("link") : null, computerConnected);
             } else if (article != null && PaneKeys.extra(pane)) {
                 setLiveSpeed(article, "");
+                if (PaneKeys.pc(pane) && !computerConnected
+                        && PcPausePolicy.openState(article.lastRenderedState)) {
+                    setLaneState(article.state, article.card, pcWords(R.string.gpu_paused));
+                    article.lastRenderedState = "paused";
+                    updateExpanded(article);
+                    updateWorking(article);
+                }
             }
         }
         updateSummary();
@@ -6326,7 +6329,8 @@ public final class MainActivity extends Activity {
                 && answer.optDouble("asked", 0) + 1 < latestAskedSeconds);
     }
 
-    private void renderPane(PaneViews article, JSONObject pane, JSONObject link) {
+    private void renderPane(PaneViews article, JSONObject pane, JSONObject link,
+                            boolean computerConnected) {
         String paneName = article.pane;
         boolean isGpu = PaneKeys.pc(paneName);
         boolean extra = PaneKeys.extra(paneName);
@@ -6345,8 +6349,8 @@ public final class MainActivity extends Activity {
                         ? missingAnswerMessage(Collections.singletonList(paneName)) : extra
                         ? R.string.waiting_turn : R.string.thinking;
                 String answerState = answer == null ? "waiting" : answer.optString("state");
-                boolean pcPaused = !missingIdExpired(paneName)
-                        && PcPausePolicy.paused(paneName, answerState, cableConnected);
+                boolean pcPaused = !awaitingReplugSnapshot && PcPausePolicy.paused(
+                        paneName, answerState, computerConnected);
                 if (pcPaused) {
                     message = R.string.gpu_paused;
                 } else if (isGpu && open(answer) && awaitingReplugSnapshot) {
@@ -6372,7 +6376,7 @@ public final class MainActivity extends Activity {
                 JSONObject pc = link == null ? null : link.optJSONObject("pc");
                 state = link == null ? pcWords(R.string.gpu_unavailable)
                         : pc == null ? pcWords(R.string.connect_pc)
-                        : pane.optBoolean("ready") ? getString(R.string.ready_to_ask)
+                        : computerConnected && pane.optBoolean("ready") ? getString(R.string.ready_to_ask)
                         : pcWords(R.string.waiting_for_pc);
             } else {
                 state = pane.optBoolean("ready") ? getString(R.string.ready_to_ask)
@@ -6430,7 +6434,8 @@ public final class MainActivity extends Activity {
                 : answerWords(paneName, state, id, answerText, failureCode);
         DeviceLayoutPolicy.SnapshotState projection = DeviceLayoutPolicy.snapshotState(
                 cableConnected, pcConnection(snapshot.optJSONObject("gpu")) == Connection.CONNECTED,
-                "paused".equals(state) || PcPausePolicy.paused(paneName, state, cableConnected),
+                "paused".equals(state) || !awaitingReplugSnapshot
+                        && PcPausePolicy.paused(paneName, state, computerConnected),
                 "failed".equals(state), "answering".equals(state));
         boolean pcPaused = PaneKeys.pc(paneName)
                 ? "Paused".equals(projection.lane)
@@ -6680,6 +6685,7 @@ public final class MainActivity extends Activity {
         JSONObject pending = link == null ? null : link.optJSONObject("pending");
         JSONObject phoneWork = phone == null ? null : phone.optJSONObject("answer");
         JSONObject gpuWork = gpu == null ? null : gpu.optJSONObject("answer");
+        boolean computerConnected = computerLinkLive(snapshot);
         boolean extraOpen = false;
         boolean pcOpen = false;
         for (String pane : paneNames(snapshot)) {
@@ -6687,7 +6693,7 @@ public final class MainActivity extends Activity {
         }
         // "Streaming…" and "Thinking…" describe the cards on screen. A lane the service still
         // lists but the page does not show must not hold the header after every card ended.
-        List<String> shown = shownPanes();
+        List<String> shown = LaneSelection.participatingPanes(shownPanes(), computerConnected);
         // Count a card only if renderPane shows its answer (not "Not asked this time").
         Map<String, Boolean> displayed = new HashMap<>();
         for (String pane : shown) displayed.put(pane, answerShown(pane, answerOf(snapshot, pane)));
@@ -6701,9 +6707,10 @@ public final class MainActivity extends Activity {
         Connection connection = pcConnection(gpu);
         boolean pcPaused = pausedAfterFreshSnapshot
                 || Boolean.FALSE.equals(cableConnected) && (pcOpen || hasVisiblePcWork());
-        boolean pcError = offline || pc != null && "error".equals(pc.optString("state"));
+        boolean pcError = computerConnected && pc != null && "error".equals(pc.optString("state"));
         DeviceLayoutPolicy.SnapshotState linkState = DeviceLayoutPolicy.snapshotState(
-                cableConnected, connection == Connection.CONNECTED, pcPaused, pcError, streaming);
+                cableConnected, connection == Connection.CONNECTED, pcPaused, pcError,
+                hasVisibleStreamingPcAnswer());
         AnswerOutcome.Result outcome = AnswerOutcome.visible(
                 currentAnswerOutcome(), connection == Connection.CONNECTED);
         // composerStop() is true while any shown lane is still open, so a shown lane that is
@@ -6713,7 +6720,11 @@ public final class MainActivity extends Activity {
             stopWaitingForId = false;
         }
         String line;
-        if (Boolean.FALSE.equals(cableConnected)) {
+        if (!computerConnected && !awaitingReplugSnapshot && pending == null && anyReadyPane(false)) {
+            line = getString(streaming ? R.string.streaming
+                    : open(phoneWork) || extraOpen || awaitingAnswerId() ? R.string.thinking
+                    : R.string.ready_to_ask);
+        } else if (Boolean.FALSE.equals(cableConnected)) {
             line = pcOpen || hasVisiblePcWork() ? getString(R.string.paused_plug_cable)
                     : getString(R.string.info_usb_disconnected);
         } else if (awaitingReplugSnapshot) {
@@ -6730,7 +6741,7 @@ public final class MainActivity extends Activity {
         } else if (open(gpuWork) && connection == Connection.DISCONNECTED
                 && !streaming) {
             line = pcWords(R.string.waiting_for_pc);
-        } else if ("Streaming".equals(linkState.status)) {
+        } else if (streaming) {
             line = getString(R.string.streaming);
         } else if (open(phoneWork) || open(gpuWork) || extraOpen) {
             line = getString(R.string.thinking);
@@ -6827,7 +6838,8 @@ public final class MainActivity extends Activity {
         String name = computerLabel(pc);
         if (name.isEmpty()) name = computerLabel(pending);
         if (name.isEmpty()) name = ComputerWords.title(ComputerWords.current());
-        boolean errorState = offline || pc != null && "error".equals(pc.optString("state"));
+        boolean errorState = offline || computerLinkLive(snapshot)
+                && pc != null && "error".equals(pc.optString("state"));
         DeviceLayoutPolicy.SnapshotState projection = awaitingReplugSnapshot && !offline
                 ? DeviceLayoutPolicy.snapshotState(cableConnected, false, false, false, false)
                 : suppliedProjection == null
@@ -6870,7 +6882,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean hasVisibleStreamingPcAnswer() {
-        if (snapshot == null) return false;
+        if (!computerLinkLive(snapshot)) return false;
         List<String> shown = shownPanes();
         Map<String, Boolean> displayed = new HashMap<>();
         for (String pane : shown) {
@@ -7768,11 +7780,20 @@ public final class MainActivity extends Activity {
         return link != null && link.optJSONObject("pc") != null;
     }
 
+    private boolean computerLinkLive(JSONObject data) {
+        JSONObject gpu = data == null ? null : data.optJSONObject("gpu");
+        JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
+        JSONObject pc = link == null ? null : link.optJSONObject("pc");
+        return LaneSelection.computerConnected(cableConnected, awaitingReplugSnapshot,
+                pc != null && pc.optBoolean("live"));
+    }
+
     private void updateButtons() {
         JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
         boolean running = composerStop();
         boolean waitingForId = awaitingAnswerId();
-        boolean canAsk = anyReadyPane();
+        boolean computerConnected = computerLinkLive(snapshot);
+        boolean canAsk = snapshot != null && (!computerConnected || anyReadyPane(true));
         boolean ambiguous = askRecovery.unresolved();
         send.setVisibility(offline || running || ambiguous ? View.GONE : View.VISIBLE);
         stop.setVisibility(!offline && running ? View.VISIBLE : View.GONE);
@@ -7796,15 +7817,14 @@ public final class MainActivity extends Activity {
         boolean retryReady = false;
         List<String> failed = new ArrayList<>();
         for (String pane : paneNames(snapshot)) {
-            if (retryablePane(pane, answerOf(snapshot, pane))) failed.add(pane);
+            if (LaneSelection.participates(pane, computerConnected)
+                    && retryablePane(pane, answerOf(snapshot, pane))) failed.add(pane);
         }
         for (String pane : RetryControls.pageRetryLanes(
                 laneSelection.selected(paneNames(snapshot), readyPanes(snapshot)), failed)) {
             JSONObject view = paneOf(snapshot, pane);
             retryable = true;
-            if (PaneKeys.pc(pane) ? !Boolean.FALSE.equals(cableConnected)
-                    && ("gpu".equals(pane) ? gpuCanQueue(view)
-                    : view != null && view.optBoolean("ready"))
+            if ("gpu".equals(pane) ? gpuCanQueue(view)
                     : view != null && view.optBoolean("ready")) retryReady = true;
         }
         retry.setVisibility(retryable ? View.VISIBLE : View.GONE);
@@ -7813,6 +7833,7 @@ public final class MainActivity extends Activity {
         for (Map.Entry<String, Button> entry : laneRetryButtons.entrySet()) {
             Button laneRetry = entry.getValue();
             laneRetry.setEnabled(laneRetry.getVisibility() == View.VISIBLE
+                    && LaneSelection.participates(entry.getKey(), computerConnected)
                     && RetryControls.laneEnabled(entry.getKey(), cableConnected,
                     Boolean.TRUE.equals(laneRetryReady.get(entry.getKey())),
                     reachable, isBusy(), quitting));
@@ -7849,7 +7870,8 @@ public final class MainActivity extends Activity {
     private void retryFailed() {
         // The page-level Retry must use the same safer, ID-bound path for garbage.
         Map<String, Boolean> ready = readyPanes(snapshot);
-        for (String pane : laneSelection.selected(paneNames(snapshot), ready)) {
+        for (String pane : LaneSelection.participatingPanes(
+                laneSelection.selected(paneNames(snapshot), ready), computerLinkLive(snapshot))) {
             JSONObject answer = answerOf(snapshot, pane);
             if (Boolean.TRUE.equals(ready.get(pane)) && failedForQuestion(pane, answer)
                     && (laneHealth.garbled(pane, answer.optString("id"))
@@ -7882,37 +7904,30 @@ public final class MainActivity extends Activity {
         }
         if (composerStop()) return false;
         List<String> ordered = paneNames(snapshot);
-        Map<String, Boolean> ready = readyPanes(snapshot);
-        List<String> selected = laneSelection.selected(ordered, ready);
-        Map<String, Boolean> eligible = new HashMap<>();
-        for (String pane : ordered) {
-            // A lane off screen can still hold open work; it sits this question out rather
-            // than make the service refuse the whole Send.
-            eligible.put(pane, selected.contains(pane) && Boolean.TRUE.equals(ready.get(pane))
-                    && !blockingOpen(pane, answerOf(snapshot, pane))
-                    && (!failedOnly
-                    || retryablePane(pane, answerOf(snapshot, pane))));
-        }
-        List<String> unavailable = failedOnly ? Collections.emptyList()
-                : laneSelection.missingComputerExtras(ordered, eligible);
-        if (!unavailable.isEmpty()) {
-            String pane = unavailable.get(0);
+        boolean computerConnected = computerLinkLive(snapshot);
+        LaneSelection.SendPlan plan = laneSelection.planSend(ordered, readyPanes(snapshot),
+                computerConnected, failedOnly, pane -> {
+                    JSONObject answer = answerOf(snapshot, pane);
+                    return !blockingOpen(pane, answer) && (!failedOnly || retryablePane(pane, answer));
+                });
+        if (plan.missingComputerExtra() != null) {
+            String pane = plan.missingComputerExtra();
             error.setText(getString(R.string.selected_model_unavailable,
                     modelLabel(pane, paneOf(snapshot, pane))));
             applyErrorView();
             return false;
         }
-        JSONArray panes = new JSONArray();
-        for (String pane : PaneKeys.readyPanes(ordered, eligible)) panes.put(pane);
-        if (panes.length() == 0) {
-            error.setText(selected.isEmpty()
-                    ? R.string.turn_on_model_to_send : R.string.connect_to_send);
+        if (plan.panes().isEmpty()) {
+            int message = !computerConnected && !failedOnly ? R.string.no_phone_model_to_send
+                    : plan.hasSelection() ? R.string.connect_to_send : R.string.turn_on_model_to_send;
+            error.setText(message);
+            applyErrorView();
             return false;
         }
         JSONObject body = action("ask");
         try {
             body.put("question", text);
-            body.put("panes", panes);
+            body.put("panes", new JSONArray(plan.panes()));
             int requestVersion = snapshot.optInt("request_id_version", 0);
             if (requestVersion == 1 || requestVersion == 2) {
                 body.put("request_id", UUID.randomUUID().toString().replace("-", ""));
@@ -7961,6 +7976,7 @@ public final class MainActivity extends Activity {
         long now = SystemClock.elapsedRealtime();
         laneHealth.observeCable(cableConnected, now);
         Map<String, Boolean> ready = readyPanes(data);
+        boolean computerConnected = computerLinkLive(data);
         String autoPane = null;
         String cancelledCoverAnswer = "";
         for (Map.Entry<String, Button> entry : laneRetryButtons.entrySet()) {
@@ -8013,8 +8029,9 @@ public final class MainActivity extends Activity {
                     : R.string.lane_retry_description;
             button.setContentDescription(getString(description, model));
             styleLaneRetry(button, verdict);
-            boolean enabled = RetryControls.laneEnabled(pane, cableConnected, laneReady,
-                    reachable, isBusy(), quitting);
+            boolean enabled = LaneSelection.participates(pane, computerConnected)
+                    && RetryControls.laneEnabled(pane, cableConnected, laneReady,
+                            reachable, isBusy(), quitting);
             button.setEnabled(enabled);
             if (verdict.autoRetryDue && enabled && autoPane == null
                     && !FollowUpPolicy.bareFollowUp(FollowUpPolicy.originalQuestion(
@@ -8087,7 +8104,8 @@ public final class MainActivity extends Activity {
      * longer the lane's latest, so a double tap or a replayed request cannot cancel a fresh answer.
      */
     private void retryLane(String pane, boolean automatic) {
-        if (snapshot == null || !reachable || isBusy() || quitting) return;
+        if (snapshot == null || !reachable || isBusy() || quitting
+                || !LaneSelection.participates(pane, computerLinkLive(snapshot))) return;
         JSONObject answer = answerOf(snapshot, pane);
         if (answer == null || answer.optString("id").isEmpty()) return;
         String oldId = answer.optString("id");
@@ -8636,8 +8654,14 @@ public final class MainActivity extends Activity {
                     handler.post(() -> {
                         acting = false;
                         if (!visible || quitting) return;
-                        if (retryChanged(checked, body.optJSONArray("panes"), sentQuestion,
-                                retryIds, retryStates)) {
+                        JSONArray requested = body.optJSONArray("panes");
+                        if (!computerLinkLive(checked)) {
+                            for (int i = requested.length() - 1; i >= 0; i--) {
+                                if (PaneKeys.pc(requested.optString(i))) requested.remove(i);
+                            }
+                        }
+                        if (requested.length() == 0 || retryChanged(checked, requested,
+                                sentQuestion, retryIds, retryStates)) {
                             reachable = true;
                             showSnapshot(checked);
                             schedule(0);

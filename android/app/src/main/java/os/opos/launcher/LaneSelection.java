@@ -1,8 +1,12 @@
 package os.opos.launcher;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /** A per-lane choice stored locally; the lead lanes stay on until explicitly changed. */
 final class LaneSelection {
@@ -11,6 +15,8 @@ final class LaneSelection {
         boolean get(String key, boolean fallback);
         void put(String key, boolean value);
     }
+
+    record SendPlan(List<String> panes, String missingComputerExtra, boolean hasSelection) {}
 
     private static final String PREFIX = "lane_on_";
     private final Store store;
@@ -70,6 +76,43 @@ final class LaneSelection {
             }
         }
         return missing;
+    }
+
+    static boolean computerConnected(Boolean cable, boolean awaitingSnapshot, boolean live) {
+        return !Boolean.FALSE.equals(cable) && !awaitingSnapshot && live;
+    }
+
+    static boolean participates(String pane, boolean computerConnected) {
+        return computerConnected || !PaneKeys.pc(pane);
+    }
+
+    static List<String> participatingPanes(Collection<String> panes, boolean computerConnected) {
+        List<String> result = new ArrayList<>();
+        for (String pane : panes) {
+            if (participates(pane, computerConnected)) result.add(pane);
+        }
+        return result;
+    }
+
+    SendPlan planSend(List<String> available, Map<String, Boolean> ready, boolean computerConnected,
+                      boolean failedOnly, Predicate<String> canAsk) {
+        List<String> selected = participatingPanes(selected(available, ready), computerConnected);
+        Map<String, Boolean> eligible = new HashMap<>();
+        for (String pane : selected) {
+            eligible.put(pane, Boolean.TRUE.equals(ready.get(pane)) && canAsk.test(pane));
+        }
+        if (computerConnected && !failedOnly) {
+            List<String> missing = missingComputerExtras(available, eligible);
+            if (!missing.isEmpty()) return new SendPlan(Collections.emptyList(), missing.get(0), true);
+        }
+        return new SendPlan(PaneKeys.readyPanes(available, eligible), null, !selected.isEmpty());
+    }
+
+    boolean composerStop(List<String> shown, List<String> available, Map<String, Boolean> ready,
+                         Map<String, Boolean> blocking, boolean computerConnected) {
+        return ShownLanes.composerStop(participatingPanes(shown, computerConnected),
+                participatingPanes(available, computerConnected), selected(available, ready),
+                ready, blocking);
     }
 
     boolean isOn(List<String> available, Map<String, Boolean> ready, String pane) {
