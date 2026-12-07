@@ -8,6 +8,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class TextView extends View {
+    public android.text.Layout getLayout() { return null; }
+    public int getTotalPaddingTop() { return getPaddingTop(); }
+    public void setText(int id) { setText(getContext().getString(id)); }
     private CharSequence text = "";
     private int textColor, left, top, right, bottom;
     private Drawable background;

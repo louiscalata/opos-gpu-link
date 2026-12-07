@@ -1,6 +1,7 @@
 package os.opos.launcher;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 
 /** A deliberately small, text-only Markdown parser for model answers. */
@@ -9,6 +10,7 @@ final class AnswerMarkdownParser {
     static final int ITALIC = 2;
     static final int CODE = 3;
     private static final int MAX_NESTING = 8;
+    private static final String TABLE_CELL_SEPARATOR = "  ·  ";
 
     static final class Mark {
         final int start;
@@ -87,6 +89,60 @@ final class AnswerMarkdownParser {
 
     private AnswerMarkdownParser() {}
 
+    /** Only built when translating between a reader layout and the original answer. */
+    private static final class SourceMap {
+        final AnswerSource source;
+        final List<Integer> blockOffsets = new ArrayList<>();
+        final BitSet kept = new BitSet();
+        final BitSet dropped = new BitSet();
+        int lineEnd;
+
+        SourceMap(AnswerSource source) {
+            this.source = source;
+            lineEnd = source.starts[0];
+        }
+
+        void addLine(int line, int bodyStart, int length, int prefixLength, boolean newline) {
+            if (newline) blockOffsets.add(lineEnd);
+            int start = source.starts[line];
+            lineEnd = source.lineEnd(line);
+            if (bodyStart < 0) {
+                String row = source.lines[line].trim();
+                start += source.lines[line].indexOf('|');
+                int left = 0;
+                for (int right = row.indexOf('|', 1); right >= 0; right = row.indexOf('|', left + 1)) {
+                    if (left > 0) {
+                        for (int i = 0; i < TABLE_CELL_SEPARATOR.length(); i++) blockOffsets.add(start + left);
+                    }
+                    int from = left + 1;
+                    int to = right;
+                    while (from < to && row.charAt(from) <= ' ') from++;
+                    while (from < to && row.charAt(to - 1) <= ' ') to--;
+                    for (int i = from; i < to; i++) blockOffsets.add(start + i);
+                    left = right;
+                }
+                return;
+            }
+            for (int i = 0; i < prefixLength; i++) {
+                blockOffsets.add(start + Math.min(i, bodyStart - 1));
+            }
+            for (int i = 0; i < length - prefixLength; i++) {
+                blockOffsets.add(start + bodyStart + i);
+            }
+        }
+
+        int[] offsets() {
+            int[] result = new int[kept.cardinality() - dropped.cardinality() + 1];
+            int rendered = 0;
+            int output = 0;
+            for (int i = kept.nextSetBit(0); i >= 0; i = kept.nextSetBit(i + 1)) {
+                if (!dropped.get(rendered++)) result[output++] = blockOffsets.get(i);
+            }
+            result[output] = lineEnd;
+            return result;
+        }
+    }
+
     static Result parse(String raw) {
         return parse(raw, true, true);
     }
@@ -100,12 +156,21 @@ final class AnswerMarkdownParser {
     }
 
     static Result parse(String raw, boolean answer, boolean provisional, boolean answerStart) {
-        String source = (raw == null ? "" : raw).replace("\r\n", "\n").replace('\r', '\n');
-        if (answerStart) source = LeadingWhitespace.stripAnswerStart(source);
-        StringBuilder blockText = new StringBuilder(source.length());
+        return parse(new AnswerSource(raw, answerStart), answer, provisional, null);
+    }
+
+    static int[] sourceOffsets(String raw, boolean provisional, boolean answerStart) {
+        AnswerSource source = new AnswerSource(raw, answerStart);
+        SourceMap mapping = new SourceMap(source);
+        parse(source, true, provisional, mapping);
+        return mapping.offsets();
+    }
+
+    private static Result parse(AnswerSource source, boolean answer, boolean provisional, SourceMap mapping) {
+        StringBuilder blockText = new StringBuilder(source.lineEnd(source.lines.length - 1) - source.starts[0]);
         List<LineFormat> lines = new ArrayList<>();
-        java.util.BitSet leadStars = new java.util.BitSet();
-        String[] sourceLines = source.split("\n", -1);
+        BitSet leadStars = new BitSet();
+        String[] sourceLines = source.lines;
         boolean previousNestedOrNumbered = false;
         char fence = 0;
         int fenceWidth = 0;
@@ -115,13 +180,14 @@ final class AnswerMarkdownParser {
             boolean provisionalLine = provisional && lineIndex == sourceLines.length - 1;
             if (fence != 0) {
                 if (provisionalLine && fenceLength(line, fence, 1, true) > 0) {
-                    addLine(blockText, lines, "", false, false, true, false, null, 0, 0);
+                    addLine(blockText, lines, "", false, false, true, false, null, 0, 0,
+                            mapping, lineIndex, 0);
                 } else if (fenceLength(line, fence, fenceWidth, true) > 0) {
                     fence = 0;
                     fenceWidth = 0;
                 } else {
                     addLine(blockText, lines, line, false, false, true, false,
-                            null, 0, 0);
+                            null, 0, 0, mapping, lineIndex, 0);
                 }
                 previousNestedOrNumbered = false;
                 continue;
@@ -133,17 +199,19 @@ final class AnswerMarkdownParser {
                 tableColumns = 0;
                 previousNestedOrNumbered = false;
                 if (provisionalLine) {
-                    addLine(blockText, lines, "", false, false, false, false, null, 0, 0);
+                    addLine(blockText, lines, "", false, false, false, false, null, 0, 0,
+                            mapping, lineIndex, 0);
                 }
                 continue;
             }
             if (provisionalLine && fenceLength(line, (char) 0, 1, true) > 0) {
-                addLine(blockText, lines, "", false, false, false, false, null, 0, 0);
+                addLine(blockText, lines, "", false, false, false, false, null, 0, 0,
+                        mapping, lineIndex, 0);
                 continue;
             }
             if (isHorizontalRule(line)) {
                 addLine(blockText, lines, "", false, false, false, false,
-                        null, 0, 0);
+                        null, 0, 0, mapping, lineIndex, 0);
                 tableColumns = 0;
                 previousNestedOrNumbered = false;
                 continue;
@@ -151,8 +219,8 @@ final class AnswerMarkdownParser {
             List<String> cells = tableCells(line);
             if (tableColumns > 0) {
                 if (cells != null && cells.size() == tableColumns) {
-                    addLine(blockText, lines, String.join("  ·  ", cells), false,
-                            false, false, false, null, 0, 0);
+                    addLine(blockText, lines, String.join(TABLE_CELL_SEPARATOR, cells), false,
+                            false, false, false, null, 0, 0, mapping, lineIndex, -1);
                     previousNestedOrNumbered = false;
                     continue;
                 }
@@ -160,8 +228,8 @@ final class AnswerMarkdownParser {
             }
             if (cells != null && lineIndex + 1 < sourceLines.length
                     && isTableSeparator(sourceLines[lineIndex + 1], cells.size())) {
-                addLine(blockText, lines, String.join("  ·  ", cells), false,
-                        true, false, false, null, 0, 0);
+                addLine(blockText, lines, String.join(TABLE_CELL_SEPARATOR, cells), false,
+                        true, false, false, null, 0, 0, mapping, lineIndex, -1);
                 tableColumns = cells.size();
                 previousNestedOrNumbered = false;
                 lineIndex++;
@@ -235,7 +303,7 @@ final class AnswerMarkdownParser {
             }
             addLine(blockText, lines, (listPrefix == null ? "" : listPrefix)
                     + line.substring(bodyStart), heading, false, false, quote,
-                    listPrefix, listIndent, listDepth);
+                    listPrefix, listIndent, listDepth, mapping, lineIndex, bodyStart + (quote ? 2 : 0));
             previousNestedOrNumbered = listPrefix != null && (numbered || listDepth > 0);
         }
 
@@ -260,11 +328,11 @@ final class AnswerMarkdownParser {
                 int segmentEnd = i == lines.size() ? joined.length() : lines.get(i).blockStart;
                 if (code) {
                     int start = text.length();
-                    text.append(joined, segmentStart, segmentEnd);
+                    append(text, joined, segmentStart, segmentEnd, mapping);
                     if (text.length() > start) marks.add(new Mark(start, text.length(), CODE));
                 } else {
                     appendInline(joined, segmentStart, segmentEnd, text, marks, 0,
-                            provisional && i == lines.size() ? tailStart : joined.length(), answer);
+                            provisional && i == lines.size() ? tailStart : joined.length(), answer, mapping);
                 }
                 if (i < lines.size()) {
                     segmentStart = segmentEnd;
@@ -301,7 +369,7 @@ final class AnswerMarkdownParser {
             if (newline < 0) break;
             renderedStart = newline + 1;
         }
-        if (!unclosedLeads.isEmpty()) closeLeads(text, marks, lists, quotes, unclosedLeads);
+        if (!unclosedLeads.isEmpty()) closeLeads(text, marks, lists, quotes, unclosedLeads, mapping);
         return new Result(text.toString(), marks, lists, quotes);
     }
 
@@ -338,7 +406,7 @@ final class AnswerMarkdownParser {
      * parser left its stars literal because a code span or another span owns the line.
      */
     private static void closeLeads(StringBuilder text, List<Mark> marks, List<ListItem> lists,
-                                   List<Quote> quotes, List<int[]> candidates) {
+                                   List<Quote> quotes, List<int[]> candidates, SourceMap mapping) {
         int[] covered = new int[text.length() + 2];
         for (Mark mark : marks) {
             covered[Math.min(mark.start, text.length())]++;
@@ -364,6 +432,7 @@ final class AnswerMarkdownParser {
             int end = leads.get(k)[2];
             while (end > body + 2 && Character.isWhitespace(text.charAt(end - 1))) end--;
             bodies[k] = body;
+            if (mapping != null) mapping.dropped.set(body, body + 2);
             result.append(text, copied, body);
             copied = body + 2;
             bold.add(new Mark(body - 2 * k, end - 2 * (k + 1), BOLD));
@@ -401,12 +470,19 @@ final class AnswerMarkdownParser {
     private static void addLine(StringBuilder text, List<LineFormat> lines, String body,
                                 boolean heading, boolean tableHeader, boolean code,
                                 boolean quote, String listPrefix, int listIndent,
-                                int listDepth) {
+                                int listDepth, SourceMap mapping, int lineIndex, int bodyStart) {
+        if (mapping != null) mapping.addLine(lineIndex, bodyStart, body.length(),
+                listPrefix == null ? 0 : listPrefix.length(), !lines.isEmpty());
         if (!lines.isEmpty()) text.append('\n');
         int start = text.length();
         text.append(body);
         lines.add(new LineFormat(heading, tableHeader, code, quote, listPrefix,
                 listIndent, listDepth, start));
+    }
+
+    private static void append(StringBuilder text, String source, int start, int end, SourceMap mapping) {
+        text.append(source, start, end);
+        if (mapping != null) mapping.kept.set(start, end);
     }
 
     private static int fenceLength(String line, char expected, int minimum,
@@ -443,9 +519,10 @@ final class AnswerMarkdownParser {
     }
 
     private static void appendInline(String line, int from, int end, StringBuilder text,
-                                     List<Mark> marks, int depth, int tailStart, boolean answer) {
+                                     List<Mark> marks, int depth, int tailStart, boolean answer,
+                                     SourceMap mapping) {
         if (depth >= MAX_NESTING) {
-            text.append(line, from, end);
+            append(text, line, from, end, mapping);
             return;
         }
         int i = from;
@@ -469,7 +546,7 @@ final class AnswerMarkdownParser {
         while (i < end) {
             char ch = line.charAt(i);
             if (ch == '\\' && i + 1 < end && escapable(line.charAt(i + 1), answer)) {
-                text.append(line.charAt(i + 1));
+                append(text, line, i + 1, i + 2, mapping);
                 i += 2;
                 continue;
             }
@@ -487,7 +564,7 @@ final class AnswerMarkdownParser {
                 kind = ITALIC;
                 marker = String.valueOf(ch);
             } else {
-                text.append(ch);
+                append(text, line, i, i + 1, mapping);
                 i++;
                 continue;
             }
@@ -496,7 +573,7 @@ final class AnswerMarkdownParser {
             boolean atTail = answer && i >= tailStart;
             if (kind != CODE && (content >= end
                     || Character.isWhitespace(line.charAt(content)))) {
-                text.append(marker);
+                append(text, line, i, content, mapping);
                 i += marker.length();
                 continue;
             }
@@ -517,22 +594,22 @@ final class AnswerMarkdownParser {
                 } else {
                     unclosed |= flag;
                 }
-                text.append(marker);
+                append(text, line, i, content, mapping);
                 i += marker.length();
                 continue;
             }
             if (kind == CODE && close == content) {
-                text.append("``");
+                append(text, line, i, i + 2, mapping);
                 i += 2;
                 continue;
             }
             int start = text.length();
             int spanEnd = close < 0 ? end : close;
             if (kind == CODE) {
-                text.append(line, content, spanEnd);
+                append(text, line, content, spanEnd, mapping);
             } else {
                 appendInline(line, content, spanEnd, text, marks, depth + 1,
-                        close < 0 ? tailStart : end, answer);
+                        close < 0 ? tailStart : end, answer, mapping);
             }
             if (text.length() > start) marks.add(new Mark(start, text.length(), kind));
             i = close < 0 ? end : close + marker.length();

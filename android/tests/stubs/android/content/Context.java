@@ -8,4 +8,5 @@ public class Context {
     public Resources getResources() { return resources; }
     public String getString(int id) { return "Layout"; }
     public String getString(int id, Object... args) { return String.format(getString(id), args); }
+    public <T> T getSystemService(Class<T> service) { return null; }
 }

@@ -1,7 +1,6 @@
 package os.opos.launcher;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -13,10 +12,10 @@ final class CodeBlocks {
         final boolean code;
         final String raw, text;
         final boolean closed, copyable, provisional;
-        final int position, count;
+        final int position, count, sourceStart;
 
         private Part(boolean code, String raw, String text, boolean closed, boolean copyable,
-                     boolean provisional, int position, int count) {
+                     boolean provisional, int position, int count, int sourceStart) {
             this.code = code;
             this.raw = raw;
             this.text = text;
@@ -25,6 +24,7 @@ final class CodeBlocks {
             this.provisional = provisional;
             this.position = position;
             this.count = count;
+            this.sourceStart = sourceStart;
         }
     }
 
@@ -38,20 +38,19 @@ final class CodeBlocks {
     static List<Part> parts(String raw, boolean arriving, boolean provisional, boolean split) {
         if (!split) {
             return Collections.singletonList(new Part(false, raw == null ? "" : raw, "",
-                    false, false, provisional, 0, 0));
+                    false, false, provisional, 0, 0, 0));
         }
         if (raw == null || raw.isEmpty()) return Collections.emptyList();
-        String source = LeadingWhitespace.stripAnswerStart(
-                raw.replace("\r\n", "\n").replace('\r', '\n'));
-        List<String> lines = Arrays.asList(source.split("\n", -1));
+        AnswerSource source = new AnswerSource(raw, true);
+        String[] lines = source.lines;
         List<Part> parts = new ArrayList<>();
         int proseStart = 0;
         int codeStart = 0;
         int count = 0;
         char fence = 0;
         int width = 0;
-        for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i);
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
             if (fence == 0) {
                 width = fenceLength(line, (char) 0, 3, false);
                 if (width > 0) {
@@ -60,43 +59,39 @@ final class CodeBlocks {
                 }
                 continue;
             }
-            boolean last = i == lines.size() - 1;
+            boolean last = i == lines.length - 1;
             boolean partial = last && (arriving || provisional) && fenceLength(line, fence, 1, true) > 0;
             boolean closed = !partial && fenceLength(line, fence, width, true) > 0;
             if (!closed && !last) continue;
 
-            String body = trimmedLines(lines, codeStart + 1, closed || partial ? i : i + 1, true);
-            if (!body.isEmpty()) {
-                addProse(parts, lines, proseStart, codeStart, false);
+            String body = source.slice(codeStart + 1, closed || partial ? i : i + 1);
+            if (!LeadingWhitespace.strip(body.trim()).isEmpty()) {
+                addProse(parts, source, proseStart, codeStart, false);
                 boolean copyable = closed || !arriving;
-                parts.add(new Part(true, String.join("\n", lines.subList(codeStart, i + 1)),
-                        body, closed, copyable, provisional && last, copyable ? ++count : 0, 0));
+                parts.add(new Part(true, source.slice(codeStart, i + 1), body, closed, copyable,
+                        provisional && last, copyable ? ++count : 0, 0, source.starts[codeStart]));
                 proseStart = i + 1;
             }
             fence = 0;
         }
-        addProse(parts, lines, proseStart, lines.size(), provisional);
+        addProse(parts, source, proseStart, lines.length, provisional);
 
         for (int i = 0; i < parts.size(); i++) {
             Part part = parts.get(i);
             parts.set(i, new Part(part.code, part.raw, part.text, part.closed, part.copyable,
-                    part.provisional, part.position, count));
+                    part.provisional, part.position, count, part.sourceStart));
         }
         return parts;
     }
 
-    private static void addProse(List<Part> parts, List<String> lines, int start, int end,
+    private static void addProse(List<Part> parts, AnswerSource source, int start, int end,
                                  boolean provisional) {
-        String raw = trimmedLines(lines, start, end, end < lines.size());
-        if (!raw.isEmpty()) parts.add(new Part(false, raw, "", false, false, provisional, 0, 0));
-    }
-
-    private static String trimmedLines(List<String> lines, int start, int end, boolean trimEnd) {
-        while (start < end && lines.get(start).trim().isEmpty()) start++;
-        if (trimEnd) {
-            while (end > start && lines.get(end - 1).trim().isEmpty()) end--;
+        while (start < end && source.lines[start].trim().isEmpty()) start++;
+        if (end < source.lines.length) {
+            while (end > start && source.lines[end - 1].trim().isEmpty()) end--;
         }
-        return String.join("\n", lines.subList(start, end));
+        if (start < end) parts.add(new Part(false, source.slice(start, end), "", false, false,
+                provisional, 0, 0, source.starts[start]));
     }
 
     private static int fenceLength(String line, char expected, int minimum,
@@ -113,8 +108,8 @@ final class CodeBlocks {
     }
 
     static String preview(String block) {
-        for (String line : block.split("\n", -1)) {
-            String preview = line.trim();
+        for (String line : AnswerSource.splitLines(block)) {
+            String preview = LeadingWhitespace.strip(line.trim());
             if (preview.isEmpty()) continue;
             if (preview.codePointCount(0, preview.length()) > PREVIEW_CHARS) {
                 return preview.substring(0, preview.offsetByCodePoints(0, PREVIEW_CHARS - 1)) + "…";

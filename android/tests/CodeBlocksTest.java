@@ -33,6 +33,7 @@ public final class CodeBlocksTest {
         check("Here:\n```python\nprint(1)", false, false, "print(1)");
         check(ONE.replace("\n", "\r\n"), false, false, "print(1)");
         check(ONE.replace('\n', '\r'), false, false, "print(1)");
+        check("```\r\n\r\nrun()\r\n \r\n```", false, false, "\r\nrun()\r\n ");
         check(WIDE, false, false, WIDE_BODY);
         check("Before\n```\n```\nAfter", false, false);
         check("Before\n```js\n```\nAfter", false, false);
@@ -50,7 +51,7 @@ public final class CodeBlocksTest {
         checkTerminal("~~~\nx\n~", "x");
         checkTerminal("```\nx\n~~", "x\n~~");
         checkTerminal("~~~\nx\n``", "x\n``");
-        checkTerminal("```\nx\n\n``", "x");
+        checkTerminal("```\nx\n\n``", "x\n");
         checkTerminal("````\nx\n``", "x");
         checkTerminal("1. Run:\n   ```sh\n   ls\n   cd x", "   ls\n   cd x");
         checkTerminal("  ```\n    a\n    b", "    a\n    b");
@@ -72,7 +73,7 @@ public final class CodeBlocksTest {
         check("~~~\na\n```\nb\n~~~", false, false, "a\n```\nb");
         check("````\na\n```\n````", false, false, "a\n```");
         check("```\na\n``` x\n```", false, false, "a\n``` x");
-        check("```\n\n  a\n\tb\n\n```", false, false, "  a\n\tb");
+        check("```\n\n  a\n\tb\n\n```", false, false, "\n  a\n\tb\n");
         check("  ```\n a\n    b\n\n\tc\n  ```", false, false, " a\n    b\n\n\tc");
         check("  ```python\nif True:\n  print(1)\n  ```\nAfter", false, false, "if True:\n  print(1)");
         check("1. Run:\n   ```python\n   if x:\n       go()\n   ```\nDone", false, false, "   if x:\n       go()");
@@ -81,17 +82,18 @@ public final class CodeBlocksTest {
         check("  ```\n  a\n   \n  b\n  ```", false, false, "  a\n   \n  b");
         check("  ```\n  a\n\t\n  b\n  ```", false, false, "  a\n\t\n  b");
         check("  ```\n  a\n  b", false, false, "  a\n  b");
-        check("```\nx\n  \n```", false, false, "x");
+        check("```\nx\n  \n```", false, false, "x\n  ");
         check("   ```\n   a\n   ```\n````\n  b\n````", false, false, "   a", "  b");
         check("  ```\n      a\n      b\n  ```", false, false, "      a\n      b");
         check(" ```\n a\n  b\n ```", false, false, " a\n  b");
         check("  ```\n  a\n \n  b\n  ```", false, false, "  a\n \n  b");
-        check("```\nx\n\n\n```", false, false, "x");
+        check("```\nx\n\n\n```", false, false, "x\n\n");
         check("  ```\n  a\n  ```\nmore", true, false, "  a");
         check("```\n   \n```", false, false);
+        check("```\n\u2003\n```", false, false);
         String indentedLiteral = "1. Run:\n   ```py\n   s = '''a\n\n     b'''\n   ```\nDone";
         check(indentedLiteral, false, false, "   s = '''a\n\n     b'''");
-        check("  ```\n  a \t\n    b  \n\n \n  ```", false, false, "  a \t\n    b  ");
+        check("  ```\n  a \t\n    b  \n\n \n  ```", false, false, "  a \t\n    b  \n\n ");
         expect(true, checkedParts(null, false, false).isEmpty());
         expect(true, checkedParts("", true, true).isEmpty());
         checkTrailingProse();
@@ -102,6 +104,7 @@ public final class CodeBlocksTest {
         checkStreamingPrefix();
 
         expect("print(1)", CodeBlocks.preview("\n  print(1)  \nx"));
+        expect("print(1)", CodeBlocks.preview("\r\u2003\r  print(1)  \rx"));
         expect("a".repeat(39) + "…", CodeBlocks.preview("a".repeat(50)));
         expect("a".repeat(40), CodeBlocks.preview("a".repeat(40)));
         String emoji = new String(Character.toChars(0x1f600));
@@ -399,7 +402,7 @@ public final class CodeBlocksTest {
     }
 
     private static void addNonBlankLines(List<String> lines, String raw) {
-        for (String line : raw.split("\n", -1)) {
+        for (String line : raw.split("\\r\\n|\\r|\\n", -1)) {
             if (!line.trim().isEmpty()) lines.add(line);
         }
     }
@@ -416,12 +419,7 @@ public final class CodeBlocksTest {
         for (CodeBlocks.Part part : parts) {
             if (!part.code) continue;
             String rendered = AnswerMarkdownParser.parse(part.raw, true, false).text;
-            List<String> lines = Arrays.asList(rendered.split("\n", -1));
-            int start = 0;
-            int end = lines.size();
-            while (start < end && lines.get(start).trim().isEmpty()) start++;
-            while (end > start && lines.get(end - 1).trim().isEmpty()) end--;
-            expect(part.text, String.join("\n", lines.subList(start, end)));
+            expect(part.text.replace("\r\n", "\n").replace('\r', '\n'), rendered);
         }
     }
 

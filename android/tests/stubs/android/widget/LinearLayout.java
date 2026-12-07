@@ -37,6 +37,7 @@ public class LinearLayout extends ViewGroup {
     public static class LayoutParams extends ViewGroup.MarginLayoutParams {
         public final int width;
         public final float weight;
+        public int gravity;
         public static final int MATCH_PARENT = -1;
         public static final int WRAP_CONTENT = -2;
         public LayoutParams(int width, int height) { this(width, height, 0f); }

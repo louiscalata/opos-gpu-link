@@ -23,6 +23,7 @@ final class AnswerBlocksView {
     private static final class Entry {
         final TextView text;
         final CodeCopyControl copy;
+        CodeBlocks.Part part;
 
         Entry(TextView text, CodeCopyControl copy) {
             this.text = text;
@@ -84,6 +85,7 @@ final class AnswerBlocksView {
         for (int i = 0; i < parts.size(); i++) {
             CodeBlocks.Part part = parts.get(i);
             Entry entry = entries.get(i);
+            entry.part = part;
             changed |= renderer.render(entry.text, part.raw, part.provisional, i == 0);
             if (entry.copy != null) {
                 entry.copy.update(part, copyEnabled);
@@ -108,6 +110,59 @@ final class AnswerBlocksView {
         if (!code) params.topMargin = topMargin;
         column.addView(text, params);
         return new Entry(text, copy);
+    }
+
+    ExpandedReaderPosition.Anchor anchorAt(int scrollY) {
+        if (scrollY == 0) return null;
+        int target = -1;
+        for (int i = 0; i < entries.size(); i++) {
+            TextView text = entries.get(i).text;
+            Layout layout = text.getLayout();
+            if (layout == null || layout.getLineCount() == 0) continue;
+            target = i;
+            if (scrollY < textTop(text) + layout.getLineTop(layout.getLineCount())) break;
+        }
+        if (target < 0) return null;
+        Entry entry = entries.get(target);
+        Layout layout = entry.text.getLayout();
+        int top = textTop(entry.text);
+        int line = layout.getLineForVertical(scrollY - top);
+        int offset = layout.getLineStart(line);
+        int sourceOffset = sourceOffsets(entry, target == 0)[offset] + entry.part.sourceStart;
+        return new ExpandedReaderPosition.Anchor(sourceOffset, top + layout.getLineTop(line) - scrollY);
+    }
+
+    int scrollYForAnchor(ExpandedReaderPosition.Anchor anchor) {
+        if (anchor == null) return 0;
+        int target = -1;
+        for (int i = 0; i < entries.size(); i++) {
+            Entry entry = entries.get(i);
+            Layout layout = entry.text.getLayout();
+            if (layout == null || layout.getLineCount() == 0) continue;
+            target = i;
+            if (anchor.sourceOffset() <= entry.part.sourceStart + entry.part.raw.length()) break;
+        }
+        if (target < 0) return 0;
+        Entry entry = entries.get(target);
+        Layout layout = entry.text.getLayout();
+        int[] offsets = sourceOffsets(entry, target == 0);
+        int wanted = anchor.sourceOffset() - entry.part.sourceStart;
+        int low = 0;
+        int high = offsets.length - 1;
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (offsets[mid] < wanted) low = mid + 1; else high = mid;
+        }
+        int top = textTop(entry.text) + layout.getLineTop(layout.getLineForOffset(low));
+        return top - anchor.viewportOffset();
+    }
+
+    private static int[] sourceOffsets(Entry entry, boolean answerStart) {
+        return AnswerMarkdownParser.sourceOffsets(entry.part.raw, entry.part.provisional, answerStart);
+    }
+
+    private static int textTop(TextView text) {
+        return text.getTop() + text.getTotalPaddingTop();
     }
 
     int[] lineTops() {

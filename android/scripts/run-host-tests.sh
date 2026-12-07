@@ -16,7 +16,7 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 sources=()
 for file in app/src/main/java/os/opos/launcher/*.java; do
   case "${file##*/}" in
-    AiClient.java|AnswerBlocksView.java|BootReceiver.java|CodeCopyControl.java|FoldingWindow.java|GpuLinkActivity.java|HingeProbe.java|LinedNotesEditText.java|LinkWatcherService.java|MainActivity.java|SendEditText.java) ;;
+    AiClient.java|BootReceiver.java|FoldingWindow.java|GpuLinkActivity.java|HingeProbe.java|LinedNotesEditText.java|LinkWatcherService.java|MainActivity.java|SendEditText.java) ;;
     *) sources+=("$file") ;;
   esac
 done

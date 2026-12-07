@@ -828,8 +828,11 @@ public final class MainActivity extends Activity {
             return true;
         });
         if (state != null && state.containsKey("expanded_pane")) {
+            int sourceOffset = state.getInt("expanded_source_offset", -1);
+            ExpandedReaderPosition.Anchor anchor = sourceOffset < 0 ? null
+                    : new ExpandedReaderPosition.Anchor(sourceOffset, state.getInt("expanded_viewport_offset"));
             pendingExpandedReader = new ExpandedReaderPosition(state.getString("expanded_pane"),
-                    state.getString("expanded_answer_id"), state.getInt("expanded_scroll_y"),
+                    state.getString("expanded_answer_id"), anchor,
                     state.getBoolean("expanded_user_scrolled"), state.getBoolean("expanded_following"),
                     state.getBoolean("expanded_bus_inspector"));
         }
@@ -4319,6 +4322,10 @@ public final class MainActivity extends Activity {
     }
 
     private void expandArticle(String pane, boolean busInspector) {
+        expandArticle(pane, busInspector, false);
+    }
+
+    private void expandArticle(String pane, boolean busInspector, boolean restoring) {
         PaneViews article = paneViews.get(pane);
         if (article == null || articleDialog != null && articleDialog.isShowing()) return;
         Dialog dialog = new Dialog(this, R.style.NewspaperDialogTheme) {
@@ -4487,7 +4494,7 @@ public final class MainActivity extends Activity {
                 syncWorkingAnimation();
             }
         });
-        updateExpanded(article);
+        updateExpanded(article, !restoring);
         refreshReducedMotion();
         Window window = dialog.getWindow();
         if (window != null && reduceMotionEnabled) window.setWindowAnimations(0);
@@ -4508,7 +4515,7 @@ public final class MainActivity extends Activity {
         JSONObject answer = answerOf(snapshot, saved.pane());
         if (article == null || !saved.matches(article.renderedAnswerId)
                 || answer == null || !saved.matches(answer.optString("id"))) return;
-        expandArticle(saved.pane(), saved.busInspector());
+        expandArticle(saved.pane(), saved.busInspector(), true);
         expandedUserScrolled = saved.userScrolled();
         if (!saved.following()) expandedFollow.userMoved(1, 0, 1);
         ScrollView scroll = expandedScroll;
@@ -4520,7 +4527,10 @@ public final class MainActivity extends Activity {
                         && saved.matches(article.renderedAnswerId)) {
                     boolean streaming = progressing(answerOf(snapshot, saved.pane()));
                     expandedProgrammaticScroll = true;
-                    scroll.scrollTo(0, snappedScrollY(scroll, blocks, saved.wantedScrollY(streaming)));
+                    int wanted = saved.followsStream(streaming)
+                            ? snappedScrollY(scroll, blocks, Integer.MAX_VALUE)
+                            : blocks.scrollYForAnchor(saved.anchor());
+                    scroll.scrollTo(0, wanted);
                     expandedProgrammaticScroll = false;
                 }
                 return true;
@@ -4529,6 +4539,10 @@ public final class MainActivity extends Activity {
     }
 
     private void updateExpanded(PaneViews article) {
+        updateExpanded(article, true);
+    }
+
+    private void updateExpanded(PaneViews article, boolean alignScroll) {
         if (!article.pane.equals(expandedPane) || expandedBlocks == null) return;
         expandedSaveToNotes.setVisibility(canSaveAnswer(article) ? View.VISIBLE : View.GONE);
         setIfChanged(expandedTitle, article.heading.getText().toString());
@@ -4547,18 +4561,20 @@ public final class MainActivity extends Activity {
         boolean followTail = expandedFollow != null && expandedFollow.following();
         ScrollView targetScroll = expandedScroll;
         AnswerBlocksView targetAnswer = expandedBlocks;
-        if (ScrollPolicy.shouldAlign(changed, reachedDone, reachedPaused, expandedTouching)) targetScroll.post(() -> {
-            if (expandedScroll != targetScroll || expandedBlocks != targetAnswer) return;
-            String currentState = article.lastRenderedState;
-            int wanted = "done".equals(currentState)
-                    ? (expandedUserScrolled ? targetScroll.getScrollY() : 0)
-                    : "paused".equals(currentState) ? targetScroll.getScrollY()
-                    : followTail && expandedFollow != null && expandedFollow.following()
-                    ? Integer.MAX_VALUE : targetScroll.getScrollY();
-            expandedProgrammaticScroll = true;
-            targetScroll.scrollTo(0, snappedScrollY(targetScroll, targetAnswer, wanted));
-            expandedProgrammaticScroll = false;
-        });
+        if (alignScroll && ScrollPolicy.shouldAlign(changed, reachedDone, reachedPaused, expandedTouching)) {
+            targetScroll.post(() -> {
+                if (expandedScroll != targetScroll || expandedBlocks != targetAnswer) return;
+                String currentState = article.lastRenderedState;
+                int wanted = "done".equals(currentState)
+                        ? (expandedUserScrolled ? targetScroll.getScrollY() : 0)
+                        : "paused".equals(currentState) ? targetScroll.getScrollY()
+                        : followTail && expandedFollow != null && expandedFollow.following()
+                        ? Integer.MAX_VALUE : targetScroll.getScrollY();
+                expandedProgrammaticScroll = true;
+                targetScroll.scrollTo(0, snappedScrollY(targetScroll, targetAnswer, wanted));
+                expandedProgrammaticScroll = false;
+            });
+        }
         syncWorkingAnimation();
     }
 
@@ -4815,18 +4831,21 @@ public final class MainActivity extends Activity {
             state.putBoolean("send_notice_announced", sendState.unconfirmedAnnounced());
         }
         ExpandedReaderPosition reader = pendingExpandedReader;
-        if (articleDialog != null && articleDialog.isShowing() && expandedScroll != null) {
+        if (articleDialog != null && articleDialog.isShowing() && expandedScroll != null && expandedBlocks != null) {
             PaneViews article = paneViews.get(expandedPane);
             if (article != null) {
                 reader = new ExpandedReaderPosition(expandedPane, article.renderedAnswerId,
-                        expandedScroll.getScrollY(), expandedUserScrolled,
+                        expandedBlocks.anchorAt(expandedScroll.getScrollY()), expandedUserScrolled,
                         expandedFollow != null && expandedFollow.following(), busInspectorRetry != null);
             }
         }
         if (reader != null) {
             state.putString("expanded_pane", reader.pane());
             state.putString("expanded_answer_id", reader.answerId());
-            state.putInt("expanded_scroll_y", reader.scrollY());
+            if (reader.anchor() != null) {
+                state.putInt("expanded_source_offset", reader.anchor().sourceOffset());
+                state.putInt("expanded_viewport_offset", reader.anchor().viewportOffset());
+            }
             state.putBoolean("expanded_user_scrolled", reader.userScrolled());
             state.putBoolean("expanded_following", reader.following());
             state.putBoolean("expanded_bus_inspector", reader.busInspector());

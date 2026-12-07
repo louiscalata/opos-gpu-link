@@ -39,6 +39,9 @@ final class R {
         static final int answer_comparison_words = 12004;
     }
     static final class string {
+        static final int code_copy = 13001, code_copied = 13002, code_clip_label = 13003,
+                code_copy_one_description = 13004, code_copy_nth_description = 13005,
+                code_copy_failed = 13006;
         static final int scoreboard_phone_queue = 12005;
         static final int lane_retry_description = 12006;
         static final int stale_snapshot = 12012;
