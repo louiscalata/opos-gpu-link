@@ -57,7 +57,7 @@ final class CodeBlocks {
             boolean closed = !partial && fenceLength(line, fence, width, true) > 0;
             if (!closed && !last) continue;
 
-            String body = trimmedLines(lines, codeStart + 1, closed || partial ? i : i + 1);
+            String body = trimmedLines(lines, codeStart + 1, closed || partial ? i : i + 1, true);
             if (!body.isEmpty()) {
                 addProse(parts, lines, proseStart, codeStart, false);
                 boolean copyable = closed || !arriving;
@@ -79,13 +79,15 @@ final class CodeBlocks {
 
     private static void addProse(List<Part> parts, List<String> lines, int start, int end,
                                  boolean provisional) {
-        String raw = trimmedLines(lines, start, end);
+        String raw = trimmedLines(lines, start, end, !provisional);
         if (!raw.isEmpty()) parts.add(new Part(false, raw, "", false, false, provisional, 0, 0));
     }
 
-    private static String trimmedLines(List<String> lines, int start, int end) {
+    private static String trimmedLines(List<String> lines, int start, int end, boolean trimEnd) {
         while (start < end && lines.get(start).trim().isEmpty()) start++;
-        while (end > start && lines.get(end - 1).trim().isEmpty()) end--;
+        if (trimEnd) {
+            while (end > start && lines.get(end - 1).trim().isEmpty()) end--;
+        }
         return String.join("\n", lines.subList(start, end));
     }
 

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Random;
 
 public final class CodeBlocksTest {
     private static final String ONE = "Here:\n```python\nprint(1)\n```\nDone";
@@ -94,6 +95,7 @@ public final class CodeBlocksTest {
         expect(true, checkedParts(null, false, false).isEmpty());
         expect(true, checkedParts("", true, true).isEmpty());
         checkSegments();
+        checkRenderParity();
         checkProvisional();
         checkStreamingPrefix();
 
@@ -212,8 +214,98 @@ public final class CodeBlocksTest {
         checkFlags(checkedParts("Intro\n" + closed + "\nSome **bold\n", true, true), false, false, true);
         List<CodeBlocks.Part> parts = checkedParts("Intro\n``\n", true, true);
         expect(1, parts.size());
-        checkProse(parts.get(0), "Intro\n``");
+        checkProse(parts.get(0), "Intro\n``\n");
         checkFlags(parts, true);
+    }
+
+    private static void checkRenderParity() {
+        for (String raw : List.of("Intro\n``\n", "~\n", "Then run:\n```\nls\n```\nThe result is *\n",
+                "```\nx\n```\n  # Title", "```\nx\n```\n  > q", "```\nx\n```\n\u3000```\ny")) {
+            checkParity(raw);
+        }
+
+        Random random = new Random(61349L);
+        List<String> prose = List.of("# Heading", "  # Indented", "> quote", "  > indented",
+                "1. item\n  - child", "| key | value |\n| --- | :---: |\n| a | b |",
+                "before\n\n  \nafter", "\u2003wide space", "\u3000```\nliteral",
+                "Use `inline` and **bold** or *italic*.");
+        List<String> info = List.of("", "java", " sh", " text extra");
+        List<String> prefixProse = List.of("# Done", "> **Done**", "Use `inline`", "*Done*");
+        for (char marker : new char[] {'`', '~'}) {
+            for (int width = 1; width <= 6; width++) {
+                for (int indent = 0; indent <= 4; indent++) {
+                    String fence = " ".repeat(indent) + String.valueOf(marker).repeat(width);
+                    for (String suffix : info) {
+                        String before = prose.get(random.nextInt(prose.size()));
+                        String after = prose.get(random.nextInt(prose.size()));
+                        checkParity("Start\n" + before + "\n```sample\nfirst\n```\n" + after
+                                + "\n" + fence + suffix + "\nsecond\n" + fence + "\nEnd");
+                    }
+                }
+            }
+            String fence = String.valueOf(marker).repeat(3 + random.nextInt(4));
+            String suffix = info.get(random.nextInt(info.size()));
+            String after = prefixProse.get(random.nextInt(prefixProse.size()));
+            checkParityPrefixes("Start\n" + fence + suffix + "\ncode\n" + fence + "\n" + after + "\n");
+        }
+
+        checkParityPrefixes("Intro\n``\n");
+        checkParityPrefixes("\u2003Intro\n\u3000wide\n");
+    }
+
+    private static void checkParityPrefixes(String raw) {
+        for (int end = 0; end <= raw.length(); end++) {
+            checkParity(raw.substring(0, end));
+        }
+    }
+
+    private static void checkParity(String raw) {
+        for (boolean arriving : new boolean[] {false, true}) {
+            for (boolean provisional : new boolean[] {false, true}) {
+                List<RenderedLine> whole = new ArrayList<>();
+                addRenderedLines(whole, AnswerMarkdownParser.parse(raw, true, provisional));
+                List<RenderedLine> split = new ArrayList<>();
+                List<CodeBlocks.Part> parts = CodeBlocks.parts(raw, arriving, provisional);
+                for (int i = 0; i < parts.size(); i++) {
+                    CodeBlocks.Part part = parts.get(i);
+                    addRenderedLines(split, AnswerMarkdownParser.parse(part.raw, true, part.provisional, i == 0));
+                }
+                if (!whole.equals(split)) {
+                    throw new AssertionError("Answer " + raw.replace("\n", "\\n")
+                            + " (arriving=" + arriving + ", provisional=" + provisional + ")"
+                            + "\nWhole " + whole + "\nSplit " + split);
+                }
+            }
+        }
+    }
+
+    private record RenderedMark(int start, int end, int kind) {}
+    private record RenderedList(String prefix, int indent, int depth) {}
+    private record RenderedLine(String text, List<RenderedMark> marks, RenderedList list, boolean quote) {}
+
+    private static void addRenderedLines(List<RenderedLine> lines, AnswerMarkdownParser.Result rendered) {
+        int start = 0;
+        for (String line : rendered.text.split("\n", -1)) {
+            int end = start + line.length();
+            if (!line.isEmpty()) {
+                List<RenderedMark> marks = new ArrayList<>();
+                for (AnswerMarkdownParser.Mark mark : rendered.marks) {
+                    int from = Math.max(start, mark.start);
+                    int to = Math.min(end, mark.end);
+                    if (from < to) marks.add(new RenderedMark(from - start, to - start, mark.kind));
+                }
+                RenderedList list = null;
+                for (AnswerMarkdownParser.ListItem item : rendered.lists) {
+                    if (item.start == start) list = new RenderedList(item.prefix, item.indent, item.depth);
+                }
+                boolean quote = false;
+                for (AnswerMarkdownParser.Quote item : rendered.quotes) {
+                    if (item.start == start) quote = true;
+                }
+                lines.add(new RenderedLine(line, marks, list, quote));
+            }
+            start = end + 1;
+        }
     }
 
     private static void checkProse(CodeBlocks.Part part, String raw) {

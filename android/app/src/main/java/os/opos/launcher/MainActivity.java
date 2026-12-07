@@ -4332,9 +4332,10 @@ public final class MainActivity extends Activity {
         final AnswerBlocksView blocks = new AnswerBlocksView(this, () -> {
             TextView text = bodyText("");
             text.setTextIsSelectable(true);
+            text.setRevealOnFocusHint(false);
             return text;
         }, () -> outlineButton(getString(R.string.code_copy)),
-                (view, raw, provisional) -> setMarkdownText(view, raw, true, provisional),
+                (view, raw, provisional, answerStart) -> setMarkdownText(view, raw, true, provisional, answerStart),
                 message -> showTextNotice(dialog.getWindow(), message, Toast.LENGTH_SHORT, true),
                 dp(Space.M));
         expandedBlocks = blocks;
@@ -7689,10 +7690,15 @@ public final class MainActivity extends Activity {
     }
 
     private boolean setMarkdownText(TextView view, String raw, boolean answer, boolean provisional) {
-        if (!AnswerRenderState.needsRender(view.getTag(), raw, provisional)) return false;
+        return setMarkdownText(view, raw, answer, provisional, true);
+    }
+
+    private boolean setMarkdownText(TextView view, String raw, boolean answer, boolean provisional,
+                                    boolean answerStart) {
+        if (!AnswerRenderState.needsRender(view.getTag(), raw, provisional, answerStart)) return false;
         if (typography.readerEnabled()) readerTextStyle.apply(view);
-        view.setText(AnswerMarkdown.render(raw, view.getPaint(), typography, answer, provisional));
-        view.setTag(new AnswerRenderState(raw, provisional));
+        view.setText(AnswerMarkdown.render(raw, view.getPaint(), typography, answer, provisional, answerStart));
+        view.setTag(new AnswerRenderState(raw, provisional, answerStart));
         return true;
     }
 

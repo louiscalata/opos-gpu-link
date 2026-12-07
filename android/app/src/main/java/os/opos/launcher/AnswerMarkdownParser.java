@@ -96,8 +96,12 @@ final class AnswerMarkdownParser {
     }
 
     static Result parse(String raw, boolean answer, boolean provisional) {
-        String source = LeadingWhitespace.stripAnswerStart(
-                (raw == null ? "" : raw).replace("\r\n", "\n").replace('\r', '\n'));
+        return parse(raw, answer, provisional, true);
+    }
+
+    static Result parse(String raw, boolean answer, boolean provisional, boolean answerStart) {
+        String source = (raw == null ? "" : raw).replace("\r\n", "\n").replace('\r', '\n');
+        if (answerStart) source = LeadingWhitespace.stripAnswerStart(source);
         StringBuilder blockText = new StringBuilder(source.length());
         List<LineFormat> lines = new ArrayList<>();
         String[] sourceLines = source.split("\n", -1);

@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 
 final class AnswerBlocksView {
     interface Renderer {
-        boolean render(TextView view, String raw, boolean provisional);
+        boolean render(TextView view, String raw, boolean provisional, boolean answerStart);
     }
 
     private static final class Entry {
@@ -83,7 +83,7 @@ final class AnswerBlocksView {
         for (int i = 0; i < parts.size(); i++) {
             CodeBlocks.Part part = parts.get(i);
             Entry entry = entries.get(i);
-            changed |= renderer.render(entry.text, part.raw, part.provisional);
+            changed |= renderer.render(entry.text, part.raw, part.provisional, i == 0);
             if (entry.copy != null) {
                 entry.copy.update(part, copyEnabled);
                 int textMargin = i == 0 || copyEnabled ? 0 : gapPx;
