@@ -166,6 +166,12 @@ public final class CodeBlocksTest {
         expect(1, code.count);
         checkProse(one.get(2), "Done");
 
+        List<CodeBlocks.Part> padded = checkedParts("Intro\n\n```\nx\n```\n\n\nEnd\n\n", false, false);
+        expect(3, padded.size());
+        checkProse(padded.get(0), "Intro");
+        expect(true, padded.get(1).code);
+        checkProse(padded.get(2), "End");
+
         String adjacent = "```\na\n```\n```\nb\n```";
         List<CodeBlocks.Part> blocks = checkedParts(adjacent, false, false);
         expect(2, blocks.size());
@@ -212,6 +218,11 @@ public final class CodeBlocksTest {
         checkFlags(checkedParts(closed, true, true), true);
         checkFlags(checkedParts(closed + "\n", true, true), false);
         checkFlags(checkedParts("Intro\n" + closed + "\nSome **bold\n", true, true), false, false, true);
+        List<CodeBlocks.Part> tail = checkedParts(closed + "\n\nEnd\n", true, true);
+        expect(2, tail.size());
+        expect(true, tail.get(0).code);
+        checkProse(tail.get(1), "End\n");
+
         List<CodeBlocks.Part> parts = checkedParts("Intro\n``\n", true, true);
         expect(1, parts.size());
         checkProse(parts.get(0), "Intro\n``\n");
