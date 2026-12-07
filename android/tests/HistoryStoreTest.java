@@ -120,7 +120,34 @@ public final class HistoryStoreTest {
         equal("10", reopened.sourceId);
         equal("retried answer", reopened.lanes.get(0).text);
         equal(2, history.list().size());
+        history.clear();
+        standaloneReplacement(history);
         System.out.println("HistoryStoreTest: OK");
+    }
+
+    private static void standaloneReplacement(HistoryStore history) {
+        HistoryStore.Issue previous = issue(100, "Previous question?", "Completed phone answer");
+        check(!history.archive(previous, false, false));
+        equal(0, history.list().size());
+
+        if (!history.archive(previous, false, true)) {
+            throw new AssertionError("Standalone Send must archive the prior question with the GPU pending");
+        }
+        equal(1, history.list().size());
+        HistoryStore.Issue saved = history.list().get(0);
+        equal(previous.question, saved.question);
+        equal(1, saved.lanes.size());
+        equal("Completed phone answer", saved.lanes.get(0).text);
+
+        List<HistoryStore.Lane> afterReplug = new ArrayList<>(previous.lanes);
+        afterReplug.add(new HistoryStore.Lane("gpu", "Computer GPU", "Maker", "over USB",
+                "Done", "Late computer answer", 2000));
+        check(history.archive(previous.withLanes(afterReplug), true, false));
+        equal(1, history.list().size());
+        saved = history.list().get(0);
+        equal(previous.id, saved.id);
+        equal("Completed phone answer", saved.lanes.get(0).text);
+        equal("Late computer answer", saved.lanes.get(1).text);
     }
 
     static String pauseVersionPayload() throws IOException {

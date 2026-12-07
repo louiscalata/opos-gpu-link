@@ -115,6 +115,12 @@ final class HistoryStore {
 
     HistoryStore(Store store) { this.store = store; }
 
+    boolean archive(Issue issue, boolean complete, boolean replacing) {
+        if (!complete && !replacing) return false;
+        upsert(issue);
+        return true;
+    }
+
     void upsert(Issue issue) {
         Issue saved = issue.sourceId.isEmpty() ? read(issue.id) : null;
         Issue fitted = fit(saved == null ? issue : issue.withSourceId(saved.sourceId));

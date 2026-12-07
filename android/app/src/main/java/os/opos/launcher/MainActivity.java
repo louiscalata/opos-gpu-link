@@ -5239,7 +5239,7 @@ public final class MainActivity extends Activity {
             updateLaneRetry(data);
             restoreExpandedReader();
             if (shouldRevealCoverQuestion) revealCoverQuestion();
-            archiveCompletedQuestion();
+            archiveQuestion(false);
             restoreFailedDraftIfUntouched();
             renderStatus();
         }, this::updateButtons, () -> {
@@ -6592,26 +6592,29 @@ public final class MainActivity extends Activity {
         updateFrontPageScoreboard(lanes);
     }
 
-    private void archiveCompletedQuestion() {
+    private void archiveQuestion(boolean replacing) {
         if (snapshot == null || latestRequestAtWallMs <= 0 || lastSubmittedQuestion.isEmpty()
                 || latestRequestedPanes.isEmpty()) return;
         String issueId = Long.toString(latestRequestAtWallMs);
         if (issueId.equals(archivedIssueId) || issueId.equals(suppressedIssueId)) return;
         List<HistoryStore.Lane> lanes = new ArrayList<>();
+        int completedLanes = 0;
         boolean anyInterrupted = false;
         for (String pane : orderedDevicePanes()) {
             if (!latestRequestedPanes.contains(pane)) continue;
             JSONObject answer = answerOf(snapshot, pane);
             String expectedId = latestRequestIds.get(pane);
-            if (answer == null || expectedId == null || expectedId.isEmpty()
-                    || !expectedId.equals(answer.optString("id"))
-                    || !lastSubmittedQuestion.equals(answer.optString("question"))) return;
-            String state = answer.optString("state");
-            if (!"done".equals(state) && !"failed".equals(state)
-                    && !"cancelled".equals(state)) return;
             PaneViews article = paneViews.get(pane);
+            if (article == null || expectedId == null || expectedId.isEmpty()) continue;
+            if (answer != null && (!expectedId.equals(answer.optString("id"))
+                    || !lastSubmittedQuestion.equals(answer.optString("question")))) continue;
+            String state = textField(answer, "state");
+            boolean finished = "done".equals(state) || "failed".equals(state)
+                    || "cancelled".equals(state);
+            if (!finished && (!replacing || !expectedId.equals(article.renderedAnswerId)
+                    || article.rawAnswer.isEmpty())) continue;
+            if (finished) completedLanes++;
             JSONObject model = paneOf(snapshot, pane);
-            if (article == null) return;
             String label = article.heading.getText().toString();
             // Keep the model that wrote this answer, even if the slot now holds another one.
             String answerModel = textField(answer, "model");
@@ -6647,25 +6650,27 @@ public final class MainActivity extends Activity {
                     AnswerTimingPolicy.archivedDuration(answerDurations.get(expectedId),
                             pauseMs, interrupted, pauseMeasured)));
         }
-        if (lanes.size() != latestRequestedPanes.size()) return;
+        boolean complete = completedLanes == latestRequestedPanes.size();
         String sourceId = "";
         if (!pendingRefreshSourceId.isEmpty()
                 && pendingRefreshQuestion.equals(lastSubmittedQuestion)) {
             sourceId = pendingRefreshSourceId;
         }
         try {
-            historyStore.upsert(new HistoryStore.Issue(issueId, latestRequestAtWallMs,
-                    lastSubmittedQuestion, historyTiming, historyElapsed, lanes, anyInterrupted, sourceId));
+            if (!historyStore.archive(new HistoryStore.Issue(issueId, latestRequestAtWallMs,
+                    lastSubmittedQuestion, historyTiming, historyElapsed, lanes, anyInterrupted,
+                    sourceId), complete, replacing)) return;
             fillHistoryRows();
             fillFoldHistory();
         } catch (IllegalArgumentException failure) {
             error.setText(R.string.history_save_failed);
+            return;
         }
         if (pendingRefreshQuestion.equals(lastSubmittedQuestion)) {
             pendingRefreshSourceId = "";
             pendingRefreshQuestion = "";
         }
-        archivedIssueId = issueId;
+        if (complete) archivedIssueId = issueId;
     }
 
     private void renderStatus() {
@@ -8704,6 +8709,7 @@ public final class MainActivity extends Activity {
         updateButtons();
         long cableGeneration = CABLE_SNAPSHOTS.generation();
         if (sentQuestion != null && !needsReconcile) {
+            if (!retrying && !computerLinkLive(beforeAtTap)) archiveQuestion(true);
             long markerOwner = attemptOwner;
             draftSendToken = SEND_LANE.submit(() -> SendOutcome.post(body, submitted, markerOwner, cableGeneration));
             retainedUncertainAsk = submitted;
@@ -10494,14 +10500,14 @@ public final class MainActivity extends Activity {
             applyErrorView();
             return;
         }
-        pendingRefreshSourceId = HistoryRefresh.rootId(saved);
-        pendingRefreshQuestion = payload;
         if (dialog != null) dialog.dismiss();
         if (historyDialog != null) historyDialog.dismiss();
         clearCompactValidationError();
-        if (sendQuestion(payload, false)) return;
-        pendingRefreshSourceId = "";
-        pendingRefreshQuestion = "";
+        if (sendQuestion(payload, false)) {
+            pendingRefreshSourceId = HistoryRefresh.rootId(saved);
+            pendingRefreshQuestion = payload;
+            return;
+        }
         if (error.getText() == null || error.getText().length() == 0) {
             error.setText(R.string.history_refresh_not_sent);
         }

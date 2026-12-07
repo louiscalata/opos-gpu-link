@@ -11,7 +11,7 @@ public final class HistoryRefreshSourceGuardTest {
         String refresh = source.substring(source.indexOf("privatevoidrefreshHistoryIssue("),
                 source.indexOf("privatevoidaddThenVersusNow("));
         int clearValidation = refresh.indexOf("clearCompactValidationError();");
-        int send = refresh.indexOf("if(sendQuestion(payload,false))return;");
+        int send = refresh.indexOf("if(sendQuestion(payload,false)){");
         int fallback = refresh.indexOf("if(error.getText()==null||error.getText().length()==0){"
                 + "error.setText(R.string.history_refresh_not_sent);}");
         if (clearValidation < 0 || send <= clearValidation || fallback <= send) {
