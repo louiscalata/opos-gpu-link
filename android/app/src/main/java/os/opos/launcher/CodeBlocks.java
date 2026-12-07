@@ -3,7 +3,6 @@ package os.opos.launcher;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.StringJoiner;
 
 /** Copy is offered for every non-empty fenced block the parser recognises. */
 final class CodeBlocks {
@@ -45,23 +44,18 @@ final class CodeBlocks {
         List<String> body = new ArrayList<>();
         char fence = 0;
         int width = 0;
-        int indent = 0;
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
             if (fence == 0) {
                 width = fenceLength(line, (char) 0, 3, false);
-                if (width > 0) {
-                    indent = 0;
-                    while (line.charAt(indent) == ' ') indent++;
-                    fence = line.charAt(indent);
-                }
+                if (width > 0) fence = LeadingWhitespace.strip(line).charAt(0);
                 continue;
             }
             if ((arriving || provisional) && i == lines.length - 1 && fenceLength(line, fence, 1, true) > 0) {
                 break;
             }
             if (fenceLength(line, fence, width, true) > 0) {
-                addBlock(blocks, body, indent);
+                addBlock(blocks, body);
                 body.clear();
                 fence = 0;
                 continue;
@@ -69,37 +63,17 @@ final class CodeBlocks {
             if (!body.isEmpty() || !line.trim().isEmpty()) body.add(line);
         }
 
-        if (!arriving) addBlock(blocks, body, indent);
+        if (!arriving) addBlock(blocks, body);
         boolean openBlock = arriving && !body.isEmpty();
         return blocks.isEmpty() && !openBlock ? Result.NONE : new Result(blocks, openBlock);
     }
 
-    private static void addBlock(List<String> blocks, List<String> body, int indent) {
+    private static void addBlock(List<String> blocks, List<String> body) {
         int end = body.size();
         while (end > 0 && body.get(end - 1).trim().isEmpty()) end--;
         if (end == 0) return;
 
-        int shift = indent;
-        for (int i = 0; i < end && shift > 0; i++) {
-            String line = body.get(i);
-            int spaces = leadingSpaces(line, shift);
-            if (spaces == shift) continue;
-            int rest = spaces;
-            while (rest < line.length() && (line.charAt(rest) == ' ' || line.charAt(rest) == '\t')) rest++;
-            if (rest < line.length()) shift = spaces;
-        }
-        StringJoiner block = new StringJoiner("\n");
-        for (int i = 0; i < end; i++) {
-            String line = body.get(i);
-            block.add(line.substring(leadingSpaces(line, shift)));
-        }
-        blocks.add(block.toString());
-    }
-
-    private static int leadingSpaces(String line, int limit) {
-        int spaces = 0;
-        while (spaces < limit && spaces < line.length() && line.charAt(spaces) == ' ') spaces++;
-        return spaces;
+        blocks.add(String.join("\n", body.subList(0, end)));
     }
 
     private static int fenceLength(String line, char expected, int minimum,

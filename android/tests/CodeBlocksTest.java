@@ -24,10 +24,10 @@ public final class CodeBlocksTest {
         check("```\nx", true, true);
         check("Use `x` here.", false, false);
         check(TWO, false, false, "one", "two()");
-        check("- item:\n  ```\n  code()\n  ```\n- next", false, false, "code()");
+        check("- item:\n  ```\n  code()\n  ```\n- next", false, false, "  code()");
         check("- ```\ncode()\n```", false, false);
         check("> quote\n> ```\n> code()\n> ```\nafter", false, false);
-        check("x\n   ```\n   code()\n   ```\ny", false, false, "code()");
+        check("x\n   ```\n   code()\n   ```\ny", false, false, "   code()");
         check("x\n    ```\n    code()\n    ```\ny", false, false);
         check("Here:\n```python\nprint(1)", false, false, "print(1)");
         check(ONE.replace("\n", "\r\n"), false, false, "print(1)");
@@ -51,8 +51,8 @@ public final class CodeBlocksTest {
         checkTerminal("~~~\nx\n``", "x\n``");
         checkTerminal("```\nx\n\n``", "x");
         checkTerminal("````\nx\n``", "x");
-        checkTerminal("1. Run:\n   ```sh\n   ls\n   cd x", "ls\ncd x");
-        checkTerminal("  ```\n    a\n    b", "  a\n  b");
+        checkTerminal("1. Run:\n   ```sh\n   ls\n   cd x", "   ls\n   cd x");
+        checkTerminal("  ```\n    a\n    b", "    a\n    b");
 
         StringBuilder raw = new StringBuilder("```\n");
         for (int i = 1; i <= 400; i++) raw.append("line ").append(i).append('\n');
@@ -74,20 +74,23 @@ public final class CodeBlocksTest {
         check("```\n\n  a\n\tb\n\n```", false, false, "  a\n\tb");
         check("  ```\n a\n    b\n\n\tc\n  ```", false, false, " a\n    b\n\n\tc");
         check("  ```python\nif True:\n  print(1)\n  ```\nAfter", false, false, "if True:\n  print(1)");
-        check("1. Run:\n   ```python\n   if x:\n       go()\n   ```\nDone", false, false, "if x:\n    go()");
-        check("   ```\n   a\n  b\n   ```", false, false, " a\nb");
-        check("  ```\n  a\n\n  b\n  ```", false, false, "a\n\nb");
-        check("  ```\n  a\n   \n  b\n  ```", false, false, "a\n \nb");
-        check("  ```\n  a\n\t\n  b\n  ```", false, false, "a\n\t\nb");
-        check("  ```\n  a\n  b", false, false, "a\nb");
+        check("1. Run:\n   ```python\n   if x:\n       go()\n   ```\nDone", false, false, "   if x:\n       go()");
+        check("   ```\n   a\n  b\n   ```", false, false, "   a\n  b");
+        check("  ```\n  a\n\n  b\n  ```", false, false, "  a\n\n  b");
+        check("  ```\n  a\n   \n  b\n  ```", false, false, "  a\n   \n  b");
+        check("  ```\n  a\n\t\n  b\n  ```", false, false, "  a\n\t\n  b");
+        check("  ```\n  a\n  b", false, false, "  a\n  b");
         check("```\nx\n  \n```", false, false, "x");
-        check("   ```\n   a\n   ```\n````\n  b\n````", false, false, "a", "  b");
-        check("  ```\n      a\n      b\n  ```", false, false, "    a\n    b");
-        check(" ```\n a\n  b\n ```", false, false, "a\n b");
-        check("  ```\n  a\n \n  b\n  ```", false, false, "a\n\nb");
+        check("   ```\n   a\n   ```\n````\n  b\n````", false, false, "   a", "  b");
+        check("  ```\n      a\n      b\n  ```", false, false, "      a\n      b");
+        check(" ```\n a\n  b\n ```", false, false, " a\n  b");
+        check("  ```\n  a\n \n  b\n  ```", false, false, "  a\n \n  b");
         check("```\nx\n\n\n```", false, false, "x");
-        check("  ```\n  a\n  ```\nmore", true, false, "a");
+        check("  ```\n  a\n  ```\nmore", true, false, "  a");
         check("```\n   \n```", false, false);
+        String indentedLiteral = "1. Run:\n   ```py\n   s = '''a\n\n     b'''\n   ```\nDone";
+        check(indentedLiteral, false, false, "   s = '''a\n\n     b'''");
+        check("  ```\n  a \t\n    b  \n\n \n  ```", false, false, "  a \t\n    b  ");
         expect(CodeBlocks.Result.NONE, CodeBlocks.read(null, false, false));
         expect(CodeBlocks.Result.NONE, CodeBlocks.read("", true, true));
 
@@ -114,6 +117,7 @@ public final class CodeBlocksTest {
 
         for (boolean provisional : new boolean[] {false, true}) {
             checkParser(ONE, provisional);
+            checkParser(indentedLiteral, provisional);
             checkParser(TWO.replace("```js\ntwo()\n```", "~~~js\ntwo()\n~~~"), provisional);
             checkParser(WIDE, provisional);
             checkParser("``\nx\n``", provisional);
