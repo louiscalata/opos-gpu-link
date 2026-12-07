@@ -10,6 +10,8 @@ public final class CodeBlocksWiringTest {
         require(activity, "expandedBlocks.update(article.rawAnswer, PcPausePolicy.openState(article.lastRenderedState), "
                 + "provisionalAnswer(article.answer), !coverMode);");
         String scroll = between(activity, "expandedScroll = new ScrollView(this) {", "expandedFollow =");
+        require(scroll, "resizing = true; try { super.onSizeChanged(w, h, oldw, oldh); } "
+                + "finally { resizing = false; }");
         require(scroll, "return resizing ? 0 : super.computeScrollDeltaToGetChildRectOnScreen(rect);");
         String factory = between(activity, "new AnswerBlocksView(this, () -> {", "return text;");
         require(factory, "text.setTextIsSelectable(true); text.setRevealOnFocusHint(false);");
