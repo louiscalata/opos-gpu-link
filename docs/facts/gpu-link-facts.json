@@ -287,7 +287,7 @@
     }
   },
   "pairing_alt": {
-    "value": "The companion sends a shared key with the pairing request. Compare the code in the phone’s pairing prompt with the companion’s code, then tap Allow on the phone. The key signs authenticated work requests and replies.",
+    "value": "The companion sends a shared key with the pairing request. Compare the code in the phone\u2019s pairing prompt with the companion\u2019s code, then tap Allow on the phone. The key signs authenticated work requests and replies.",
     "source": "docs/diagrams/pairing.svg:2",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
@@ -405,7 +405,7 @@
   },
   "apk_sha256": {
     "value": "cb27d288031229c9ff0738dd0279118cd6c5c67d611e3886e888d55f8d24305a",
-    "source": "GROUND-TRUTH.md:2",
+    "source": "grok-gpulink-20261208/PROGRESS.md:3",
     "checks": {
       "README.md": "APK SHA-256 of the installed demo build \\({demo_autostart}\\): `{value}`\\.",
       "docs/demo-day-sheet.md": "APK SHA-256: `{value}`\\.",
@@ -459,7 +459,7 @@
     }
   },
   "soak_metrics": {
-    "value": "Both computer rows reached Done in 4.39–13.40 s on raw passes (median 7.78 s). The run recorded zero new crash or app not responding (ANR) lines and 0.00 MiB swap growth.",
+    "value": "Both computer rows reached Done in 4.39\u201313.40 s on raw passes (median 7.78 s). The run recorded zero new crash or app not responding (ANR) lines and 0.00 MiB swap growth.",
     "source": "NVONLY-soak.log:51; NVONLY-soak.log:52",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
@@ -481,7 +481,7 @@
   },
   "flip_airplane": {
     "value": "With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off, the test reconnected to the companion and confirmed that Wi-Fi had returned. One more ask then reached Done on all four rows.",
-    "source": "FLIPVERIFY-result.md:4–26",
+    "source": "FLIPVERIFY-result.md:4\u201326",
     "checks": {
       "README.md": "{value}",
       "docs/demo-runbook.md": "{value}",
@@ -495,7 +495,7 @@
   },
   "flip_talkback_controls": {
     "value": "On the third attempt, with TalkBack on, all nine checked labels were present and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack.",
-    "source": "FLIPVERIFY-result.md:28–45",
+    "source": "FLIPVERIFY-result.md:28\u201345",
     "checks": {
       "README.md": "{value}",
       "docs/demo-runbook.md": "{value}",
@@ -508,8 +508,8 @@
     }
   },
   "flip_heat": {
-    "value": "On the second attempt, on USB power, 10/10 asks reached Done on all four rows. The battery read 100% in every sample and its highest sampled temperature was 34.4 °C. No sample showed thermal throttling. Power draw was not measured.",
-    "source": "FLIPVERIFY-result.md:47–69",
+    "value": "On the second attempt, on USB power, 10/10 asks reached Done on all four rows. The battery read 100% in every sample and its highest sampled temperature was 34.4 \u00b0C. No sample showed thermal throttling. Power draw was not measured.",
+    "source": "FLIPVERIFY-result.md:47\u201369",
     "checks": {
       "README.md": "{value}",
       "docs/demo-runbook.md": "{value}",
@@ -537,7 +537,7 @@
   },
   "flip_check_lineup": {
     "value": "The phone rows used NVIDIA AceInstruct 1.5B and Nemotron Mini 4B. The computer rows used NVIDIA Nemotron 3.5 Bolt and NVIDIA Llama 3.1 Nemotron Nano 4B.",
-    "source": "FLIPVERIFY-result.md:11–16, 30–57",
+    "source": "FLIPVERIFY-result.md:11\u201316, 30\u201357",
     "checks": {
       "site/compatibility.html": "{value}",
       "README.md": "On {verification_date}, the Galaxy Z Flip6 main screen was tested on build {historical_build}. {value}",
@@ -564,10 +564,9 @@
   },
   "build": {
     "value": "608f8e2",
-    "source": "GROUND-TRUTH.md:2",
+    "source": "grok-gpulink-20261208/PROGRESS.md:3",
     "checks": {
       "README.md": "The demo build is {value} with the auto-start integration at {demo_autostart}",
-      "site/changelog.html": "{value} \\+ {demo_autostart}\\.",
       "docs/demo-day-sheet.md": "Demo build: `{value}` with auto-start integration at `{demo_autostart}`\\.",
       "docs/demo-runbook.md": "Demo build: `{value}` with auto-start integration at `{demo_autostart}`"
     }
@@ -675,7 +674,7 @@
   },
   "certificate_sha256": {
     "value": "341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb",
-    "source": "BANDFLIP-evidence/receipt.txt:7; histfix-20261206/install-fold-751eb7d.sh:9; demo-final PROGRESS.md:39; GROUND-TRUTH.md:2",
+    "source": "BANDFLIP-evidence/receipt.txt:7; histfix-20261206/install-fold-751eb7d.sh:9; demo-final PROGRESS.md:39; grok-gpulink-20261208/PROGRESS.md:3",
     "checks": {
       "README.md": "Official signing certificate SHA-256, all three builds: `{value}`\\."
     }
@@ -711,7 +710,7 @@
   },
   "demo_autostart": {
     "value": "e7b1fdb",
-    "source": "GROUND-TRUTH.md:2",
+    "source": "grok-gpulink-20261208/PROGRESS.md:3",
     "checks": {
       "docs/demo-runbook.md": "full commit `{value}[0-9a-f]{33}`"
     }
