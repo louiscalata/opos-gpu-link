@@ -412,6 +412,49 @@ class ActionTests(Base):
         self.assertEqual(self.answers.current("gpu")["request_id"], request_id)
         self.assertEqual(api.post(payload), (409, {"error": "This request cannot be sent again."}))
 
+    def test_replayed_request_does_not_enqueue_a_second_answer(self):
+        api = self.api()
+        self.enrolled()
+        payload = {"action": "ask", "question": "Same question", "panes": ["gpu"],
+                   "request_id": "1a" * 16, "request_id_epoch": api.request_epoch}
+        status, first = api.post(payload)
+        self.assertEqual(status, 200)
+        ident = first["gpu"]["answer"]["id"]
+        self.assertEqual(first["gpu"]["answer"]["state"], "waiting")
+
+        with mock.patch.object(self.answers, "ask", wraps=self.answers.ask) as enqueue:
+            self.assertEqual(api.post(payload)[0], 409)
+            busy_status, busy = api.post(dict(payload, request_id="1b" * 16))
+            self.assertEqual(busy_status, 400)
+            self.assertTrue(busy["request_not_started"])
+            work = self.pc.data(self.pc.work())
+            self.assertEqual(self.pc.text(work["lease"], 0, "Partial ").status, 200)
+            self.assertEqual(self.answers.get(ident)["state"], "answering")
+            self.assertEqual(api.post(payload)[0], 409)
+            enqueue.assert_not_called()
+
+        self.assertEqual(api.snapshot()["gpu"]["answer"]["id"], ident)
+        self.assertEqual(self.pc.text(work["lease"], len(b"Partial "), "answer.", done=True, finish="stop").status, 200)
+        self.assertEqual(self.answers.get(ident)["state"], "done")
+        status, second = api.post(dict(payload, request_id="1c" * 16))
+        self.assertEqual(status, 200)
+        self.assertNotEqual(second["gpu"]["answer"]["id"], ident)
+        self.assertEqual(second["gpu"]["answer"]["question"], payload["question"])
+
+    def test_same_question_on_different_panes_creates_two_answers(self):
+        api = self.api()
+        self.enrolled()
+        model = {"id": "vendor/extra", "label": "Extra", "maker": "Maker", "gpu": None}
+        self.assertEqual(self.pc.advertise([model]).status, 200)
+        payload = {"action": "ask", "question": "Same question", "panes": ["gpu"],
+                   "request_id": "2a" * 16, "request_id_epoch": api.request_epoch}
+        self.assertEqual(api.post(payload)[0], 200)
+        self.assertEqual(api.post(dict(payload, panes=["g1"], request_id="2b" * 16))[0], 200)
+        main = self.answers.current("gpu")
+        extra = self.answers.current("g1")
+        self.assertEqual(main["question"], extra["question"])
+        self.assertNotEqual(main["id"], extra["id"])
+
     def test_ask_gpu_runs_through_the_pc_and_finishes(self):
         api = self.api()
         self.enrolled()
@@ -586,6 +629,20 @@ class AiPageReopenTests(Base):
                 mock.patch.dict(vars(opos), {name: stubs[f"opos.{name}"] for name in names}):
             spec.loader.exec_module(page)
         return page
+
+    def test_host_page_replayed_request_starts_one_worker(self):
+        page = self.host_page()
+        payload = {"action": "ask", "question": "Same question", "panes": ["phone"],
+                   "request_id": "3a" * 16, "request_id_epoch": page._STATE.request_epoch}
+        with mock.patch.object(page.ai_answers, "shared", return_value=self.answers), \
+                mock.patch.object(page, "_chosen_panes", return_value=(["phone"], {})), \
+                mock.patch.object(page, "snapshot", return_value={}), \
+                mock.patch.object(page._STATE, "_start_jobs") as start_jobs:
+            self.assertEqual(page.post(payload)[0], 200)
+            ident = self.answers.current("phone")["id"]
+            self.assertEqual(page.post(payload)[0], 409)
+            start_jobs.assert_called_once()
+        self.assertEqual([row["id"] for row in self.answers.snapshot()["answers"]], [ident])
 
     def test_host_phone_worker_finishes_at_a_complete_utf8_boundary(self):
         page = self.host_page()
