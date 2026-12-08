@@ -54,7 +54,7 @@ final class FollowUpContext {
         List<HistoryStore.Issue> chain = LoopGuard.dedupeTurns(anchor, byId);
         Set<String> repeated = new HashSet<>();
         for (HistoryStore.Issue turn : chain) {
-            if (LoopGuard.sameQuestion(question, typedOnly(turn.question))) repeated.add(turn.id);
+            if (LoopGuard.sameQuestion(question, turn.question)) repeated.add(turn.id);
         }
         if (source == Source.CHAIN) {
             for (HistoryStore.Issue turn : chain) {
@@ -95,9 +95,8 @@ final class FollowUpContext {
             for (TurnSearch.Match match : older.get()) {
                 TurnStore.Turn turn = match.turn;
                 if (included.contains(turn.id) || repeated.contains(turn.id)) continue;
-                String earlier = typedOnly(turn.question);
-                if (LoopGuard.sameQuestion(question, earlier)) continue;
-                Entry entry = olderEntry(turn, pane, earlier);
+                if (LoopGuard.sameQuestion(question, turn.question)) continue;
+                Entry entry = olderEntry(turn, pane);
                 if (entry == null || !exchanges.add(new Exchange(entry))) continue;
                 included.add(turn.id);
                 budget = append(context, entry, budget);
@@ -128,14 +127,9 @@ final class FollowUpContext {
         return answerEnd < entry.text().length() ? 0 : room - bytes(excerpt);
     }
 
-    static String typedOnly(String question) {
-        int boundary = question.startsWith(HEADER) ? question.lastIndexOf(QUESTION) : -1;
-        return boundary < 0 ? question : question.substring(boundary + QUESTION.length());
-    }
-
     static boolean askedEarlier(String question, HistoryStore.Issue anchor, List<HistoryStore.Issue> issues) {
         for (HistoryStore.Issue turn : LoopGuard.dedupeTurns(anchor, index(anchor, issues))) {
-            if (LoopGuard.sameQuestion(question, typedOnly(turn.question))) return true;
+            if (LoopGuard.sameQuestion(question, turn.question)) return true;
         }
         return false;
     }
@@ -169,11 +163,11 @@ final class FollowUpContext {
             if (selected == null && done(lane)) selected = lane;
         }
         if (selected != null && done(selected) && usable(selected.text)) {
-            entries.add(new Entry(issue.id, issue.askedAtMs, typedOnly(issue.question), selected.text));
+            entries.add(new Entry(issue.id, issue.askedAtMs, issue.question, selected.text));
         }
     }
 
-    private static Entry olderEntry(TurnStore.Turn turn, String pane, String question) {
+    private static Entry olderEntry(TurnStore.Turn turn, String pane) {
         TurnStore.Lane selected = turn.lanes.get(pane);
         if (selected == null) {
             for (Map.Entry<String, TurnStore.Lane> lane : turn.lanes.entrySet()) {
@@ -186,7 +180,7 @@ final class FollowUpContext {
         }
         if (selected == null || !done(selected.state)) return null;
         String text = AnswerDisplay.text(pane, selected.text);
-        return usable(text) ? new Entry(turn.id, turn.askedAtMs, question, text) : null;
+        return usable(text) ? new Entry(turn.id, turn.askedAtMs, turn.question, text) : null;
     }
 
     private static boolean usable(String answer) {

@@ -74,11 +74,16 @@ final class AskLane<T> {
 
     boolean consume(long token) {
         if (!ready(token)) return false;
+        cancel(token);
+        return true;
+    }
+
+    void cancel(long token) {
+        if (active != token) return;
         active = 0;
         completed = false;
         value = null;
         error = null;
-        return true;
     }
 
     private void finish(long token, T result, Throwable failure) {

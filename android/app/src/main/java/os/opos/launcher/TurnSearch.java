@@ -30,7 +30,7 @@ final class TurnSearch {
 
         Document(TurnStore.Turn turn) {
             this.turn = turn;
-            int terms = countTerms(FollowUpContext.typedOnly(turn.question), frequencies);
+            int terms = countTerms(turn.question, frequencies);
             for (TurnStore.Lane lane : turn.lanes.values()) {
                 terms += countTerms(lane.text, frequencies);
             }

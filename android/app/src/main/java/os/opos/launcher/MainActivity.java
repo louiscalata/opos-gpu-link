@@ -149,6 +149,9 @@ public final class MainActivity extends Activity {
     /** Admitted answer actions outlive a rebuilt activity; only this worker uses SEND_CLIENT. */
     private static final ExecutorService ANSWER_NETWORK = Executors.newSingleThreadExecutor();
     private static final ExecutorService TURN_MEMORY_IO = Executors.newSingleThreadExecutor();
+    private static final TurnCompletions TURN_COMPLETIONS = new TurnCompletions();
+    private static final FollowUpPreparation FOLLOW_UP_PREPARATION = new FollowUpPreparation(
+            TURN_MEMORY_IO, new Handler(Looper.getMainLooper())::post);
     private static TurnMemory turnMemory;
     private static final AiClient SEND_CLIENT = new AiClient();
     private static final AskLane<SendOutcome> SEND_LANE = new AskLane<>(
@@ -427,9 +430,8 @@ public final class MainActivity extends Activity {
     private String followUpPane = "";
     private String followUpNotebookId = "";
     private FollowUpContext.Source followUpSource = FollowUpContext.Source.CHAIN;
-    private record FollowUpPack(int editor, long revision, HistoryStore.Issue anchor,
-                                FollowUpContext.Source source, String pane, String notebook) {}
-    private FollowUpPack pendingFollowUpPack;
+    private final FollowUpPreparation.Listener followUpPackListener = this::finishFollowUpPack;
+    private boolean followUpConnectionChecked;
     private String latestFollowUpId = "";
     private FollowUpSubmission latestFollowUp;
     private AnswerBlocksView expandedBlocks;
@@ -927,7 +929,11 @@ public final class MainActivity extends Activity {
         if (state != null && state.getBoolean("compose_focus", false)) {
             // Rebuilt for a new screen (fold, cover) with the editor open: reopen it, no motion.
             screen.post(() -> {
-                followUpAnchor = historyStore.read(state.getString("follow_up_anchor", ""));
+                String anchorId = state.getString("follow_up_anchor", "");
+                FollowUpPreparation.Request pending = FOLLOW_UP_PREPARATION.pending();
+                followUpAnchor = state.getBoolean("follow_up_preparing") && pending != null
+                        && anchorId.equals(pending.draft().anchorId())
+                        ? pending.anchor() : historyStore.read(anchorId);
                 followUpPane = state.getString("follow_up_pane", "");
                 followUpNotebookId = state.getString("follow_up_notebook", "");
                 followUpSource = FollowUpContext.Source.values()[state.getInt("follow_up_source", 0)];
@@ -938,6 +944,10 @@ public final class MainActivity extends Activity {
                 int end = state.getInt("compose_selection_end", length);
                 focusEditor.setSelection(Math.max(0, Math.min(start, length)),
                         Math.max(0, Math.min(end, length)));
+                if (state.getBoolean("follow_up_preparing") && pending == null) {
+                    showFocusSendError(getString(R.string.compose_not_sent));
+                }
+                deliverFollowUpPack();
             });
         }
         phoneConnection.launch();
@@ -1165,6 +1175,7 @@ public final class MainActivity extends Activity {
             retainedPage = captureRetainedPage();
             if (focusMotion != null) focusMotion.cancel();
             recreating = true;
+            FOLLOW_UP_PREPARATION.detach(followUpPackListener);
             recreate();
         } else {
             contentWidthDp = profile.widthDp;
@@ -4701,6 +4712,7 @@ public final class MainActivity extends Activity {
         // onRestoreInstanceState has finished before a retained result can clear the draft.
         SEND_LANE.attach(sendListener);
         ACTION_LANE.attach(actionListener);
+        deliverFollowUpPack();
         phoneConnection.resume();
     }
 
@@ -4716,6 +4728,7 @@ public final class MainActivity extends Activity {
     protected void onPause() {
         SEND_LANE.detach(sendListener);
         ACTION_LANE.detach(actionListener);
+        FOLLOW_UP_PREPARATION.detach(followUpPackListener);
         resumed = false;
         if (busSpine != null) busSpine.removeCallbacks(busFrame);
         busFramePosted = false;
@@ -4732,6 +4745,7 @@ public final class MainActivity extends Activity {
         stopWorkingAnimation();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = false;
+        followUpConnectionChecked = false;
         handler.removeCallbacks(checkPanelRewrite);
         CABLE_SNAPSHOTS.invalidate();
         revealSubmittedQuestion = false;
@@ -4876,6 +4890,9 @@ public final class MainActivity extends Activity {
             state.putString("follow_up_pane", followUpPane);
             state.putString("follow_up_notebook", followUpNotebookId);
             state.putInt("follow_up_source", followUpSource.ordinal());
+            FollowUpPreparation.Request pending = FOLLOW_UP_PREPARATION.pending();
+            state.putBoolean("follow_up_preparing", pending != null
+                    && pending.draft().equals(currentFollowUpDraft()));
         }
         String noticeDraft = sendState.noticeDraft();
         if (noticeDraft != null && SavedDraft.fits(noticeDraft, 4096)) {
@@ -4948,6 +4965,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        FOLLOW_UP_PREPARATION.detach(followUpPackListener);
+        if (isFinishing()) FOLLOW_UP_PREPARATION.cancel();
         foldingWindow.close();
         flushActiveNote();
         handler.removeCallbacks(commitNoteDelete);
@@ -5287,6 +5306,8 @@ public final class MainActivity extends Activity {
         renderLinkBanner(false, hasVisiblePcWork());
         applyErrorView();
         updateButtons();
+        followUpConnectionChecked = true;
+        deliverFollowUpPack();
     }
 
     private void showSnapshot(JSONObject data) {
@@ -5335,6 +5356,10 @@ public final class MainActivity extends Activity {
             setIfChanged(error, "");
             renderLinkBanner(false, false);
             updateButtons();
+            if (continuity == null) {
+                followUpConnectionChecked = true;
+                deliverFollowUpPack();
+            }
             return;
         }
         JSONObject phone = data.optJSONObject("phone");
@@ -5448,6 +5473,10 @@ public final class MainActivity extends Activity {
                         ? Collections.emptyList() : timingLanes, true));
             }
         });
+        if (continuity == null) {
+            followUpConnectionChecked = true;
+            deliverFollowUpPack();
+        }
     }
 
     private String answerProblem() {
@@ -5507,7 +5536,12 @@ public final class MainActivity extends Activity {
             boolean changed = AskRecoveryPolicy.bindAdvanced(latestRequestIds, answerStarts,
                     askAnswers(data, pendingAsk.requested), decision.advancedPanes,
                     pendingAsk.startedAtMs);
-            if (changed) saveLatestRequest();
+            if (changed) {
+                Map<String, String> bound = new HashMap<>(latestRequestIds);
+                bound.keySet().retainAll(decision.advancedPanes);
+                bindTurnAnswers(bound);
+                saveLatestRequest();
+            }
         }
         if (decision.complete) {
             clearAskRecovery();
@@ -5740,6 +5774,7 @@ public final class MainActivity extends Activity {
         }
         boolean changed = false;
         boolean matched = false;
+        Map<String, String> bound = new HashMap<>();
         double matchedAsked = 0;
         double oldestReplacement = Double.POSITIVE_INFINITY;
         String replacementRequest = null;
@@ -5768,6 +5803,7 @@ public final class MainActivity extends Activity {
                     && (lastSubmittedQuestion.isEmpty()
                     || lastSubmittedQuestion.equals(answer.optString("question")))) {
                 latestRequestIds.put(pane, id);
+                bound.put(pane, id);
                 if (questionStartedAtMs > 0) answerStarts.put(id, questionStartedAtMs);
                 expected = id;
                 changed = true;
@@ -5778,6 +5814,7 @@ public final class MainActivity extends Activity {
                 // A lane Retry whose reply was lost still reached the phone: follow the new answer.
                 laneRetryRebind.remove(pane);
                 latestRequestIds.put(pane, id);
+                bound.put(pane, id);
                 long now = SystemClock.elapsedRealtime();
                 Long started = laneRetryStarts.remove(pane);
                 answerStarts.put(id, started != null ? started : AnswerStarts.fromWallSeconds(
@@ -5792,11 +5829,15 @@ public final class MainActivity extends Activity {
                 matchedAsked = Math.max(matchedAsked, answer.optDouble("asked", 0));
                 if (lastSubmittedQuestion.isEmpty()) {
                     lastSubmittedQuestion = answer.optString("question");
+                    bound.put(pane, id);
                     changed = true;
                 }
             }
         }
-        if (changed) saveLatestRequest();
+        if (changed) {
+            bindTurnAnswers(bound);
+            saveLatestRequest();
+        }
         // A newer request from another client supersedes the remembered submission.
         boolean missingId = false;
         for (String pane : latestRequestedPanes) {
@@ -5847,6 +5888,7 @@ public final class MainActivity extends Activity {
             if (FollowUpPolicy.bareFollowUp(lastSubmittedQuestion)) lastSubmittedQuestion = "";
         }
         latestRequestAtWallMs = preferences.getLong("latest_request_at", 0);
+        if (!lastSubmittedQuestion.isEmpty()) bindTurnAnswers(latestRequestIds);
         long started = preferences.getLong("question_started_at", 0);
         if (started > 0 && started <= SystemClock.elapsedRealtime()) {
             questionStartedAtMs = started;
@@ -5977,21 +6019,26 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void recordTurnCompletions(JSONObject data) {
+    private void bindTurnAnswers(Map<String, String> ids) {
         long askedAtMs = latestRequestAtWallMs;
-        if (askedAtMs <= 0) return;
-        Map<String, TurnStore.Lane> finished = new LinkedHashMap<>();
-        for (Map.Entry<String, String> expected : latestRequestIds.entrySet()) {
-            String pane = expected.getKey();
+        if (askedAtMs <= 0 || ids.isEmpty()) return;
+        String wire = lastSubmittedQuestion;
+        Map<String, String> bound = new HashMap<>(ids);
+        TURN_MEMORY_IO.execute(() -> TURN_COMPLETIONS.bind(askedAtMs, wire, bound));
+    }
+
+    private void recordTurnCompletions(JSONObject data) {
+        Map<String, TurnCompletions.Answer> finished = new LinkedHashMap<>();
+        for (String pane : PaneKeys.knownPanes()) {
             JSONObject answer = answerOf(data, pane);
-            if (answer == null || !expected.getValue().equals(answer.optString("id"))
-                    || !lastSubmittedQuestion.equals(answer.optString("question"))) continue;
+            if (answer == null) continue;
             TurnStore.Lane lane = TurnMemory.terminalLane(answer.optString("state"),
                     answer.optString("text"),
                     "garbled".equals(answer.optString("error", answer.optString("code"))));
-            if (lane != null) finished.put(pane, lane);
+            if (lane != null) finished.put(pane, new TurnCompletions.Answer(answer.optString("id"),
+                    answer.optString("question"), lane));
         }
-        if (!finished.isEmpty()) writeTurnMemory(memory -> memory.completed(askedAtMs, finished));
+        if (!finished.isEmpty()) writeTurnMemory(memory -> TURN_COMPLETIONS.record(memory, finished));
     }
 
     private static void writeFollowUp(SharedPreferences.Editor editor, String slot,
@@ -8039,40 +8086,52 @@ public final class MainActivity extends Activity {
         if (typed.isEmpty() || typed.getBytes(StandardCharsets.UTF_8).length > 4096) {
             return sendQuestion(typed, false, compact);
         }
-        FollowUpPack pack = currentFollowUpPack();
-        if (pack.equals(pendingFollowUpPack)) return true;
-        pendingFollowUpPack = pack;
+        FollowUpPreparation.Draft draft = currentFollowUpDraft();
+        FollowUpPreparation.Request pending = FOLLOW_UP_PREPARATION.pending();
+        if (pending != null && pending.draft().equals(draft)) return true;
+        HistoryStore.Issue anchor = followUpAnchor;
         if (followUpSource == FollowUpContext.Source.NOTEBOOK) flushPendingNoteSave();
         List<NotebookStore.Note> notes = followUpSource == FollowUpContext.Source.NOTEBOOK
                 ? notebookStore.notes(followUpNotebookId) : Collections.emptyList();
         List<HistoryStore.Issue> issues = historyStore.list();
-        TURN_MEMORY_IO.execute(() -> {
+        FOLLOW_UP_PREPARATION.start(new FollowUpPreparation.Request(draft, anchor, compact), () -> {
             TurnMemory memory = openTurnMemory();
             String wire = memory != null
-                    ? memory.pack(typed, pack.source(), pack.anchor(), pack.pane(), issues, pack.notebook(), notes)
-                    : FollowUpContext.pack(typed, pack.source(), pack.anchor(), pack.pane(),
-                            issues, pack.notebook(), notes);
-            boolean askedEarlier = FollowUpContext.askedEarlier(typed, pack.anchor(), issues);
-            handler.post(() -> finishFollowUpPack(pack, wire, typed, compact, askedEarlier));
+                    ? memory.pack(typed, draft.source(), anchor, draft.pane(), issues, draft.notebook(), notes)
+                    : FollowUpContext.pack(typed, draft.source(), anchor, draft.pane(),
+                            issues, draft.notebook(), notes);
+            return new FollowUpPreparation.Packed(wire, FollowUpContext.askedEarlier(typed, anchor, issues));
         });
+        deliverFollowUpPack();
         return true;
     }
 
-    private FollowUpPack currentFollowUpPack() {
-        return new FollowUpPack(composeFocus.token(), draftRevision, followUpAnchor,
+    private FollowUpPreparation.Draft currentFollowUpDraft() {
+        return followUpAnchor == null ? null : new FollowUpPreparation.Draft(draftRevision,
+                prompt.getText().toString().trim(), followUpAnchor.id,
                 followUpSource, followUpPane, followUpNotebookId);
     }
 
-    private void finishFollowUpPack(FollowUpPack pack, String wire, String typed,
-                                    boolean compact, boolean askedEarlier) {
-        if (pendingFollowUpPack != pack) return;
-        pendingFollowUpPack = null;
-        if (isDestroyed() || !visible || !composeFocus.editing()
-                || !pack.equals(currentFollowUpPack())) return;
-        boolean sent = sendQuestion(wire, false, compact,
-                new FollowUpSubmission(wire, typed, pack.anchor().id));
+    private void deliverFollowUpPack() {
+        if (visible && resumed && followUpConnectionChecked && composeFocus.editing()
+                && !recreating && !isFinishing() && !isDestroyed()) {
+            FOLLOW_UP_PREPARATION.attach(followUpPackListener);
+        }
+    }
+
+    private void finishFollowUpPack(FollowUpPreparation.Request request, FollowUpPreparation.Packed packed,
+                                    Throwable failure) {
+        FollowUpPreparation.Draft draft = request.draft();
+        if (!draft.equals(currentFollowUpDraft())) return;
+        if (failure != null) {
+            showFocusSendError(getString(R.string.compose_not_sent));
+            return;
+        }
+        String wire = packed.wire();
+        boolean sent = sendQuestion(wire, false, request.compact(),
+                new FollowUpSubmission(wire, draft.typed(), draft.anchorId()));
         if (sent) {
-            if (askedEarlier) {
+            if (packed.askedEarlier()) {
                 showTextNotice(getWindow(), getString(R.string.follow_up_asked_earlier),
                         Toast.LENGTH_LONG, false);
             }
@@ -9277,6 +9336,7 @@ public final class MainActivity extends Activity {
                                 Set<String> bindablePanes) {
         JSONArray requested = submitted.requested;
         if (requested == null) return;
+        recordTurnCompletions(submitted.before);
         long startedAtMs = submitted.startedAtMs;
         long submittedAtWallMs = submitted.submittedAtWallMs;
         boolean retrying = submitted.retrying;
@@ -9315,6 +9375,7 @@ public final class MainActivity extends Activity {
         latestRequestAtWallMs = submittedAtWallMs;
         latestRequestAtElapsedMs = SystemClock.elapsedRealtime();
         List<String> acceptedPanes = new ArrayList<>();
+        Map<String, String> bound = new HashMap<>();
         for (int index = 0; index < requested.length(); index++) {
             String pane = requested.optString(index);
             if (!PaneKeys.valid(pane)) continue;
@@ -9331,6 +9392,7 @@ public final class MainActivity extends Activity {
             if (!id.isEmpty() && !id.equals(previousId)
                     && (bindablePanes == null || bindablePanes.contains(pane))) {
                 latestRequestIds.put(pane, id);
+                bound.put(pane, id);
                 if (startedAtMs > 0) answerStarts.put(id, startedAtMs);
             }
         }
@@ -9339,6 +9401,7 @@ public final class MainActivity extends Activity {
         String parentId = latestParentId();
         writeTurnMemory(memory -> memory.accepted(submittedAtWallMs, requestId, typed,
                 notebookId, parentId, acceptedPanes));
+        bindTurnAnswers(bound);
         recordTurnCompletions(updated);
         saveLatestRequest();
     }
@@ -9801,7 +9864,7 @@ public final class MainActivity extends Activity {
         copyFocusTextToPrompt();
         if (!askModels()) {
             showComposeSendRefusal();
-        } else if (pendingFollowUpPack == null) {
+        } else if (FOLLOW_UP_PREPARATION.pending() == null) {
             closeComposeFocus(true);
         }
     }
@@ -9915,7 +9978,8 @@ public final class MainActivity extends Activity {
 
     private void closeComposeFocus(boolean sent) {
         if (!(sent ? composeFocus.send() : composeFocus.cancel())) return;
-        pendingFollowUpPack = null;
+        FOLLOW_UP_PREPARATION.detach(followUpPackListener);
+        FOLLOW_UP_PREPARATION.cancel();
         followUpAnchor = null;
         if (composeFocus.returnsText()) copyFocusTextToPrompt();
         InputMethodManager keyboard =
@@ -10467,6 +10531,7 @@ public final class MainActivity extends Activity {
                             ? Long.toString(latestRequestAtWallMs) : "";
                     suppressedIssueId = historyStore.contains(currentId) ? currentId : "";
                     historyStore.clear(suppressedIssueId);
+                    TURN_MEMORY_IO.execute(TURN_COMPLETIONS::clear);
                     writeTurnMemory(TurnMemory::clear);
                     fillHistoryRows();
                     fillFoldHistory();

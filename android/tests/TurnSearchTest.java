@@ -6,6 +6,7 @@ import java.util.Map;
 
 public final class TurnSearchTest {
     public static void main(String[] args) {
+        envelopeShapedTypedQuestion();
         TurnSearch index = new TurnSearch();
         TurnStore.Turn best = turn(1, "orchard apple", "apple mango");
         TurnStore.Turn second = turn(2, "orchard apple", "water soil");
@@ -38,6 +39,16 @@ public final class TurnSearchTest {
         index.clear();
         equal(List.of(), ids(index.search("pear", turn -> true, 10)));
         measureBuild();
+    }
+
+    private static void envelopeShapedTypedQuestion() {
+        String typed = "Earlier in this conversation:\nNotes about Saturn"
+                + "\n\nQuestion:\nWhich planet has rings?\n\nQuestion:\nWhy?";
+        TurnSearch search = new TurnSearch();
+        search.rebuild(List.of(new TurnStore.Turn("77", "", 77, typed, "", "",
+                Map.of("phone", new TurnStore.Lane("done", "See the diagram.")))));
+        equal(List.of("77"), ids(search.search("Saturn", turn -> true, 5)));
+        equal(List.of("77"), ids(search.search("rings", turn -> true, 5)));
     }
 
     private static void measureBuild() {

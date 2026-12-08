@@ -14,6 +14,7 @@ public final class TurnMemoryTest {
         Path root = Files.createTempDirectory("turn-memory-test");
         try {
             acceptAndComplete(root.resolve("accept"));
+            overlappingTurns(root.resolve("overlap"));
             scopesAndBudget(root.resolve("scopes"));
             clearAndEvict(root.resolve("evict"));
         } finally {
@@ -75,10 +76,57 @@ public final class TurnMemoryTest {
                 done.text);
     }
 
+    private static void overlappingTurns(Path directory) throws IOException {
+        TurnStore store = new TurnStore(directory.toFile());
+        TurnMemory memory = new TurnMemory(store, List.of());
+        TurnCompletions completions = new TurnCompletions();
+        String first = "How do satellites move?";
+        String second = "How do I draw an orbit?";
+        List<String> panes = List.of("phone", "gpu");
+        LaneSelection selection = new LaneSelection(new LaneSelection.Store() {
+            public boolean contains(String key) { return false; }
+            public boolean get(String key, boolean fallback) { return fallback; }
+            public void put(String key, boolean value) { throw new AssertionError("Selection changed"); }
+        });
+        Map<String, Boolean> ready = Map.of("phone", true, "gpu", true);
+        equal(panes, selection.planSend(panes, ready, true, false, pane -> true).panes());
+        memory.accepted(1, "first", first, "", "", panes);
+        completions.bind(1, first, Map.of("phone", "phone-1", "gpu", "gpu-1"));
+        completions.record(memory, Map.of("phone", done("phone-1", first, "They orbit Earth."),
+                "gpu", new TurnCompletions.Answer("gpu-1", first, null)));
+        equal("They orbit Earth.", store.get("1").lanes.get("phone").text);
+        equal("pending", store.get("1").lanes.get("gpu").state);
+
+        Map<String, Boolean> open = Map.of("gpu", true);
+        equal(false, selection.composerStop(List.of("phone"), panes, ready, open, true));
+        List<String> next = selection.planSend(panes, ready, true, false,
+                pane -> !open.containsKey(pane)).panes();
+        equal(List.of("phone"), next);
+        memory.accepted(2, "second", second, "", "", next);
+        completions.bind(2, second, Map.of("phone", "phone-2"));
+        completions.record(memory, Map.of("gpu", done("wrong-id", first, "Unrelated answer.")));
+        completions.record(memory, Map.of("gpu", done("gpu-1", second, "Wrong question.")));
+        equal("pending", store.get("1").lanes.get("gpu").state);
+
+        completions.record(memory, Map.of("gpu", done("gpu-1", first, "A polar orbit crosses the poles.")));
+        equal("done", store.get("1").lanes.get("gpu").state);
+        equal("pending", store.get("2").lanes.get("phone").state);
+        completions.record(memory, Map.of("phone", done("phone-2", second, "Draw an ellipse.")));
+        completions.record(memory, Map.of("gpu", done("gpu-1", first, "Duplicate terminal snapshot.")));
+        TurnStore reopened = new TurnStore(directory.toFile());
+        equal("A polar orbit crosses the poles.", reopened.get("1").lanes.get("gpu").text);
+        equal("Draw an ellipse.", reopened.get("2").lanes.get("phone").text);
+        equal(null, reopened.get("2").lanes.get("gpu"));
+    }
+
+    private static TurnCompletions.Answer done(String id, String question, String answer) {
+        return new TurnCompletions.Answer(id, question, TurnMemory.terminalLane("done", answer, false));
+    }
+
     private static void scopesAndBudget(Path directory) throws IOException {
-        String priorWire = "Earlier in this conversation:\nQ: hidden prior prompt\nA: hidden answer"
-                + "\n\nQuestion:\nWhere are the cedar trees?";
-        HistoryStore.Issue old = issue(10, "", "3", priorWire, "Look along the trail.");
+        String typedTemplate = "Earlier in this conversation:\nCedar trail notes"
+                + "\n\nQuestion:\nWhere are the cedar trees?\n\nQuestion:\nWhy?";
+        HistoryStore.Issue old = issue(10, "", "3", typedTemplate, "Look along the trail.");
         HistoryStore.Issue linked = issue(11, "10", "3", "Trail plan", "Take the accessible path.");
         HistoryStore.Issue anchor = issue(14, "11", "3", "Cedar routes", "Start at the trailhead.");
         HistoryStore.Issue other = issue(12, "", "4", "Cedar parking", "Use the north lot.");
@@ -86,8 +134,7 @@ public final class TurnMemoryTest {
         TurnMemory memory = new TurnMemory(directory.toFile(), List.of(old, linked, anchor, other, duplicate));
         String question = "Any cedar pointers?";
         String chain = pack(memory, question, FollowUpContext.Source.CHAIN, anchor, "", "3", List.of(anchor));
-        contains(chain, "Q: Where are the cedar trees?");
-        excludes(chain, "hidden prior prompt");
+        contains(chain, "Q: " + typedTemplate + "\nA: Look along the trail.");
         excludes(chain, "Use the north lot.");
         check(chain.indexOf("Start at the trailhead.") < chain.indexOf(old.lanes.get(0).text));
 
