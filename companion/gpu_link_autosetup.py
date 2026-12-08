@@ -470,17 +470,24 @@ def _detect_mac(runner, machine, hidden=False):
         return {"vendor": "Apple", "name": brand or "Apple GPU", "total_mb": total_mb,
                 "free_mb": None, "driver": "", "backend": "metal", "budget_mb": max(0, budget)}
     sp = _run(["system_profiler", "SPDisplaysDataType"], runner, timeout=20) or ""
-    if hidden:
-        blocks = re.split(r"(?=^[ \t]*Chipset Model:)", sp, flags=re.M)
-        sp = "".join(block for block in blocks if not NVIDIA_NAME.search(block.partition("\n")[0]))
-    chip = re.search(r"Chipset Model:\s*(.+)", sp)
-    vram = re.search(r"VRAM[^:]*:\s*(\d+)\s*(GB|MB)", sp)
-    if chip and vram:
+    displays = re.split(r"^[ \t]*Chipset Model:[ \t]*", sp, flags=re.M)[1:]
+    fallback = None
+    for display in displays:
+        name, _, details = display.partition("\n")
+        name = name.strip()
+        if hidden and NVIDIA_NAME.search(name):
+            continue
+        vram = re.search(r"^[ \t]*VRAM[^:\r\n]*:[ \t]*(\d+)[ \t]*(GB|MB)\b", details, re.M)
+        if not vram:
+            continue
         vram_mb = int(vram.group(1)) * (1024 if vram.group(2) == "GB" else 1)
-        name = chip.group(1).strip()
         if "AMD" in name or "Radeon" in name:
             return {"vendor": "AMD", "name": name, "total_mb": vram_mb, "free_mb": None, "driver": "",
                     "backend": "metal", "budget_mb": max(0, vram_mb - 1500), "cpu": brand}
+        if fallback is None:
+            fallback = name, vram_mb
+    if fallback is not None:
+        name, vram_mb = fallback
         # An Intel iGPU (about 1.5 GB of shared memory) or an old NVIDIA card: no Metal path of ours has been
         # verified on them, and the VRAM budget would be ~0, so answer on the CPU like any computer without a GPU.
         return {"vendor": "Intel Mac GPU", "name": name, "total_mb": vram_mb, "free_mb": None, "driver": "",
