@@ -11,6 +11,14 @@ import java.net.HttpURLConnection;
 import java.net.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.LongSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -76,6 +84,60 @@ final class AiClient {
         return api("POST", body);
     }
 
+    static RewritePolicy.Service rewriteService(LongSupplier clock) {
+        AiClient client = new AiClient();
+        ExecutorService network = Executors.newSingleThreadExecutor();
+        return new RewritePolicy.Service() {
+            @Override
+            public RewritePolicy.Reply post(Map<String, Object> body, long deadline)
+                    throws IOException, InterruptedException, TimeoutException {
+                long remaining = deadline - clock.getAsLong();
+                if (remaining <= 0) throw new TimeoutException();
+                Future<JSONObject> call = network.submit(() -> client.rewriteAction(body, deadline, clock));
+                try {
+                    JSONObject response = call.get(remaining, TimeUnit.MILLISECONDS);
+                    JSONObject result = response.optJSONObject("result");
+                    return new RewritePolicy.Reply(string(response, "request_id"), string(response, "state"),
+                            string(result, "question"), string(result, "summary"));
+                } catch (ExecutionException failure) {
+                    if (failure.getCause() instanceof TimeoutException timeout) throw timeout;
+                    throw new IOException(failure.getCause());
+                } finally {
+                    call.cancel(true);
+                }
+            }
+
+            @Override
+            public void cancel(String id) {
+                long deadline = clock.getAsLong() + 1_000;
+                network.submit(() -> client.rewriteAction(
+                        RewritePolicy.action("rewrite_cancel", id), deadline, clock));
+            }
+        };
+    }
+
+    private JSONObject rewriteAction(Map<String, Object> body, long deadline, LongSupplier clock)
+            throws IOException, JSONException, TimeoutException {
+        if (token == null) refreshToken(rewriteTimeout(deadline, clock));
+        int timeout = rewriteTimeout(deadline, clock);
+        try {
+            return new JSONObject(request("POST", "/api/ai", token, new JSONObject(body), timeout));
+        } catch (ApiException stale) {
+            if (stale.status == 403) token = null;
+            throw stale;
+        }
+    }
+
+    private static int rewriteTimeout(long deadline, LongSupplier clock) throws TimeoutException {
+        long remaining = deadline - clock.getAsLong();
+        if (remaining <= 0) throw new TimeoutException();
+        return (int) remaining;
+    }
+
+    private static String string(JSONObject body, String key) {
+        return body != null && body.opt(key) instanceof String value ? value : null;
+    }
+
     private JSONObject api(String method, JSONObject body) throws IOException, JSONException {
         if (token == null) refreshToken();
         try {
@@ -94,21 +156,30 @@ final class AiClient {
     }
 
     private void refreshToken() throws IOException {
+        refreshToken(8000);
+    }
+
+    private void refreshToken(int timeout) throws IOException {
         token = null;
-        Matcher match = TOKEN.matcher(request("GET", "/ai", null, null));
+        Matcher match = TOKEN.matcher(request("GET", "/ai", null, null, timeout));
         if (!match.find()) throw new IOException("AI page token unavailable");
         token = match.group(1);
     }
 
     private static String request(String method, String path, String sessionToken, JSONObject body)
             throws IOException {
+        return request(method, path, sessionToken, body, 8000);
+    }
+
+    private static String request(String method, String path, String sessionToken, JSONObject body,
+                                  int timeout) throws IOException {
         // Paths are fixed here; redirects are never followed to another address.
         HttpURLConnection connection = (HttpURLConnection) new URL(BASE + path).openConnection(Proxy.NO_PROXY);
         try {
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
-            connection.setConnectTimeout(2000);
-            connection.setReadTimeout(8000);
+            connection.setConnectTimeout(Math.min(2000, timeout));
+            connection.setReadTimeout(timeout);
             connection.setRequestMethod(method);
             connection.setRequestProperty("Accept", path.equals("/ai") ? "text/html" : "application/json");
             if (sessionToken != null) connection.setRequestProperty("X-OPOS-Token", sessionToken);

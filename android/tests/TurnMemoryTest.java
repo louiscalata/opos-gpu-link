@@ -166,6 +166,13 @@ public final class TurnMemoryTest {
         contains(chain, "Q: " + typedTemplate + "\nA: Look along the trail.");
         excludes(chain, "Use the north lot.");
         check(chain.indexOf("Start at the trailhead.") < chain.indexOf(old.lanes.get(0).text));
+        FollowUpContext.Packs prepared = memory.prepare(question, FollowUpContext.Source.CHAIN,
+                anchor, "", List.of(anchor), "3", List.of());
+        equal(chain, FollowUpContext.withContext(question, prepared.context()));
+        contains(prepared.context(), old.lanes.get(0).text);
+        check(prepared.earlier().contains(old.question));
+        contains(prepared.recentWire(), "Start at the trailhead.");
+        excludes(prepared.recentWire(), old.lanes.get(0).text);
 
         String history = pack(memory, question, FollowUpContext.Source.HISTORY, anchor, "", "3", List.of(anchor));
         contains(history, "Use the north lot.");
