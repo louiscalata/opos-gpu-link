@@ -18,6 +18,7 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
     private final PlayLinkText text;
     private final PlayLinkWork work;
     private final DoubleSupplier clock;
+    private volatile Runnable leaseChanged = () -> { };
 
     PlayLinkRuntime(PairingFiles files, AnswerHost host, LinkLanes lanes, DoubleSupplier clock,
                     IntFunction<byte[]> random, String phoneLabel) throws IOException {
@@ -72,6 +73,10 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
 
     void changed() { work.changed(); }
 
+    void onLeaseChanged(Runnable action) { leaseChanged = action; }
+
+    void leaseChanged() { leaseChanged.run(); }
+
     void cancelled(AnswerStore.Answer answer) {
         text.cancelled(answer);
         work.changed();
@@ -115,6 +120,21 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
             }
             return false;
         } finally { host.endUse(); }
+    }
+
+    long leaseRemainingMillis() {
+        double latest = Double.NEGATIVE_INFINITY;
+        synchronized (text) {
+            for (String id : pairing.savedIds()) {
+                for (String pane : LinkLanes.PANES) {
+                    Double activity = work.leaseActivity(id, pane);
+                    if (activity == null) continue;
+                    Double status = text.lastStatus(id, pane);
+                    latest = Math.max(latest, status == null ? activity : Math.max(activity, status));
+                }
+            }
+        }
+        return Math.max(0, (long) ((latest + PlayLinkTick.LINK_SECONDS - clock.getAsDouble()) * 1000));
     }
 
     void listenerStopped() throws IOException {
@@ -171,6 +191,7 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
                     || !Objects.equals(expected.modelId, model(id, pane))) return;
             work.pause(id, pane, answerId, expected.lease);
         }
+        leaseChanged();
     }
 
     Map<String, Object> snapshot() {
@@ -184,9 +205,22 @@ final class PlayLinkRuntime implements PlayLinkWork.Source, PlayLinkTick.Source 
             view.put("lead_label", text.leadLabel(row.id));
             computers.add(view);
         }
-        if (computers.isEmpty()) return null;
+        PairingState.View view = pairing.view();
+        if (computers.isEmpty() && !view.windowOpen && view.closed == PairingState.Closed.NEVER_OPENED)
+            return null;
         Map<String, Object> link = new LinkedHashMap<>();
         link.put("computers", computers);
+        link.put("enrol", view.windowOpen ? "open"
+                : view.closed == PairingState.Closed.EXPIRED ? "closed" : "idle");
+        if (view.code != null && view.slot == PairingState.Slot.SHOWING_CODE) {
+            Map<String, Object> prompt = new LinkedHashMap<>();
+            prompt.put("code", view.code);
+            prompt.put("label", view.reportedLabel);
+            prompt.put("request_id", LinkProto.hex(view.requestId()));
+            prompt.put("seconds", Math.max(0, (long) Math.ceil(pairing.windowDeadline() / 1000.0
+                    - clock.getAsDouble())));
+            link.put("pending", prompt);
+        }
         // The existing single-row panel can display a computer unambiguously only when there is one.
         link.put("pc", computers.size() == 1 ? computers.get(0) : null);
         return link;

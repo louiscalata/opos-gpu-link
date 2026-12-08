@@ -244,7 +244,7 @@ public final class MainActivity extends Activity {
     };
 
     private View screen, pairing, pairingClosed, answersNotice;
-    private TextView answersNoticeText;
+    private TextView answersNoticeText, playPairingNotice;
     private Button answersCheck;
     private ScrollView resultsScroll;
     private final Runnable settleDeviceBand = this::clearDeviceBand;
@@ -429,6 +429,9 @@ public final class MainActivity extends Activity {
     private JSONObject snapshot;
     private Dialog infoDialog;
     private LinearLayout infoPlayComputers;
+    private TextView infoPlayTransport;
+    private AlertDialog playPairDialog;
+    private String playPairRequest = "";
     private Connection infoPcConnection = Connection.UNKNOWN;
     private Dialog modelSelectionDialog, historyDialog, backIssueDialog;
     private Dialog quitProgressDialog;
@@ -711,6 +714,7 @@ public final class MainActivity extends Activity {
         pairingClosed = findViewById(R.id.pairing_closed);
         answersNotice = findViewById(R.id.answers_notice);
         answersNoticeText = findViewById(R.id.answers_notice_text);
+        playPairingNotice = findViewById(R.id.play_pairing_notice);
         answersCheck = findViewById(R.id.answers_check);
         status = findViewById(R.id.connection);
         error = findViewById(R.id.error);
@@ -795,7 +799,10 @@ public final class MainActivity extends Activity {
         settings.setOnClickListener(view -> showSettings());
         allow.setOnClickListener(view -> pairingAction("allow"));
         deny.setOnClickListener(view -> pairingAction("deny"));
-        reopen.setOnClickListener(view -> sendAction(action("reopen"), null, 0, false));
+        reopen.setOnClickListener(view -> {
+            if (AppFlavor.PLAY) openPlayPairing();
+            else sendAction(action("reopen"), null, 0, false);
+        });
         answersCheck.setOnClickListener(view -> sendAction(action(PlayLink.CHECK_ANSWERS), null, 0, false));
         prompt.setOnEditorActionListener((view, actionId, event) -> {
             boolean sendAction = actionId == EditorInfo.IME_ACTION_SEND;
@@ -813,7 +820,7 @@ public final class MainActivity extends Activity {
         }
         if (carried != null && carried.snapshot() != null) {
             foldRestored = true;
-            cableConnected = LinkWatcherService.cableConnected(this);
+            cableConnected = AppFlavor.PLAY ? null : LinkWatcherService.cableConnected(this);
             reachable = true;
             JSONObject data = carried.snapshot();
             continuity.restoreLanes((pane, laneState, text) -> {
@@ -4237,14 +4244,16 @@ public final class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = true;
         if (panelRewrite != null) finishPanelRewrite();
-        IntentFilter filter = new IntentFilter(LinkWatcherService.ACTION_CABLE_CHANGED);
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(cableReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            registerReceiver(cableReceiver, filter, LinkWatcherService.CABLE_PERMISSION, null);
+        if (!AppFlavor.PLAY) {
+            IntentFilter filter = new IntentFilter(LinkWatcherService.ACTION_CABLE_CHANGED);
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(cableReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(cableReceiver, filter, LinkWatcherService.CABLE_PERMISSION, null);
+            }
+            cableConnected = LinkWatcherService.cableConnected(this);
+            CABLE_SNAPSHOTS.observe(cableConnected);
         }
-        cableConnected = LinkWatcherService.cableConnected(this);
-        CABLE_SNAPSHOTS.observe(cableConnected);
         Intent battery = Build.VERSION.SDK_INT >= 33
                 ? registerReceiver(batteryReceiver,
                         new IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED)
@@ -4252,7 +4261,8 @@ public final class MainActivity extends Activity {
                         new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         showBattery(battery);
         awaitingReplugSnapshot = false;
-        LinkWatcherService.start(this);
+        if (AppFlavor.PLAY) AndroidPlayLink.visible(this, true);
+        else LinkWatcherService.start(this);
         if (foldRestored) {
             foldRestored = false;
             renderLinkBanner(false, hasVisiblePcWork());
@@ -4331,7 +4341,8 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(checkPanelRewrite);
         CABLE_SNAPSHOTS.invalidate();
         revealSubmittedQuestion = false;
-        unregisterReceiver(cableReceiver);
+        if (AppFlavor.PLAY) AndroidPlayLink.visible(this, false);
+        else unregisterReceiver(cableReceiver);
         unregisterReceiver(batteryReceiver);
         handler.removeCallbacks(poll);
         resultsScroll.removeCallbacks(settleDeviceBand);
@@ -5574,6 +5585,7 @@ public final class MainActivity extends Activity {
         pairingSeconds = -1;
         lastPairingSeconds = -1;
         lastPairingCode = "";
+        playPairRequest = "";
         rejectedPairingCode = "";
         pairingTimedOut = false;
         pairingActionMessage = "";
@@ -5591,12 +5603,19 @@ public final class MainActivity extends Activity {
     }
 
     private void renderPairing(JSONObject link) {
+        if (AppFlavor.PLAY) renderPlayPairingNotice(AndroidPlayLink.currentServer());
         JSONObject pending = link == null ? null : link.optJSONObject("pending");
         boolean closed = link != null && "closed".equals(link.optString("enrol"));
+        if (AppFlavor.PLAY && playPairDialog != null && playPairDialog.isShowing()) {
+            if (pending != null || closed) playPairDialog.dismiss();
+            else playPairDialog.setMessage(playPairMessage(true));
+        }
         boolean wasModalHidden = pairing.getVisibility() != View.VISIBLE;
         boolean wasClosedHidden = pairingClosed == null
                 || pairingClosed.getVisibility() != View.VISIBLE;
-        boolean becamePending = pending != null && !pairingPending;
+        String request = AppFlavor.PLAY && pending != null ? pending.optString("request_id") : "";
+        boolean becamePending = pending != null && (!pairingPending || !request.equals(playPairRequest));
+        playPairRequest = request;
         boolean showModal = PairingPrompt.showModal(pending != null);
         boolean showClosed = PairingPrompt.showClosedBanner(pending != null, closed);
         // pairingShowing() reads this flag, so set it first: the dock rule below (and the
@@ -5624,7 +5643,9 @@ public final class MainActivity extends Activity {
                 installPairingSheet(label, formatted);
             }
             pairingSeconds = PairingPrompt.secondsFromField(
-                    pending.has("seconds"), pending.isNull("seconds"), pending.opt("seconds"));
+                    pending.has("seconds"), pending.isNull("seconds"), pending.opt("seconds"),
+                    AppFlavor.PLAY ? (int) (PlayLinkConfig.PAIR_WINDOW_DURATION_MS / 1000)
+                            : PairingPrompt.TIMEOUT_SECONDS);
             if (PairingPrompt.newRequest(!becamePending, lastPairingCode, formatted,
                     lastPairingSeconds, pairingSeconds)) {
                 rejectedPairingCode = "";
@@ -5666,7 +5687,7 @@ public final class MainActivity extends Activity {
                     : validCode ? 0 : R.string.pairing_code_missing;
             String message = pairingProblem != 0 ? getString(pairingProblem)
                     : pairingActionMessage;
-            setIfChanged(pairingText, message);
+            setIfChanged(pairingText, withPlayPairingNotice(message));
             pairingText.setTextColor(parseHex(pairingTimedOut || rejected || pairingActionError
                     ? palette.error() : palette.ink()));
             if (!becamePending && pairingProblem != 0 && pairingProblem != lastPairingProblem) {
@@ -5799,6 +5820,7 @@ public final class MainActivity extends Activity {
             if (reopen != null) typography.retry(reopen);
         }
         if (answersNoticeText != null) typography.body(answersNoticeText, typography.bodySp());
+        if (playPairingNotice != null) typography.body(playPairingNotice, typography.bodySp());
         if (answersCheck != null) typography.retry(answersCheck);
     }
 
@@ -6919,6 +6941,11 @@ public final class MainActivity extends Activity {
         JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
         if (AppFlavor.PLAY) {
             updatePlayComputerRows(dialog, link == null ? null : link.optJSONArray("computers"));
+            if (infoPlayTransport != null) {
+                String transport = withPlayPairingNotice(playTransportText());
+                setIfChanged(infoPlayTransport, transport);
+                infoPlayTransport.setVisibility(transport.isEmpty() ? View.GONE : View.VISIBLE);
+            }
             return;
         }
         JSONObject pc = link == null ? null : link.optJSONObject("pc");
@@ -7620,6 +7647,10 @@ public final class MainActivity extends Activity {
     }
 
     private boolean sendQuestion(String text, boolean failedOnly) {
+        if (AppFlavor.PLAY && !AndroidPlayLink.ready()) {
+            AndroidPlayLink.ensureStarted(this, () -> sendQuestion(text, failedOnly));
+            return false;
+        }
         if (snapshot == null || !reachable || isBusy() || quitting || pairingPending
                 || askRecovery.unresolved() || awaitingAnswerId()) return false;
         if (text.isEmpty()) {
@@ -7833,6 +7864,10 @@ public final class MainActivity extends Activity {
      * longer the lane's latest, so a double tap or a replayed request cannot cancel a fresh answer.
      */
     private void retryLane(String pane, boolean automatic) {
+        if (AppFlavor.PLAY && !AndroidPlayLink.ready()) {
+            if (!automatic) AndroidPlayLink.ensureStarted(this, () -> retryLane(pane, false));
+            return;
+        }
         if (snapshot == null || !reachable || isBusy() || quitting) return;
         JSONObject answer = answerOf(snapshot, pane);
         if (answer == null || answer.optString("id").isEmpty()) return;
@@ -7990,7 +8025,7 @@ public final class MainActivity extends Activity {
     private void confirmQuit() {
         showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
                 .setTitle(R.string.quit_confirm_title)
-                .setMessage(R.string.quit_confirm_message)
+                .setMessage(AppFlavor.PLAY ? R.string.play_quit_confirm_message : R.string.quit_confirm_message)
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.quit_action, (dialog, which) -> quitActivity()));
     }
@@ -8067,6 +8102,11 @@ public final class MainActivity extends Activity {
     private void quitActivity() {
         if (quitting) return;
         quitting = true;
+        if (AppFlavor.PLAY) {
+            AndroidPlayLink.stop();
+            finishAndRemoveTask();
+            return;
+        }
         stopWaitingForId = false;
         handler.removeCallbacks(poll);
         updateButtons();
@@ -8140,6 +8180,57 @@ public final class MainActivity extends Activity {
         });
     }
 
+    void showPlayStartFailure(Runnable action) {
+        if (!visible || isFinishing()) return;
+        AlertDialog dialog = showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                .setMessage(R.string.play_link_start_failed)
+                .setPositiveButton(R.string.try_again,
+                        (ignored, which) -> AndroidPlayLink.ensureStarted(this, action))
+                .setNegativeButton(R.string.close, null));
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
+    }
+
+    private void openPlayPairing() {
+        AndroidPlayLink.ensureStarted(this, () -> {
+            boolean opened = AndroidPlayLink.openPairing();
+            AlertDialog dialog = showAlert(new AlertDialog.Builder(this, R.style.LinkDialogTheme)
+                    .setMessage(playPairMessage(opened)).setPositiveButton(R.string.close, null));
+            if (opened) playPairDialog = dialog;
+            schedule(0);
+        });
+    }
+
+    private String playPairMessage(boolean opened) {
+        String message = getString(opened ? R.string.play_pair_window_open : R.string.play_pair_unavailable);
+        String status = playTransportText();
+        return withPlayPairingNotice(status.isEmpty() ? message : message + "\n\n" + status);
+    }
+
+    void renderPlayPairingNotice(PlayLinkServer server) {
+        if (server != null) PlayPairingNotice.render(playPairingNotice, server.newLinkKeyNotice(),
+                () -> getString(R.string.play_pair_new_link_key));
+    }
+
+    private String withPlayPairingNotice(String message) {
+        if (!AppFlavor.PLAY || playPairingNotice.getVisibility() != View.VISIBLE) return message;
+        String notice = getString(R.string.play_pair_new_link_key);
+        return message.isEmpty() ? notice : notice + "\n\n" + message;
+    }
+
+    private String playTransportText() {
+        PlayLinkServer server = AndroidPlayLink.currentServer();
+        if (server == null) return "";
+        List<String> rows = new ArrayList<>();
+        if (server.bindCollision()) rows.add(getString(R.string.play_link_bind_collision, PlayLinkServer.PORT));
+        if (server.wifiOverlap()) rows.add(getString(R.string.play_link_wifi_overlap));
+        if (server.discoveryFailed()) rows.add(getString(R.string.play_link_discovery_failed));
+        for (String address : server.tetherAddresses()) {
+            rows.add(getString(R.string.play_link_tether_address,
+                    address.contains(":") ? "[" + address + "]" : address, PlayLinkConfig.tetherPort()));
+        }
+        return String.join("\n", rows);
+    }
+
     private void pairingAction(String name) {
         JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
         JSONObject link = gpu == null ? null : gpu.optJSONObject("link");
@@ -8156,6 +8247,21 @@ public final class MainActivity extends Activity {
             showPairingProblem(getString(R.string.pairing_code_missing), false,
                     R.string.pairing_code_missing);
             schedule(0);
+            return;
+        }
+        if (AppFlavor.PLAY) {
+            PlayLinkServer server = AndroidPlayLink.currentServer();
+            if (!visible || server == null || !playPairRequest.equals(pending.optString("request_id"))) return;
+            byte[] request = LinkProto.unhex(playPairRequest, PlayPair.REQUEST_ID_BYTES);
+            if (request == null) return;
+            network.execute(() -> {
+                boolean accepted = "allow".equals(name) ? server.approve(request) : server.decline(request);
+                handler.post(() -> {
+                    if (!visible) return;
+                    if (!accepted) showPairingProblem(getString(R.string.pairing_confirm_failed), true, 0);
+                    schedule(0);
+                });
+            });
             return;
         }
         JSONObject body = action(name);
@@ -10212,7 +10318,10 @@ public final class MainActivity extends Activity {
         dialog.setOnDismissListener(ignored -> {
             if (infoDialog == dialog) {
                 infoDialog = null;
-                if (AppFlavor.PLAY) infoPlayComputers = null;
+                if (AppFlavor.PLAY) {
+                    infoPlayComputers = null;
+                    infoPlayTransport = null;
+                }
             }
             if (frontThumbBar != null) {
                 frontThumbBar.setSelectedDestination(ThumbBarPolicy.Destination.ASK);
@@ -10261,7 +10370,7 @@ public final class MainActivity extends Activity {
                 appVersionName(), getString(R.string.info_text_size_value,
                         Math.round(getResources().getConfiguration().fontScale * 100f)),
                 getString(UiSettings.themeCaption(uiSettings.themePreference())),
-                getString(R.string.info_layout), getString(R.string.info_pair_again),
+                getString(R.string.info_layout), getString(AppFlavor.PLAY ? R.string.play_pair_computer : R.string.info_pair_again),
                 pcWords(R.string.forget_pc),
                 InfoSections.readerRows(uiSettings, getString(R.string.reader_mode),
                         getString(R.string.reader_mode_description), this::getString),
@@ -10317,12 +10426,19 @@ public final class MainActivity extends Activity {
             infoPlayComputers = new LinearLayout(this);
             infoPlayComputers.setOrientation(LinearLayout.VERTICAL);
             pairingRows.addView(infoPlayComputers, pairingRows.indexOfChild(forgetPc));
+            infoPlayTransport = bodyText("");
+            infoPlayTransport.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            pairingRows.addView(infoPlayTransport, pairingRows.indexOfChild(forgetPc));
         }
 
         View pairAgain = dialog.findViewById(R.id.info_pair_again);
         pairAgain.setFilterTouchesWhenObscured(true);
         pairAgain.setOnClickListener(view -> {
             dialog.dismiss();
+            if (AppFlavor.PLAY) {
+                openPlayPairing();
+                return;
+            }
             JSONObject currentGpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
             JSONObject currentLink = currentGpu == null ? null : currentGpu.optJSONObject("link");
             if (currentLink != null && currentLink.optJSONObject("pending") != null) {

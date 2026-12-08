@@ -71,10 +71,11 @@ final class PairingPrompt {
      * Missing values stay -1 so the UI does not invent a countdown.
      */
     static int reportedSeconds(boolean present, int value) {
-        if (!present) return -1;
-        if (value < 0) return 0;
-        if (value > TIMEOUT_SECONDS) return TIMEOUT_SECONDS;
-        return value;
+        return present ? clampSeconds(value, TIMEOUT_SECONDS) : -1;
+    }
+
+    private static int clampSeconds(int seconds, int maxSeconds) {
+        return Math.max(0, Math.min(maxSeconds, seconds));
     }
 
     /**
@@ -82,15 +83,19 @@ final class PairingPrompt {
      * so the UI does not invent a countdown. Non-numeric values are ignored.
      */
     static int secondsFromField(boolean hasKey, boolean isNull, Object raw) {
+        return secondsFromField(hasKey, isNull, raw, TIMEOUT_SECONDS);
+    }
+
+    static int secondsFromField(boolean hasKey, boolean isNull, Object raw, int maxSeconds) {
         if (!hasKey || isNull || raw == null) return -1;
         if (raw instanceof Number) {
-            return reportedSeconds(true, ((Number) raw).intValue());
+            return clampSeconds(((Number) raw).intValue(), maxSeconds);
         }
         if (raw instanceof String) {
             String text = ((String) raw).trim();
             if (text.matches("0|[1-9][0-9]*")) {
                 try {
-                    return reportedSeconds(true, Integer.parseInt(text));
+                    return clampSeconds(Integer.parseInt(text), maxSeconds);
                 } catch (NumberFormatException ignored) {
                     return -1;
                 }

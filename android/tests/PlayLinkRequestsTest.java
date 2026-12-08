@@ -28,7 +28,7 @@ final class PlayLinkRequestsTest {
     private static void callbacks(boolean fail) {
         List<String> events = new ArrayList<>();
         var reply = new PlayLinkServiceCore.Reply(204, EMPTY, null,
-                () -> events.add("sent"), () -> events.add("failed"));
+                () -> events.add("sent"), () -> events.add("failed"), null);
         PlayLinkRequests.writeReply(reply, response -> {
             check(events.isEmpty(), "Callback ran before the write");
             check(Arrays.equals(response, PlayLinkResponder.encode(reply)), "Writer received different bytes");

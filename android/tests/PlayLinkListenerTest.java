@@ -16,8 +16,11 @@ public final class PlayLinkListenerTest {
         boolean closed;
         final CountDownLatch closedSignal = new CountDownLatch(1);
         Socket(String peer) throws Exception {
+            this(peer, "192.168.1.2");
+        }
+        Socket(String peer, String localAddress) throws Exception {
             this.peer = InetAddress.getByName(peer);
-            local = new InetSocketAddress("192.168.1.2", 8767);
+            local = new InetSocketAddress(localAddress, 8767);
         }
         public InetAddress peer() { return peer; }
         public int peerScope() { return 0; }

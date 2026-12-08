@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntFunction;
 
@@ -24,17 +25,19 @@ final class PlayLinkServiceCore {
         final String mac;
         final Runnable sent;
         final Runnable failed;
+        final BooleanSupplier canDeliver;
 
         Reply(int status, byte[] body, String mac) {
-            this(status, body, mac, null, null);
+            this(status, body, mac, null, null, null);
         }
 
-        Reply(int status, byte[] body, String mac, Runnable sent, Runnable failed) {
+        Reply(int status, byte[] body, String mac, Runnable sent, Runnable failed, BooleanSupplier canDeliver) {
             this.status = status;
             this.body = body;
             this.mac = mac;
             this.sent = sent;
             this.failed = failed;
+            this.canDeliver = canDeliver;
         }
     }
 
@@ -252,7 +255,7 @@ final class PlayLinkServiceCore {
             return new Reply(401, new byte[0], null);
         }
         return new Reply(result.status, result.body,
-                LinkProto.reply_mac(found, nonce, result.status, "", result.body), result.sent, result.failed);
+                LinkProto.reply_mac(found, nonce, result.status, "", result.body), result.sent, result.failed, result.canDeliver);
     }
 
     private Reply dispatch(String computerId, String method, String target, Map<String, String> headers,
@@ -276,7 +279,8 @@ final class PlayLinkServiceCore {
                         return error(404, "lease");
                     }
                 }
-                return new Reply(result.status, result.body, null, result.sent, result.failed);
+                return new Reply(result.status, result.body, null, result.sent, result.failed,
+                        result.lease == null ? null : () -> work.canDeliver(computerId, pane, result.lease));
             }
             if (text != null) {
                 synchronized (text) {

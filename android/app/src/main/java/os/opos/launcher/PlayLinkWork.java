@@ -65,13 +65,15 @@ final class PlayLinkWork {
     private static final class Delivery {
         final LinkLanes.Lease lease;
         final String model;
+        final double offered;
         boolean completed;
         Double sent;
         boolean failed;
 
-        Delivery(LinkLanes.Lease lease, String model) {
+        Delivery(LinkLanes.Lease lease, String model, double offered) {
             this.lease = lease;
             this.model = model;
+            this.offered = offered;
         }
     }
 
@@ -96,6 +98,18 @@ final class PlayLinkWork {
         return current != null && current.lease == result.lease && lease(computerId, pane) == result.lease
                 && Objects.equals(current.model, source.model(computerId, pane))
                 && text.bind(computerId, pane, result.lease.id, result.model, label);
+    }
+
+    synchronized boolean canDeliver(String computerId, String pane, LinkLanes.Lease offered) {
+        Double activity = leaseActivity(computerId, pane);
+        return activity != null && lease(computerId, pane) == offered
+                && clock.getAsDouble() - activity < PlayLinkTick.LINK_SECONDS;
+    }
+
+    synchronized Double leaseActivity(String computerId, String pane) {
+        Delivery delivery = deliveries.get(computerId + ":" + pane);
+        if (delivery == null || delivery.failed || lease(computerId, pane) != delivery.lease) return null;
+        return delivery.sent == null ? delivery.offered : delivery.sent;
     }
 
     synchronized PlayLinkTick.Lease delivery(String computerId, String pane) {
@@ -256,7 +270,7 @@ final class PlayLinkWork {
                     lanes.drop(computerId, pane, lease.id);
                     throw failure;
                 }
-                Delivery delivery = new Delivery(lease, model);
+                Delivery delivery = new Delivery(lease, model, clock.getAsDouble());
                 deliveries.put(key, delivery);
                 return new Result(200, null, body, () -> delivered(computerId, key, pane, delivery, true),
                         () -> delivered(computerId, key, pane, delivery, false), lease, offered.label);

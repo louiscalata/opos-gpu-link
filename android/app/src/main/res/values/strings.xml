@@ -434,6 +434,18 @@
     <string name="welcome_companion_setup_url" translatable="false">https://github.com/louiscalata/opos-gpu-link/blob/main/companion/SETUP.md</string>
     <string name="selected_model_unavailable">%1$s is unavailable. Wait for it to reconnect or turn it off in Models.</string>
     <string name="computer_link_wifi_overlap">Computer connections over Wi-Fi are off because this phone\'s Wi-Fi network overlaps a tethering network. Turn off hotspot, Bluetooth, or Ethernet tethering, or use USB tethering.</string>
+    <string name="play_link_notification_title">Computer link</string>
+    <string name="play_link_notification_body">The computer link is active.</string>
+    <string name="play_link_start_failed">The computer link could not start. Keep this app open and try again.</string>
+    <string name="play_link_bind_collision">Port %1$d is already in use on a computer link address.</string>
+    <string name="play_link_tether_address">USB tether address: %1$s:%2$s</string>
+    <string name="play_link_wifi_overlap">Computer connections over Wi-Fi are off because this phone\'s Wi-Fi network overlaps a tethering network. Turn off hotspot, Bluetooth, or Ethernet tethering, or use USB tethering.</string>
+    <string name="play_link_discovery_failed">Computer link discovery could not start. The app will try again.</string>
+    <string name="play_quit_confirm_message">Answers in progress will pause. Queued answers will wait until you reopen the app.</string>
+    <string name="play_pair_computer">Pair a computer</string>
+    <string name="play_pair_window_open">Pairing is open. Choose this phone on the computer.</string>
+    <string name="play_pair_new_link_key">This phone has a new link key. Computers paired before must forget this phone and pair again.</string>
+    <string name="play_pair_unavailable">Pairing could not open. Unlock this phone and try again.</string>
 </resources>
 
 

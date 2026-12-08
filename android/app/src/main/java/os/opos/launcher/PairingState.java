@@ -252,6 +252,9 @@ final class PairingState {
     private final BooleanSupplier unlocked;
     private final Checks checks;
     private final Saver saver;
+    private Runnable paired = () -> { };
+
+    void onPaired(Runnable action) { paired = action; }
 
     private final LinkedHashMap<String, Computer> computers = new LinkedHashMap<>();
     private Closed closed = Closed.NEVER_OPENED;
@@ -443,6 +446,7 @@ final class PairingState {
         }
         computers.put(paired.id(), paired);
         closeWith(Closed.PAIRED);
+        this.paired.run();
         return new Reply(Step.OK, connection, replyTag);
     }
 

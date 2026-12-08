@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -82,7 +83,13 @@ final class PairingSheetBuilder {
     }
 
     private static Button button(Context context, String label, int ink, Runnable action) {
-        Button button = new Button(context);
+        Button button = new Button(context) {
+            @Override public boolean onFilterTouchEventForSecurity(MotionEvent event) {
+                if (AppFlavor.PLAY && (event.getFlags() & MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0)
+                    return false;
+                return super.onFilterTouchEventForSecurity(event);
+            }
+        };
         button.setText(label);
         button.setAllCaps(false);
         button.setTextColor(ink);
