@@ -38,7 +38,11 @@ Path(sys.argv[1]).write_text(source.replace(
 PY
 
 "$BUILD_TOOLS/aapt2" compile --dir app/src/main/res -o "$WORK/compiled"
-"$BUILD_TOOLS/aapt2" link --debug-mode \
+link_args=(--debug-mode)
+if [[ -d app/src/main/assets ]]; then
+    link_args+=(-A app/src/main/assets)
+fi
+"$BUILD_TOOLS/aapt2" link "${link_args[@]}" \
     -o "$WORK/resources.apk" -I "$ANDROID_JAR" \
     --manifest "$WORK/AndroidManifest.xml" \
     --java "$WORK/generated" \
