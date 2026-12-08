@@ -161,6 +161,30 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(jev.call({}, jev.pre_questions()), jev.Unchecked("error"))
         self.assertEqual(requests, [jev.ENDPOINT])
 
+    def test_default_transport_bounds_stalled_resolver_threads(self):
+        release = threading.Event()
+        workers = []
+
+        def resolve(*args):
+            workers.append(threading.current_thread())
+            release.wait()
+            return []
+
+        with (
+            patch.object(jev, "build_opener", side_effect=offline_opener),
+            patch.object(jev.socket, "getaddrinfo", side_effect=resolve),
+        ):
+            try:
+                for _ in range(3):
+                    self.assertEqual(jev.call({}, jev.pre_questions(), timeout=0.25), jev.Unchecked("slow"))
+                self.assertEqual(sum(worker.is_alive() for worker in workers), 1)
+            finally:
+                release.set()
+                for worker in workers:
+                    worker.join(timeout=1)
+
+            self.assertEqual(jev.call({}, jev.pre_questions()), jev.Unchecked("offline"))
+
     def test_default_transport_stops_trickling_body_at_call_and_budget_deadlines(self):
         for prior_checks, limit in (((), 10), ((9, 9, 9, 9, 7), 2)):
             with self.subTest(prior_checks=prior_checks):

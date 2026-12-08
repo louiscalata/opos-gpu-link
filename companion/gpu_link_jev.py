@@ -126,6 +126,39 @@ def _time_left(deadline):
     return remaining
 
 
+_resolver_lock = threading.Lock()
+_resolver_thread = None
+
+
+def _resolve_addresses(address, deadline):
+    global _resolver_thread
+    resolved = Future()
+
+    def resolve():
+        try:
+            _time_left(deadline)
+            resolved.set_result(socket.getaddrinfo(*address, 0, socket.SOCK_STREAM))
+        except Exception as error:
+            resolved.set_exception(error)
+
+    # System DNS has no per-lookup timeout. Let the previous worker exit before starting another.
+    while True:
+        if not _resolver_lock.acquire(timeout=_time_left(deadline)):
+            raise TimeoutError
+        try:
+            _time_left(deadline)
+            worker = _resolver_thread
+            if worker is None or not worker.is_alive():
+                _resolver_thread = threading.Thread(target=resolve, daemon=True)
+                _resolver_thread.start()
+                break
+        finally:
+            _resolver_lock.release()
+        worker.join(timeout=_time_left(deadline))
+
+    return resolved.result(timeout=_time_left(deadline))
+
+
 class _DeadlineReader(io.RawIOBase):
     """Keep buffered HTTP parsing within the deadline on each raw read."""
 
@@ -159,19 +192,7 @@ class _DeadlineHTTPSConnection(http.client.HTTPSConnection):
         self.response_class = lambda sock, **kw: http.client.HTTPResponse(_DeadlineReader(sock, deadline), **kw)
 
     def _connect_socket(self, address, _timeout, source_address):
-        resolved = Future()
-
-        def resolve():
-            try:
-                _time_left(self.deadline)
-                resolved.set_result(socket.getaddrinfo(*address, 0, socket.SOCK_STREAM))
-            except Exception as error:
-                resolved.set_exception(error)
-
-        # System DNS is blocking and has no per-lookup timeout. Only resolution runs off-thread.
-        _time_left(self.deadline)
-        threading.Thread(target=resolve, daemon=True).start()
-        addresses = resolved.result(timeout=_time_left(self.deadline))
+        addresses = _resolve_addresses(address, self.deadline)
         last_error = OSError("No addresses for Jev")
         for family, kind, protocol, _, target in addresses:
             sock = None
