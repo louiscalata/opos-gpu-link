@@ -1,5 +1,6 @@
 package os.opos.launcher;
 
+import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.IntConsumer;
@@ -15,20 +16,20 @@ final class WordPieceTokenizer {
     }
 
     void forEachToken(String text, IntConsumer accept) {
+        String normalized = Normalizer.normalize(text, Normalizer.Form.NFD);
         StringBuilder word = new StringBuilder();
-        for (int offset = 0; offset < text.length();) {
-            int codePoint = text.codePointAt(offset);
+        for (int offset = 0; offset < normalized.length();) {
+            int codePoint = normalized.codePointAt(offset);
             offset += Character.charCount(codePoint);
             if (codePoint == '\t' || codePoint == '\n' || codePoint == '\r'
                     || Character.isSpaceChar(codePoint)) {
                 flush(word, accept);
-            } else if (codePoint == 0xfffd || isControl(codePoint)) {
+            } else if (codePoint == 0xfffd || isControl(codePoint)
+                    || Character.getType(codePoint) == Character.NON_SPACING_MARK) {
                 continue;
             } else if (isPunctuation(codePoint) || isChinese(codePoint)) {
                 flush(word, accept);
                 emitWord(new String(Character.toChars(codePoint)), accept);
-            } else if (codePoint == 0x0130) {
-                word.append("i\u0307");
             } else {
                 word.appendCodePoint(Character.toLowerCase(codePoint));
             }

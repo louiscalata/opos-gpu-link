@@ -5,7 +5,6 @@ import base64
 import json
 import os
 import subprocess
-import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -17,8 +16,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path, help="JSON containing sentences and vectors")
     parser.add_argument("--assets", type=Path, default=ANDROID / "app/src/main/assets")
-    parser.add_argument("--reference-strips-accents", action="store_true",
-                        help="strip accents from inputs to match the reference tokenizer")
     args = parser.parse_args()
     embed = args.assets / "embed"
     if not all((embed / name).is_file() for name in ("potion-base-8M-int8.bin", "vocab.txt")):
@@ -27,12 +24,6 @@ def main():
 
     reference = json.loads(args.reference.read_text(encoding="utf-8"))
     sentences = reference["sentences"]
-    if args.reference_strips_accents:
-        sentences = [
-            "".join(char for char in unicodedata.normalize("NFD", sentence)
-                    if unicodedata.category(char) != "Mn")
-            for sentence in sentences
-        ]
     expected = np.array(reference["vectors"], dtype=np.float64)
     payload = "".join(base64.b64encode(text.encode()).decode("ascii") + "\n" for text in sentences)
     run = subprocess.run(

@@ -19,6 +19,7 @@ public final class StaticEmbedderTest {
         close(new float[] {0.6f, 0.8f}, embedder.embed("GPU link unknown"));
         close(new float[] {0, 1}, embedder.embed("GPU links"));
         close(new float[] {-0.6f, 0.8f}, embedder.embed("links"));
+        close(new float[] {-0.6f, 0.8f}, embedder.embed("línks"));
         close(new float[] {0, 0}, embedder.embed("unknown"));
         close(new float[] {0, 0}, embedder.embed(""));
 
