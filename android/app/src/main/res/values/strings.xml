@@ -469,4 +469,8 @@
     <string name="ledger_cover_open_answer">Open answer</string>
     <string name="answer_comparison_byline_untimed">%1$s · %2$s</string>
     <string name="launcher_app_name">GPU Link</string>
+    <string name="follow_up">Follow up</string>
+    <string name="follow_up_chain">This chain</string>
+    <string name="follow_up_history">Recent History</string>
+    <string name="follow_up_notebook">Notebook: %1$s</string>
 </resources>

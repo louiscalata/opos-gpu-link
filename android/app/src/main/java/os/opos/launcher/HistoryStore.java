@@ -163,7 +163,7 @@ final class HistoryStore {
         return result;
     }
 
-    private Issue read(String id) {
+    Issue read(String id) {
         String payload = store.get(PREFIX + id);
         if (payload == null) return null;
         try {
