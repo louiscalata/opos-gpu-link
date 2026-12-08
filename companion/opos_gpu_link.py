@@ -37,6 +37,7 @@ import gpu_link_discover
 from gpu_link_backend import BACKENDS, LLAMACPP, MLX, add_backend_argument
 from gpu_link_backend import MODEL_REPLY_CAP as MODEL_REPLY_CAP
 from gpu_link_paths import data_dir as _default_data_dir
+from gpu_link_rewrite import RewriteModel, RewriteWorker, rewrite_endpoint
 from gpu_link_worker import (
     AnswerWorker,
     GuardRetryBudget,
@@ -2169,6 +2170,7 @@ class Companion:
         def run():
             startup_pending = False
             retry_after = 0.0
+            rewrite_thread = None
 
             def initial_advertisement():
                 nonlocal startup_pending, retry_after
@@ -2204,6 +2206,14 @@ class Companion:
                     return
                 if accepted:
                     start_extra_workers()
+                rewrite_url = getattr(self.args, "rewrite_url", None)
+                rewrite_model = getattr(self.args, "rewrite_model", None)
+                if rewrite_url and rewrite_model:
+                    rewrite_pc = PC(self.session_endpoint, pc.key, pc.label)
+                    rewrite = RewriteWorker(rewrite_pc, RewriteModel(rewrite_url, rewrite_model))
+                    rewrite_thread = threading.Thread(target=rewrite.run, args=(stop,),
+                                                      name="opos-gpu-rewrite", daemon=True)
+                    rewrite_thread.start()
                 lead = AnswerWorker(pc, source, rate=1 if lane_threads else 4, emit=emit, show_text=False,
                                     give_up_after=30, server_ready=main_ready, gate_idle_work=runtime is not None)
                 lead.before_step = before_step
@@ -2215,7 +2225,7 @@ class Companion:
                 if runtime is not None:
                     runtime.unlisten(runtime_event)
                 pc.on_new_epoch = None
-                join_within(lane_threads, LANE_JOIN_BUDGET)
+                join_within([*lane_threads, rewrite_thread], LANE_JOIN_BUDGET)
                 self.events.put((generation, "Reconnecting if the phone is ready."))
 
         self.worker_stop = stop
@@ -3204,6 +3214,8 @@ def arguments(argv=None):
     parser.add_argument("--json", action="store_true", help="emit machine-readable discovery results")
     parser.add_argument("--model", default=os.environ.get("OPOS_GPU_LINK_MODEL"),
                         help="model name at that local server (or OPOS_GPU_LINK_MODEL)")
+    parser.add_argument("--rewrite-url", help="local rewrite model chat URL")
+    parser.add_argument("--rewrite-model", help="model name at the rewrite URL")
     extra = parser.add_mutually_exclusive_group()
     extra.add_argument("--extra-model", action="append", default=[], metavar="ID:LABEL:MAKER",
                        help="another computer model, repeat up to three times")
@@ -3219,6 +3231,13 @@ def arguments(argv=None):
     parser.add_argument("--reset-pairing", action="store_true",
                         help="while stopped, remove only --serial's saved key; never contacts adb")
     args = parser.parse_args(argv)
+    if args.rewrite_url is not None:
+        try:
+            rewrite_endpoint(args.rewrite_url)
+        except ToolError as err:
+            parser.error(str(err))
+    if args.rewrite_model is not None and not args.rewrite_model.strip():
+        parser.error("--rewrite-model needs a model name")
     args.serials = tuple(args.serial or ())
     if len(set(args.serials)) != len(args.serials):
         parser.error("--serial values must be unique")
