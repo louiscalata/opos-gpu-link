@@ -27,8 +27,8 @@ public final class ReconnectProjectionWiringTest {
         String poll = between(source, "privatevoidrefresh()", "privatestaticlongpollDelay(");
         String snapshot = between(source, "privatevoidshowSnapshot(JSONObjectdata,",
                 "if(data.optBoolean(\"locked\"))");
-        if (!poll.contains("reachable=false;showOffline(failure);schedule(2000);")
-                || !snapshot.contains("if(continuity==null){setOffline(false);awaitingReplugSnapshot=false;}")) {
+        if (!poll.contains("reachable=false;showOffline(failure);schedule(phoneConnection.apiPollDelay(2000));")
+                || !snapshot.contains("if(continuity==null){phoneStartupDetail=0;setOffline(false);awaitingReplugSnapshot=false;}")) {
             throw new AssertionError("Polling must continue and a fresh snapshot must clear the replug flag");
         }
         System.out.println("ReconnectProjectionWiringTest: OK");

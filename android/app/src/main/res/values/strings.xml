@@ -28,6 +28,12 @@
     <string name="checking_connection">Checking connection…</string>
     <string name="phone_unreachable">Could not reach the models</string>
     <string name="phone_unreachable_detail">Tap Reconnect.</string>
+    <string name="phone_service_starting">Starting phone service…</string>
+    <string name="phone_service_termux_missing">Install Termux from F-Droid or GitHub, then tap Reconnect.</string>
+    <string name="phone_service_starter_missing">Set up the GPU Link start command in Termux, then tap Reconnect.</string>
+    <string name="phone_service_permission_denied">Allow the Termux command permission for GPU Link in Android Settings, then tap Reconnect.</string>
+    <string name="phone_service_start_timeout">The phone service did not start in time. Tap Reconnect.</string>
+    <string name="phone_service_start_failed">Could not start the phone service. Tap Reconnect.</string>
     <string name="stale_snapshot">Showing the last answer</string>
     <string name="battery_low">Phone battery low. Charge the phone.</string>
     <string name="ai_unavailable">Models unavailable. Tap Reconnect.</string>

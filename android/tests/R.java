@@ -42,6 +42,13 @@ final class R {
         static final int code_copy = 13001, code_copied = 13002, code_clip_label = 13003,
                 code_copy_one_description = 13004, code_copy_nth_description = 13005,
                 code_copy_failed = 13006;
+        static final int connecting = 12024;
+        static final int phone_service_starting = 12018;
+        static final int phone_service_termux_missing = 12019;
+        static final int phone_service_permission_denied = 12020;
+        static final int phone_service_start_timeout = 12021;
+        static final int phone_service_start_failed = 12022;
+        static final int phone_service_starter_missing = 12023;
         static final int scoreboard_phone_queue = 12005;
         static final int lane_retry_description = 12006;
         static final int stale_snapshot = 12012;
