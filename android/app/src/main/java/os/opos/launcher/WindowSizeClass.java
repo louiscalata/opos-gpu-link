@@ -57,7 +57,7 @@ final class WindowSizeClass {
 
     static Result classify(int widthDp, int heightDp, float fontScale,
                            DeviceProfile.Posture posture, Feature feature,
-                           boolean hasHingeSensor, boolean onSecondaryDisplay) {
+                           boolean hasHingeSensor, boolean onSecondaryDisplay, boolean inMultiWindow) {
         Size width = widthOf(widthDp);
         Size height = heightDp < MEDIUM_HEIGHT_DP ? Size.COMPACT
                 : heightDp < EXPANDED_HEIGHT_DP ? Size.MEDIUM : Size.EXPANDED;
@@ -75,7 +75,7 @@ final class WindowSizeClass {
             return new Result(width, height, Family.SEPARATING_TWO_PANE, scale, split);
         }
         // The cover may report no folding feature. An open device's short window is a resize.
-        if (widthDp > 0 && heightDp > 0 && feature == null
+        if (widthDp > 0 && heightDp > 0 && feature == null && (!inMultiWindow || onSecondaryDisplay)
                 && (posture == DeviceProfile.Posture.UNKNOWN || posture == DeviceProfile.Posture.CLOSED)) {
             int longSideDp = Math.max(widthDp, heightDp);
             boolean closedCompact = posture == DeviceProfile.Posture.CLOSED

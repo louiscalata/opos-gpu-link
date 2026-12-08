@@ -29,8 +29,15 @@ final class DeviceProfile {
     static DeviceProfile identify(int widthDp, int heightDp, float density, float fontScale,
                                   Posture posture, WindowSizeClass.Feature feature,
                                   boolean hasHingeSensor, boolean onSecondaryDisplay) {
+        return identify(widthDp, heightDp, density, fontScale, posture, feature, hasHingeSensor,
+                onSecondaryDisplay, false);
+    }
+
+    static DeviceProfile identify(int widthDp, int heightDp, float density, float fontScale,
+                                  Posture posture, WindowSizeClass.Feature feature,
+                                  boolean hasHingeSensor, boolean onSecondaryDisplay, boolean inMultiWindow) {
         WindowSizeClass.Result window = WindowSizeClass.classify(widthDp, heightDp, fontScale,
-                posture, feature, hasHingeSensor, onSecondaryDisplay);
+                posture, feature, hasHingeSensor, onSecondaryDisplay, inMultiWindow);
         int shortSide = Math.min(widthDp, heightDp);
         int longSide = Math.max(widthDp, heightDp);
         boolean openPosture = posture == Posture.OPENED || posture == Posture.OTHER;

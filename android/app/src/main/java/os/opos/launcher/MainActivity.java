@@ -1085,7 +1085,7 @@ public final class MainActivity extends Activity {
         boolean onSecondaryDisplay = display != null && display.getDisplayId() != Display.DEFAULT_DISPLAY;
         return DeviceProfile.identify(config.screenWidthDp, config.screenHeightDp,
                 getResources().getDisplayMetrics().density, config.fontScale, foldingState.posture(),
-                feature, hasHingeSensor, onSecondaryDisplay);
+                feature, hasHingeSensor, onSecondaryDisplay, isInMultiWindowMode());
     }
 
     private void applyWindowSplit(WindowSizeClass.Split split) {
@@ -1148,6 +1148,12 @@ public final class MainActivity extends Activity {
             return;
         }
         updateWindowLayout(newConfig);
+    }
+
+    @Override
+    public void onMultiWindowModeChanged(boolean inMultiWindow, Configuration newConfig) {
+        super.onMultiWindowModeChanged(inMultiWindow, newConfig);
+        if (screen != null) updateWindowLayout(newConfig);
     }
 
     private void updateWindowLayout(Configuration config) {

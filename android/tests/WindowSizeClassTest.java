@@ -10,6 +10,7 @@ public final class WindowSizeClassTest {
     public static void main(String[] args) {
         defaultPhone();
         foldableShapes();
+        primaryDisplayMultiWindow();
         physicalPanes();
         horizontalPanes();
         separatingCrease();
@@ -74,6 +75,17 @@ public final class WindowSizeClassTest {
         DeviceProfile compactInner = profile(400, 864, OPENED, book);
         eq(DeviceProfile.Kind.FOLD8_INNER, compactInner.kind);
         eq(CoverScreenPolicy.Mode.COMPACT, FormFactorLayoutPolicy.pageMode(compactInner));
+    }
+
+    private static void primaryDisplayMultiWindow() {
+        DeviceProfile split = DeviceProfile.identify(420, 390, 2f, 1f, UNKNOWN, null, true, false, true);
+        eq(DEFAULT_COMPACT, split.window.family());
+        eq(CoverScreenPolicy.Mode.COMPACT, FormFactorLayoutPolicy.pageMode(split));
+
+        DeviceProfile fullScreen = DeviceProfile.identify(420, 390, 2f, 1f, UNKNOWN, null, true, false, false);
+        eq(COVER_COMPACT, fullScreen.window.family());
+        DeviceProfile secondary = DeviceProfile.identify(420, 390, 2f, 1f, UNKNOWN, null, true, true, true);
+        eq(COVER_COMPACT, secondary.window.family());
     }
 
     private static void physicalPanes() {
