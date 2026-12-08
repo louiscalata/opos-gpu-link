@@ -1609,6 +1609,7 @@ public final class MainActivity extends Activity {
         boolean userScrolled, programmaticScroll;
         String lastRenderedState = "";
         boolean repeatsParentAnswer;
+        String archivedState;
         /** Live line replacing the plain state while the lane streams or thinks. */
         TextView recoveryPrompt;
         LinearLayout titleRow;
@@ -1626,6 +1627,7 @@ public final class MainActivity extends Activity {
             this.heading = heading;
             this.byline = byline;
             this.state = state;
+            this.archivedState = state.getText().toString();
             this.speed = speed;
             this.answer = answer;
             this.bodyScroll = bodyScroll;
@@ -6629,11 +6631,6 @@ public final class MainActivity extends Activity {
                     && FollowUpContext.repeatsParentAnswer(latestFollowUp,
                             historyStore.read(latestFollowUp.parentId()), paneName, answerText);
         }
-        if ("done".equals(state) && article.repeatsParentAnswer
-                && !laneHealth.garbled(paneName, id) && !"garbled".equals(failureCode)
-                && AnswerGuard.reason(answerText) == null) {
-            stateWords = getString(R.string.follow_up_same_answer);
-        }
         DeviceLayoutPolicy.SnapshotState projection = DeviceLayoutPolicy.snapshotState(
                 cableConnected, pcConnection(snapshot.optJSONObject("gpu")) == Connection.CONNECTED,
                 "paused".equals(state) || !awaitingReplugSnapshot
@@ -6642,6 +6639,7 @@ public final class MainActivity extends Activity {
         boolean pcPaused = PaneKeys.pc(paneName)
                 ? "Paused".equals(projection.lane)
                 : PcPausePolicy.paused(paneName, state, cableConnected);
+        String stateNote = "";
         if (pcPaused) {
             stateWords = pcWords(R.string.gpu_paused);
         } else if (isGpu && awaitingReplugSnapshot && open(answer)) {
@@ -6649,12 +6647,17 @@ public final class MainActivity extends Activity {
         } else if (PaneKeys.pc(paneName) && "Working".equals(projection.lane)
                 && !"loading".equals(state)) {
             stateWords = getString(R.string.streaming);
+        } else if ("done".equals(state) && article.repeatsParentAnswer
+                && !laneHealth.garbled(paneName, id) && !"garbled".equals(failureCode)
+                && AnswerGuard.reason(answerText) == null) {
+            stateNote = getString(R.string.follow_up_same_answer);
         }
+        FollowUpContext.LaneStatus status = new FollowUpContext.LaneStatus(stateWords, stateNote);
         if (extra) {
             setLiveSpeed(article, LiveSpeedLabel.text(paneName, pane.opt("live_speed"), state,
-                    answerShown(paneName, answer), stateWords, getString(R.string.streaming)));
+                    answerShown(paneName, answer), status.display(), getString(R.string.streaming)));
         }
-        setLaneState(stateView, article.card, stateWords);
+        setLaneState(stateView, article.card, status);
         if (extra && ("queued".equals(state) || "waiting".equals(state)
                 || "loading".equals(state)) && !pcPaused
                 && !AnswerDisplay.retainsLoadingPrefix(paneName, state, answerText)) {
@@ -6848,7 +6851,7 @@ public final class MainActivity extends Activity {
                     ? answerTiming.pauseMs(expectedId, SystemClock.elapsedRealtime()) : 0;
             boolean pauseMeasured = PaneKeys.pc(pane) && answerTiming.pauseMeasured(expectedId);
             lanes.add(new HistoryStore.Lane(pane, label, maker, where,
-                    article.state.getText().toString(), article.rawAnswer,
+                    article.archivedState, article.rawAnswer,
                     AnswerTimingPolicy.archivedDuration(answerDurations.get(expectedId),
                             pauseMs, interrupted, pauseMeasured)));
         }
@@ -7524,6 +7527,11 @@ public final class MainActivity extends Activity {
     }
 
     private void setLaneState(TextView stateView, View card, String text) {
+        setLaneState(stateView, card, new FollowUpContext.LaneStatus(text, ""));
+    }
+
+    private void setLaneState(TextView stateView, View card, FollowUpContext.LaneStatus status) {
+        String text = status.display();
         PaneViews matchingArticle = null;
         for (PaneViews article : paneViews.values()) {
             if (article.state == stateView) {
@@ -7532,7 +7540,10 @@ public final class MainActivity extends Activity {
             }
         }
         // Hide the raw live label before changing it; TalkBack should hear only "Working".
-        if (matchingArticle != null) stateView.setVisibility(View.GONE);
+        if (matchingArticle != null) {
+            matchingArticle.archivedState = status.archived();
+            stateView.setVisibility(View.GONE);
+        }
         String kindBefore = MotionPolicy.stateKind(UiPalette.tone(stateView.getText()),
                 WorkingIndicator.working(stateView.getText()));
         // For a stopped lane, set the new words while hidden; updateWorking reveals them.

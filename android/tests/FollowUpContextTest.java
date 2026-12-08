@@ -2,7 +2,9 @@ package os.opos.launcher;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class FollowUpContextTest {
     public static void main(String[] args) {
@@ -83,7 +85,41 @@ public final class FollowUpContextTest {
         HistoryStore.Issue invalid = turn("6", "", "1", "bad", "x".repeat(96));
         equal("typed only", FollowUpContext.pack("typed only", FollowUpContext.Source.CHAIN,
                 invalid, "", List.of(), "", List.of()));
+        repeatedAnswerRemainsInHistory();
         System.out.println("FollowUpContextTest: OK");
+    }
+
+    private static void repeatedAnswerRemainsInHistory() {
+        StringBuilder words = new StringBuilder();
+        for (int i = 0; i < 100; i++) words.append("term").append(i).append(' ');
+        String answer = words.toString().trim();
+        HistoryStore.Issue parent = turn("1", "", "", "How does this work?", answer);
+        String question = "Can you explain the steps?";
+        FollowUpSubmission followUp = new FollowUpSubmission(question, question, parent.id);
+        check(FollowUpContext.repeatsParentAnswer(followUp, parent, "phone", answer));
+
+        String note = "Same as the previous answer";
+        FollowUpContext.LaneStatus status = new FollowUpContext.LaneStatus("Done · 1 s", note);
+        equal(note, status.display());
+        Map<String, String> values = new HashMap<>();
+        HistoryStore history = new HistoryStore(new HistoryStore.Store() {
+            public String get(String key) { return values.get(key); }
+            public void update(Map<String, String> writes, List<String> removals) {
+                for (String key : removals) values.remove(key);
+                values.putAll(writes);
+            }
+        });
+        HistoryStore.Lane lane = new HistoryStore.Lane("phone", "", "", "",
+                status.archived(), answer, 1000);
+        HistoryStore.Issue repeated = new HistoryStore.Issue("2", 2, question, "", "",
+                List.of(lane), false, "", "", parent.id);
+        check(history.archive(repeated, true, false));
+        HistoryStore.Issue saved = history.read(repeated.id);
+        String nextQuestion = "What should I try first?";
+        check(FollowUpContext.pack(nextQuestion, FollowUpContext.Source.CHAIN, saved,
+                "phone", List.of(parent), "", List.of()).contains("Q: " + question + "\nA: " + answer));
+        check(FollowUpContext.repeatsParentAnswer(
+                new FollowUpSubmission(nextQuestion, nextQuestion, saved.id), saved, "phone", answer));
     }
 
     private static HistoryStore.Issue turn(String id, String parent, String notebook,

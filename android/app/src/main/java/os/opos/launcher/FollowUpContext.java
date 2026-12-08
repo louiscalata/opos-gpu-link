@@ -16,6 +16,12 @@ final class FollowUpContext {
 
     enum Source { CHAIN, HISTORY, NOTEBOOK }
 
+    record LaneStatus(String archived, String note) {
+        String display() {
+            return note.isEmpty() ? archived : note;
+        }
+    }
+
     private record Entry(long time, String question, String text) {}
 
     private FollowUpContext() {}
