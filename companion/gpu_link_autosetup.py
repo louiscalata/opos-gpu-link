@@ -981,8 +981,13 @@ def pick_model(budget_mb: int, local, catalog=None, prefer=None, max_mb=None):
         catalog_entry(r) for r in pins.MODELS if r["role"] == "main")
     every_local = list(local)
     if prefer:
+        preferred_path = os.path.normcase(os.path.abspath(prefer))
         for entry in every_local:
-            if prefer.lower() in entry["name"].lower() or prefer == entry["path"]:
+            if os.path.normcase(os.path.abspath(entry["path"])) == preferred_path:
+                return "local", entry
+        preferred_name = prefer.lower()
+        for entry in every_local:
+            if preferred_name in entry["name"].lower():
                 return "local", entry
     chat_local = [m for m in every_local if not is_coder(m["name"])]
     local = chat_local

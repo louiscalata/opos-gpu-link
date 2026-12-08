@@ -141,6 +141,16 @@ class ModelFit(unittest.TestCase):
     def test_prefer_overrides_fit(self):
         self.assertEqual(a.pick_model(100, self.local(3000, 900), prefer="m3000")[1]["size_mb"], 3000)
 
+    def test_exact_model_path_wins_over_an_earlier_filename_match(self):
+        local = [
+            {"path": "SmallQwen.gguf", "name": "SmallQwen.gguf", "size_mb": 900},
+            {"path": "Qwen.gguf", "name": "Qwen.gguf", "size_mb": 875},
+        ]
+        for prefer in ("Qwen.gguf", "./Qwen.gguf"):
+            with self.subTest(prefer=prefer):
+                choice, entry = a.pick_model(4000, local, prefer=prefer)
+                self.assertEqual((choice, entry["path"]), ("local", "Qwen.gguf"))
+
     def test_scan_skips_projectors_shards_and_small_files(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
