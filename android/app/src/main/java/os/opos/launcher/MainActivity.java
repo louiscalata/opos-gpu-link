@@ -8042,21 +8042,9 @@ public final class MainActivity extends Activity {
             applyErrorView();
             return false;
         }
-        JSONObject body = action("ask");
-        try {
-            body.put("question", followUp == null ? text : followUp.submittedWire());
-            body.put("panes", new JSONArray(plan.panes()));
-            int requestVersion = snapshot.optInt("request_id_version", 0);
-            if (requestVersion == 1 || requestVersion == 2) {
-                body.put("request_id", UUID.randomUUID().toString().replace("-", ""));
-                String epoch = snapshot.optString("request_id_epoch", "");
-                if (requestVersion == 2 && epoch.matches("[0-9a-f]{32}")) {
-                    body.put("request_id_epoch", epoch);
-                }
-            }
-        } catch (JSONException impossible) {
-            throw new AssertionError(impossible);
-        }
+        JSONObject body = new JSONObject(AskRequestBody.build(text, followUp, plan.panes(),
+                snapshot.optInt("request_id_version", 0), snapshot.optString("request_id_epoch", ""),
+                UUID::randomUUID));
         boolean sent = sendAction(body, text, SystemClock.elapsedRealtime(), failedOnly, null, followUp);
         if (sent) clearCompactValidationError();
         return sent;

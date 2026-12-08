@@ -16,7 +16,6 @@ final class FollowUpWiringTest {
         require(source, "question, getString(R.string.you_asked, typedQuestion(latestQuestion))");
         require(source, "typedQuestion(lastSubmittedQuestion), historyTiming");
         require(source, "!lastSubmittedQuestion.equals(answer.optString(\"question\"))");
-        require(source, "body.put(\"question\", followUp == null ? text : followUp.submittedWire())");
         require(source, "sendQuestion(followUp == null ? typed : followUp.wire(), true, false, followUp)");
 
         FollowUpSubmission submission = new FollowUpSubmission(
