@@ -183,6 +183,9 @@ public final class MainActivity extends Activity {
                 @Override public void schedule(long delayMs) { MainActivity.this.schedule(delayMs); }
                 @Override public void probePhonePort() { MainActivity.this.probePhonePort(); }
                 @Override public void checkApi() { refreshPhoneApi(); }
+                @Override public void showApiUnavailable() {
+                    if (reachable) phoneStartupFailed(0);
+                }
                 @Override public void showStatus(int message) { showPhoneStartupStatus(message); }
                 @Override public void showFailure(int detail) { phoneStartupFailed(detail); }
                 @Override public void requestPermissions(String[] permissions, int requestCode) {

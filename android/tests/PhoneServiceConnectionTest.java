@@ -21,6 +21,7 @@ public final class PhoneServiceConnectionTest {
         startFailureAllowsReconnect();
         timeoutAllowsReconnect();
         startupFailureKeepsListeningApiAvailable();
+        apiLossAfterStartupFailureAllowsReconnect();
         System.out.println("PhoneServiceConnectionTest: OK");
     }
 
@@ -214,6 +215,31 @@ public final class PhoneServiceConnectionTest {
         eq(false, host.connection.needsProbe());
     }
 
+    private static void apiLossAfterStartupFailureAllowsReconnect() {
+        Host host = new Host();
+        host.ports = API_ONLY;
+        host.phone.blocked = true;
+        host.connection.launch();
+        host.runScheduledPoll(0);
+        eq(1, host.apiChecks);
+        eq(true, host.connection.needsProbe());
+        host.completeSnapshot();
+        eq(false, host.reconnectButton.isEnabled());
+
+        host.ports = DOWN;
+        host.runScheduledPoll(2000);
+        eq(true, host.reconnectButton.isEnabled());
+        eq(2000L, host.scheduledDelay);
+
+        host.phone.blocked = false;
+        host.ports = API_ONLY;
+        host.runScheduledPoll(2000);
+        eq(2, host.apiChecks);
+        host.completeSnapshot();
+        eq(false, host.reconnectButton.isEnabled());
+        eq(0, host.phone.starts);
+    }
+
     private static void eq(Object expected, Object actual) {
         if (!Objects.equals(expected, actual)) {
             throw new AssertionError("expected " + expected + " but got " + actual);
@@ -224,6 +250,7 @@ public final class PhoneServiceConnectionTest {
         final PhoneServiceStartupTest.Fixture phone = new PhoneServiceStartupTest.Fixture();
         final PhoneServiceConnection connection = new PhoneServiceConnection(phone, phone.startup, this);
         final Button reconnectButton = new Button(phone);
+        boolean offline = true;
         boolean polling;
         int pairingFailureClears;
         Ports ports = DOWN;
@@ -246,7 +273,12 @@ public final class PhoneServiceConnectionTest {
         }
 
         private void updateReconnectButton() {
-            connection.updateReconnectButton(reconnectButton, true, polling, false);
+            connection.updateReconnectButton(reconnectButton, offline, polling, false);
+        }
+
+        void completeSnapshot() {
+            offline = false;
+            updateReconnectButton();
         }
 
         void runScheduledPoll(long delayMs) {
@@ -275,6 +307,11 @@ public final class PhoneServiceConnectionTest {
         @Override public void checkApi() {
             apiChecks++;
             if (connection.needsProbe()) schedule(connection.apiPollDelay(2000));
+        }
+
+        @Override public void showApiUnavailable() {
+            offline = true;
+            updateReconnectButton();
         }
 
         @Override public void showStatus(int message) {

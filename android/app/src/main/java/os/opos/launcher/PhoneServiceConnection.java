@@ -10,6 +10,7 @@ final class PhoneServiceConnection {
         void schedule(long delayMs);
         void probePhonePort();
         void checkApi();
+        void showApiUnavailable();
         void showStatus(int message);
         void showFailure(int detail);
         void requestPermissions(String[] permissions, int requestCode);
@@ -69,7 +70,10 @@ final class PhoneServiceConnection {
         boolean apiListening = ports.api() == PhoneServiceStartup.Port.LISTENING;
         if (!startupActive() && !ports.ready()) {
             if (apiListening) host.checkApi();
-            else host.schedule(2000);
+            else {
+                host.showApiUnavailable();
+                host.schedule(2000);
+            }
             return;
         }
         connectRequested = false;
