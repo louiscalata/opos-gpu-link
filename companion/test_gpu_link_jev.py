@@ -57,6 +57,57 @@ class FakeTransport:
         return response
 
 
+ADDRESS = (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("192.0.2.1", 443))
+
+
+class StalledDNS:
+    def __init__(self, healthy=()):
+        self.healthy = set(healthy)
+        self.release = threading.Event()
+        self.hosts = []
+        self.workers = []
+
+    def __call__(self, host, *args):
+        self.hosts.append(host)
+        self.workers.append((host, threading.current_thread()))
+        if host not in self.healthy:
+            self.release.wait()
+            return []
+        return [ADDRESS]
+
+    def live(self, host=None):
+        return sum(worker.is_alive() for name, worker in self.workers if host in (None, name))
+
+    def finish(self):
+        self.release.set()
+        for _, worker in self.workers:
+            worker.join(timeout=1)
+
+
+class FakeWire:
+    def __init__(self):
+        self.connected = []
+
+    def settimeout(self, timeout):
+        pass
+
+    def setsockopt(self, *args):
+        pass
+
+    def connect(self, target):
+        self.connected.append(target)
+
+    def sendall(self, data):
+        pass
+
+    def makefile(self, mode, buffering=None):
+        _, body = reply(pre_answers())
+        return io.BytesIO(f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n\r\n".encode() + body)
+
+    def close(self):
+        pass
+
+
 class ClientTests(unittest.TestCase):
     def setUp(self):
         key = patch.dict(os.environ, {"OPOS_JEV_KEY": FAKE_KEY})
@@ -161,29 +212,100 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(jev.call({}, jev.pre_questions()), jev.Unchecked("error"))
         self.assertEqual(requests, [jev.ENDPOINT])
 
-    def test_default_transport_bounds_stalled_resolver_threads(self):
-        release = threading.Event()
-        workers = []
+    def call_host(self, host, *, client=jev.call, **kwargs):
+        with patch.object(jev, "ENDPOINT", f"https://{host}/v1/systemone"):
+            return client({}, jev.pre_questions(), **kwargs)
 
-        def resolve(*args):
-            workers.append(threading.current_thread())
-            release.wait()
-            return []
-
+    def test_default_transport_shares_one_resolver_thread_per_stalled_host(self):
+        host = "a.jev.invalid"
+        dns = StalledDNS()
         with (
             patch.object(jev, "build_opener", side_effect=offline_opener),
-            patch.object(jev.socket, "getaddrinfo", side_effect=resolve),
+            patch.object(jev.socket, "getaddrinfo", side_effect=dns),
         ):
             try:
                 for _ in range(3):
-                    self.assertEqual(jev.call({}, jev.pre_questions(), timeout=0.25), jev.Unchecked("slow"))
-                self.assertEqual(sum(worker.is_alive() for worker in workers), 1)
+                    self.assertEqual(self.call_host(host, timeout=0.25), jev.Unchecked("slow"))
+                self.assertEqual(dns.live(), 1)
+                self.assertEqual(dns.hosts, [host])
             finally:
-                release.set()
-                for worker in workers:
-                    worker.join(timeout=1)
+                dns.finish()
 
-            self.assertEqual(jev.call({}, jev.pre_questions()), jev.Unchecked("offline"))
+            self.assertEqual(self.call_host(host), jev.Unchecked("offline"))
+        self.assertEqual(dns.hosts, [host, host])
+
+    def test_default_transport_caps_resolver_threads_and_fails_fast(self):
+        dns = StalledDNS()
+        stalled = [f"h{number}.jev.invalid" for number in range(4)]
+        extra = "extra.jev.invalid"
+        with (
+            patch.object(jev, "build_opener", side_effect=offline_opener),
+            patch.object(jev.socket, "getaddrinfo", side_effect=dns),
+        ):
+            try:
+                for host in stalled:
+                    self.assertEqual(self.call_host(host, timeout=0.25), jev.Unchecked("slow"))
+                self.assertEqual(dns.live(), 4)
+                with (
+                    patch.object(jev.time, "monotonic", return_value=0.0),
+                    patch.object(threading.Thread, "join", side_effect=AssertionError("joined a worker")) as join,
+                    patch.object(jev.Future, "result", side_effect=AssertionError("waited for DNS")) as wait,
+                ):
+                    budget = jev.Budget(clock=jev.time.monotonic)
+                    for _ in range(2):
+                        self.assertEqual(self.call_host(extra, client=budget.call), jev.Unchecked("slow"))
+                    self.assertEqual(budget.remaining, 45)
+                    join.assert_not_called()
+                    wait.assert_not_called()
+                self.assertEqual(dns.hosts, stalled)
+            finally:
+                dns.finish()
+
+            self.assertEqual(self.call_host(extra), jev.Unchecked("offline"))
+        self.assertEqual(dns.hosts, [*stalled, extra])
+
+    def test_default_transport_stalled_host_does_not_block_another_host(self):
+        a, b = "a.jev.invalid", "b.jev.invalid"
+        dns = StalledDNS(healthy={b})
+        wire = FakeWire()
+        with (
+            patch.object(jev, "build_opener", side_effect=offline_opener),
+            patch.object(jev.socket, "getaddrinfo", side_effect=dns),
+            patch.object(jev.socket, "socket", side_effect=lambda *_: wire),
+            patch.object(jev.ssl.SSLContext, "wrap_socket", lambda context, sock, **_: sock),
+        ):
+            try:
+                self.assertEqual(self.call_host(a, timeout=0.25), jev.Unchecked("slow"))
+                self.assertIsInstance(self.call_host(b, timeout=1), jev.Checked)
+                self.assertEqual(dns.live(a), 1)
+                self.assertEqual(dns.hosts, [a, b])
+                self.assertEqual(wire.connected, [ADDRESS[4]])
+            finally:
+                dns.finish()
+
+            dns.healthy.add(a)
+            self.assertIsInstance(self.call_host(a), jev.Checked)
+        self.assertEqual(dns.hosts, [a, b, a])
+        self.assertEqual(wire.connected, [ADDRESS[4], ADDRESS[4]])
+
+    def test_default_transport_resolves_healthy_host_again_on_next_call(self):
+        host = "healthy.jev.invalid"
+        dns = StalledDNS(healthy={host})
+        wire = FakeWire()
+        with (
+            patch.object(jev, "build_opener", side_effect=offline_opener),
+            patch.object(jev.socket, "getaddrinfo", side_effect=dns),
+            patch.object(jev.socket, "socket", side_effect=lambda *_: wire),
+            patch.object(jev.ssl.SSLContext, "wrap_socket", lambda context, sock, **_: sock),
+        ):
+            try:
+                for _ in range(2):
+                    self.assertIsInstance(self.call_host(host), jev.Checked)
+            finally:
+                dns.finish()
+
+        self.assertEqual(dns.hosts, [host, host])
+        self.assertEqual(wire.connected, [ADDRESS[4], ADDRESS[4]])
 
     def test_default_transport_stops_trickling_body_at_call_and_budget_deadlines(self):
         for prior_checks, limit in (((), 10), ((9, 9, 9, 9, 7), 2)):

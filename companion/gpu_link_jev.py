@@ -20,6 +20,7 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_ope
 MODEL = "jev-1.14.0"
 ENDPOINT = "https://api.typesafe.ai/v1/systemone"
 CALL_SECONDS = 10
+MAX_RESOLVER_THREADS = 4
 MAX_RESPONSE_BYTES = 64 * 1024
 REPETITIVE_THRESHOLD = 0.5
 
@@ -127,36 +128,43 @@ def _time_left(deadline):
 
 
 _resolver_lock = threading.Lock()
-_resolver_thread = None
+_resolver_lookups = {}
+_resolver_threads = []
+
+
+def _run_lookup(address, lookup):
+    try:
+        addresses, error = socket.getaddrinfo(*address, 0, socket.SOCK_STREAM), None
+    except Exception as failure:
+        addresses, error = None, failure
+    with _resolver_lock:
+        del _resolver_lookups[address]
+    if error is None:
+        lookup.set_result(addresses)
+    else:
+        lookup.set_exception(error)
 
 
 def _resolve_addresses(address, deadline):
-    global _resolver_thread
-    resolved = Future()
-
-    def resolve():
-        try:
-            _time_left(deadline)
-            resolved.set_result(socket.getaddrinfo(*address, 0, socket.SOCK_STREAM))
-        except Exception as error:
-            resolved.set_exception(error)
-
-    # System DNS has no per-lookup timeout. Let the previous worker exit before starting another.
-    while True:
-        if not _resolver_lock.acquire(timeout=_time_left(deadline)):
-            raise TimeoutError
-        try:
-            _time_left(deadline)
-            worker = _resolver_thread
-            if worker is None or not worker.is_alive():
-                _resolver_thread = threading.Thread(target=resolve, daemon=True)
-                _resolver_thread.start()
-                break
-        finally:
-            _resolver_lock.release()
-        worker.join(timeout=_time_left(deadline))
-
-    return resolved.result(timeout=_time_left(deadline))
+    """Share an in-flight lookup for each host and port."""
+    if not _resolver_lock.acquire(timeout=_time_left(deadline)):
+        raise TimeoutError
+    try:
+        _time_left(deadline)
+        lookup = _resolver_lookups.get(address)
+        if lookup is None:
+            # System DNS has no per-lookup timeout, so a stuck worker keeps its slot until it exits.
+            _resolver_threads[:] = [worker for worker in _resolver_threads if worker.is_alive()]
+            if len(_resolver_threads) >= MAX_RESOLVER_THREADS:
+                raise TimeoutError("Jev resolver is busy")
+            lookup = Future()
+            worker = threading.Thread(target=_run_lookup, args=(address, lookup), daemon=True)
+            worker.start()
+            _resolver_lookups[address] = lookup
+            _resolver_threads.append(worker)
+    finally:
+        _resolver_lock.release()
+    return lookup.result(timeout=_time_left(deadline))
 
 
 class _DeadlineReader(io.RawIOBase):
