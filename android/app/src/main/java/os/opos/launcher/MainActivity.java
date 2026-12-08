@@ -509,6 +509,7 @@ public final class MainActivity extends Activity {
     private Boolean cableConnected;
     private String latestQuestion = "";
     private boolean revealSubmittedQuestion;
+    private String latestNotebookId = NotebookMigration.DEFAULT_NOTEBOOK_ID;
     private String lastSubmittedQuestion = "";
     private boolean revealCoverRun;
     private double latestAskedSeconds;
@@ -5804,6 +5805,7 @@ public final class MainActivity extends Activity {
         lastSubmittedQuestion = FollowUpPolicy.originalQuestion("",
                 preferences.getString("latest_question", ""));
         if (FollowUpPolicy.bareFollowUp(lastSubmittedQuestion)) lastSubmittedQuestion = "";
+        latestNotebookId = preferences.getString("latest_notebook_id", NotebookMigration.DEFAULT_NOTEBOOK_ID);
         latestRequestAtWallMs = preferences.getLong("latest_request_at", 0);
         long started = preferences.getLong("question_started_at", 0);
         if (started > 0 && started <= SystemClock.elapsedRealtime()) {
@@ -5920,6 +5922,7 @@ public final class MainActivity extends Activity {
         }
         editor.putInt("retry_starts_boot", bootCount())
                 .putString("latest_question", lastSubmittedQuestion)
+                .putString("latest_notebook_id", latestNotebookId)
                 .putLong("latest_request_at", latestRequestAtWallMs)
                 .putLong("question_started_at", questionStartedAtMs)
                 .putLong("overall_elapsed_ms", overallElapsedMs);
@@ -6780,7 +6783,7 @@ public final class MainActivity extends Activity {
         try {
             if (!historyStore.archive(new HistoryStore.Issue(issueId, latestRequestAtWallMs,
                     lastSubmittedQuestion, historyTiming, historyElapsed, lanes, anyInterrupted,
-                    sourceId), complete, replacing)) return;
+                    sourceId, latestNotebookId, ""), complete, replacing)) return;
             fillHistoryRows();
             fillFoldHistory();
         } catch (IllegalArgumentException failure) {
@@ -8684,6 +8687,7 @@ public final class MainActivity extends Activity {
         long attemptOwner = 0;
         if (sentQuestion != null && !needsReconcile) {
             SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+            String notebookAtSubmission = activeNotebookId;
             SendState.Marker marker = new SendState.Marker() {
                 @Override public boolean unresolved() {
                     return preferences.getBoolean(PREF_UNRESOLVED_ASK, false);
@@ -8695,6 +8699,8 @@ public final class MainActivity extends Activity {
                                 bootCount(), submitted.retrying, packageUpdatedAtMs()).encode();
                         return preferences.edit().putString(PREF_ASK_BASELINE, baseline)
                                 .putLong(PREF_UNRESOLVED_ASK_AT, System.currentTimeMillis())
+                                .putString("submitted_notebook_id", notebookAtSubmission)
+                                .putLong("submitted_notebook_at", submittedAtWallMs)
                                 .putBoolean(PREF_UNRESOLVED_ASK, true).commit();
                     } catch (IOException invalid) {
                         return false;
@@ -9102,6 +9108,12 @@ public final class MainActivity extends Activity {
             }
             displayPinned = true;
             archivedIssueId = "";
+        }
+        if (!retrying) {
+            SharedPreferences preferences = getPreferences(MODE_PRIVATE);
+            latestNotebookId = preferences.getLong("submitted_notebook_at", 0) == submittedAtWallMs
+                    ? preferences.getString("submitted_notebook_id", NotebookMigration.DEFAULT_NOTEBOOK_ID)
+                    : NotebookMigration.DEFAULT_NOTEBOOK_ID;
         }
         latestRequestAtWallMs = submittedAtWallMs;
         latestRequestAtElapsedMs = SystemClock.elapsedRealtime();

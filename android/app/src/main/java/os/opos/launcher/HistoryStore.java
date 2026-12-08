@@ -17,7 +17,8 @@ import java.util.Map;
 final class HistoryStore {
     static final int MAX_ISSUES = 50;
     static final int MAX_ISSUE_BYTES = 200_000;
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
+    private static final int VERSION_REFRESH = 3;
     private static final int VERSION_PAUSE = 2;
     private static final int LEGACY_VERSION = 1;
     private static final String INDEX = "history_index_v1";
@@ -62,29 +63,36 @@ final class HistoryStore {
     }
 
     static final class Issue {
-        final String id, question, timing, elapsed, sourceId;
+        final String id, question, timing, elapsed, sourceId, notebookId, parentId;
         final long askedAtMs;
         final List<Lane> lanes;
         final boolean pauseProvenanceKnown, pauseObserved;
 
         Issue(String id, long askedAtMs, String question, String timing,
               String elapsed, List<Lane> lanes) {
-            this(id, askedAtMs, question, timing, elapsed, lanes, true, false, "");
+            this(id, askedAtMs, question, timing, elapsed, lanes, true, false, "", "1", "");
         }
 
         Issue(String id, long askedAtMs, String question, String timing,
               String elapsed, List<Lane> lanes, boolean pauseObserved) {
-            this(id, askedAtMs, question, timing, elapsed, lanes, true, pauseObserved, "");
+            this(id, askedAtMs, question, timing, elapsed, lanes, true, pauseObserved, "", "1", "");
         }
 
         Issue(String id, long askedAtMs, String question, String timing,
               String elapsed, List<Lane> lanes, boolean pauseObserved, String sourceId) {
-            this(id, askedAtMs, question, timing, elapsed, lanes, true, pauseObserved, sourceId);
+            this(id, askedAtMs, question, timing, elapsed, lanes, true, pauseObserved, sourceId, "1", "");
+        }
+
+        Issue(String id, long askedAtMs, String question, String timing,
+              String elapsed, List<Lane> lanes, boolean pauseObserved, String sourceId,
+              String notebookId, String parentId) {
+            this(id, askedAtMs, question, timing, elapsed, lanes, true, pauseObserved,
+                    sourceId, notebookId, parentId);
         }
 
         private Issue(String id, long askedAtMs, String question, String timing,
                       String elapsed, List<Lane> lanes, boolean pauseProvenanceKnown,
-                      boolean pauseObserved, String sourceId) {
+                      boolean pauseObserved, String sourceId, String notebookId, String parentId) {
             if (id == null || !id.matches("[0-9]{1,19}")) {
                 throw new IllegalArgumentException("Invalid issue ID");
             }
@@ -96,18 +104,22 @@ final class HistoryStore {
             this.lanes = Collections.unmodifiableList(new ArrayList<>(lanes));
             this.pauseProvenanceKnown = pauseProvenanceKnown;
             this.pauseObserved = pauseObserved;
+            this.notebookId = notebookId != null && notebookId.matches("[0-9]{1,19}")
+                    ? notebookId : "1";
+            this.parentId = parentId != null && parentId.matches("[0-9]{1,19}")
+                    && !parentId.equals(id) ? parentId : "";
             String link = sourceId == null ? "" : sourceId.trim();
             this.sourceId = link.matches("[0-9]{1,19}") && !link.equals(id) ? link : "";
         }
 
         Issue withLanes(List<Lane> replacement) {
             return new Issue(id, askedAtMs, question, timing, elapsed, replacement,
-                    pauseProvenanceKnown, pauseObserved, sourceId);
+                    pauseProvenanceKnown, pauseObserved, sourceId, notebookId, parentId);
         }
 
         Issue withSourceId(String replacement) {
             return new Issue(id, askedAtMs, question, timing, elapsed, lanes,
-                    pauseProvenanceKnown, pauseObserved, replacement);
+                    pauseProvenanceKnown, pauseObserved, replacement, notebookId, parentId);
         }
     }
 
@@ -245,6 +257,8 @@ final class HistoryStore {
                 output.writeBoolean(lane.truncated);
             }
             writeString(output, issue.sourceId);
+            writeString(output, issue.notebookId);
+            writeString(output, issue.parentId);
             output.flush();
             return bytes.toByteArray();
         } catch (IOException impossible) {
@@ -255,7 +269,7 @@ final class HistoryStore {
     private static Issue decode(byte[] bytes) throws IOException {
         DataInputStream input = new DataInputStream(new ByteArrayInputStream(bytes));
         int version = input.readInt();
-        if (version != VERSION && version != VERSION_PAUSE && version != LEGACY_VERSION) {
+        if (version < LEGACY_VERSION || version > VERSION) {
             throw new IOException("Unknown history version");
         }
         String id = readString(input);
@@ -265,7 +279,7 @@ final class HistoryStore {
         String elapsed = readString(input);
         boolean pauseProvenanceKnown = false;
         boolean pauseObserved = false;
-        if (version == VERSION || version == VERSION_PAUSE) {
+        if (version >= VERSION_PAUSE) {
             pauseProvenanceKnown = input.readBoolean();
             pauseObserved = input.readBoolean();
         }
@@ -278,10 +292,12 @@ final class HistoryStore {
                     input.readBoolean()));
         }
         String sourceId = "";
-        if (version == VERSION) sourceId = readString(input);
+        if (version >= VERSION_REFRESH) sourceId = readString(input);
+        String notebookId = version >= VERSION ? readString(input) : "1";
+        String parentId = version >= VERSION ? readString(input) : "";
         if (input.available() != 0) throw new IOException("Trailing history bytes");
         return new Issue(id, askedAtMs, question, timing, elapsed, lanes,
-                pauseProvenanceKnown, pauseObserved, sourceId);
+                pauseProvenanceKnown, pauseObserved, sourceId, notebookId, parentId);
     }
 
     private static void writeString(DataOutputStream output, String value) throws IOException {
