@@ -20,6 +20,16 @@ public final class FollowUpContextTest {
         check(history.indexOf("recent question") < history.indexOf("typed anchor"));
         equal(history.indexOf("typed anchor"), history.lastIndexOf("typed anchor"));
 
+        check(FollowUpContext.askedEarlier("TYPED   PARENT", anchor, issues));
+        check(!FollowUpContext.askedEarlier("typed parent in Java?", anchor, issues));
+        for (FollowUpContext.Source source : FollowUpContext.Source.values()) {
+            String reask = FollowUpContext.pack("TYPED   PARENT", source,
+                    anchor, "", issues, "1", List.of());
+            check(reask.endsWith("TYPED   PARENT"));
+            check(reask.contains("anchor answer"));
+            check(!reask.contains("parent answer"));
+        }
+        check(chain.lastIndexOf("Earlier in this conversation:") == 0);
         NotebookStore.Note note = new NotebookStore.Note("4", "1", 5, "notebook note",
                 List.of(), List.of());
         String notebook = FollowUpContext.pack("Why?", FollowUpContext.Source.NOTEBOOK,

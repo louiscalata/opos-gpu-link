@@ -44,6 +44,26 @@ public final class AnswerGuardTest {
         good("The token `<|im_end|>` marks the end of a message.");
         good("\u00c3gua is a word; \u00c2ngela is a name.");
         good("\ud83d\ude00 A clear answer can contain an emoji. \ud83d\ude80");
+        String sentence = "The configuration stays local while each lane independently prepares its final response.";
+        String other = "A separate setting preserves the original prompt and keeps each recorded answer readable.";
+        bad("ngram_loop", (sentence + " ").repeat(5));
+        bad("ngram_loop", (sentence + "\n" + other + "\n").repeat(4));
+        good((sentence + " ").repeat(3));
+        good((sentence + "\n" + other + "\n").repeat(3));
+        good("```java\n" + "    }\n    return null;\n".repeat(6) + "```");
+        StringBuilder table = new StringBuilder("| Name | Value |\n|---|---|\n");
+        StringBuilder list = new StringBuilder();
+        for (int i = 1; i <= 12; i++) {
+            table.append("| Computer ").append(i).append(" | Value ").append(i * 7).append(" |\n");
+            list.append(i).append(". Install the matching package for computer ").append(i).append(".\n");
+        }
+        good(table.toString());
+        good(list.toString());
+        LaneHealth.Verdict repeated = new LaneHealth().observe("phone", "answer", "done",
+                null, 0, (sentence + " ").repeat(5), "question", true, 0);
+        if (!repeated.garbled || !repeated.retryVisible || repeated.autoRetryDue) {
+            throw new AssertionError("A long repeat should keep the answer with manual Retry");
+        }
         // Only the bounded tail is inspected for shape; an old anomaly is not reclassified.
         good("@".repeat(64) + prose + prose);
         System.out.println("AnswerGuardTest: OK (" + checks + " fixtures)");

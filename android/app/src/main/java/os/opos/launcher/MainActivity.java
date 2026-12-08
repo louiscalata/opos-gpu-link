@@ -1608,6 +1608,7 @@ public final class MainActivity extends Activity {
         float lastTouchY;
         boolean userScrolled, programmaticScroll;
         String lastRenderedState = "";
+        boolean repeatsParentAnswer;
         /** Live line replacing the plain state while the lane streams or thinks. */
         TextView recoveryPrompt;
         LinearLayout titleRow;
@@ -6620,6 +6621,19 @@ public final class MainActivity extends Activity {
         String stateWords = "answering".equals(state) && answerText.isEmpty()
                 ? getString(R.string.thinking)
                 : answerWords(paneName, state, id, answerText, failureCode);
+        if ("done".equals(state) && (!"done".equals(article.lastRenderedState)
+                || !answerText.equals(article.rawAnswer))) {
+            String question = answer.optString("question");
+            article.repeatsParentAnswer = latestFollowUp != null && latestFollowUp.matches(question)
+                    && id.equals(latestRequestIds.get(paneName))
+                    && FollowUpContext.repeatsParentAnswer(latestFollowUp,
+                            historyStore.read(latestFollowUp.parentId()), paneName, answerText);
+        }
+        if ("done".equals(state) && article.repeatsParentAnswer
+                && !laneHealth.garbled(paneName, id) && !"garbled".equals(failureCode)
+                && AnswerGuard.reason(answerText) == null) {
+            stateWords = getString(R.string.follow_up_same_answer);
+        }
         DeviceLayoutPolicy.SnapshotState projection = DeviceLayoutPolicy.snapshotState(
                 cableConnected, pcConnection(snapshot.optJSONObject("gpu")) == Connection.CONNECTED,
                 "paused".equals(state) || !awaitingReplugSnapshot
@@ -7970,10 +7984,17 @@ public final class MainActivity extends Activity {
         if (followUpSource == FollowUpContext.Source.NOTEBOOK) flushPendingNoteSave();
         List<NotebookStore.Note> notes = followUpSource == FollowUpContext.Source.NOTEBOOK
                 ? notebookStore.notes(followUpNotebookId) : Collections.emptyList();
+        List<HistoryStore.Issue> issues = historyStore.list();
+        boolean askedEarlier = FollowUpContext.askedEarlier(typed, followUpAnchor, issues);
         String wire = FollowUpContext.pack(typed, followUpSource, followUpAnchor, followUpPane,
-                historyStore.list(), followUpNotebookId, notes);
-        return sendQuestion(wire, false, compact,
+                issues, followUpNotebookId, notes);
+        boolean sent = sendQuestion(wire, false, compact,
                 new FollowUpSubmission(wire, typed, followUpAnchor.id));
+        if (sent && askedEarlier) {
+            showTextNotice(getWindow(), getString(R.string.follow_up_asked_earlier),
+                    Toast.LENGTH_LONG, false);
+        }
+        return sent;
     }
 
     private void retryFailed() {
@@ -8108,7 +8129,10 @@ public final class MainActivity extends Activity {
             LaneHealth.Verdict verdict = laneHealth.observe(pane, id, answer.optString("state"),
                     answer.optString("error"), answer.optLong("bytes", answer.optString("text").length()),
                     answer.optString("text"), question, laneReady, now);
-            if (!verdict.retryVisible) {
+            PaneViews article = paneViews.get(pane);
+            boolean repeatedAnswer = verdict.status == LaneHealth.Status.DONE && article != null
+                    && id.equals(article.renderedAnswerId) && article.repeatsParentAnswer;
+            if (!verdict.retryVisible && !repeatedAnswer) {
                 positionStoppedRetry(pane, button, false);
                 button.setVisibility(View.GONE);
                 continue;
@@ -8127,7 +8151,6 @@ public final class MainActivity extends Activity {
             setIfChanged(button, getString(verdict.garbled ? R.string.answer_garbled
                     : verdict.status == LaneHealth.Status.STUCK
                     ? R.string.lane_retry_stuck : stopped ? R.string.lane_retry_stopped : R.string.lane_retry));
-            PaneViews article = paneViews.get(pane);
             String model = article == null || article.modelLabel.isEmpty()
                     ? PaneKeys.fallbackLabel(pane) : article.modelLabel;
             int description = verdict.garbled ? R.string.lane_retry_description_garbled

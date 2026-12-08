@@ -470,6 +470,9 @@
     <string name="answer_comparison_byline_untimed">%1$s · %2$s</string>
     <string name="launcher_app_name">GPU Link</string>
     <string name="follow_up">Follow up</string>
+    <string name="follow_up_asked_earlier">Asked earlier in this thread</string>
+    <string name="follow_up_same_answer">Same as the previous answer</string>
+    <string name="follow_up_recent_turns">Sent with recent turns</string>
     <string name="follow_up_chain">This chain</string>
     <string name="follow_up_history">Recent History</string>
     <string name="follow_up_notebook">Notebook: %1$s</string>

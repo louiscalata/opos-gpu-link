@@ -11,7 +11,6 @@ import java.util.Set;
 
 final class FollowUpContext {
     private static final int MAX_BYTES = 4096;
-    private static final int MAX_CHAIN = 8;
     private static final String HEADER = "Earlier in this conversation:\n";
     private static final String QUESTION = "\n\nQuestion:\n";
 
@@ -30,19 +29,20 @@ final class FollowUpContext {
         if (budget <= 0) return question;
 
         List<Entry> entries = new ArrayList<>();
-        Map<String, HistoryStore.Issue> byId = new HashMap<>();
-        for (HistoryStore.Issue issue : issues) byId.putIfAbsent(issue.id, issue);
-        byId.put(anchor.id, anchor);
+        Map<String, HistoryStore.Issue> byId = index(anchor, issues);
+        List<HistoryStore.Issue> chain = LoopGuard.dedupeTurns(anchor, byId);
+        Set<String> repeated = new HashSet<>();
+        for (HistoryStore.Issue turn : chain) {
+            if (LoopGuard.sameQuestion(question, turn.question)) repeated.add(turn.id);
+        }
         if (source == Source.CHAIN) {
-            Set<String> visited = new HashSet<>();
-            HistoryStore.Issue turn = anchor;
-            while (turn != null && visited.size() < MAX_CHAIN && visited.add(turn.id)) {
-                addTurn(entries, turn, pane);
-                turn = byId.get(turn.parentId);
+            for (HistoryStore.Issue turn : chain) {
+                if (!repeated.contains(turn.id)) addTurn(entries, turn, pane);
             }
         } else {
             for (HistoryStore.Issue issue : byId.values()) {
-                if (source == Source.HISTORY || issue.notebookId.equals(notebookId)) {
+                if (!repeated.contains(issue.id)
+                        && (source == Source.HISTORY || issue.notebookId.equals(notebookId))) {
                     addTurn(entries, issue, pane);
                 }
             }
@@ -83,6 +83,32 @@ final class FollowUpContext {
             if (answerEnd < entry.text().length()) break;
         }
         return context.length() == 0 ? question : HEADER + context + QUESTION + question;
+    }
+
+    static boolean askedEarlier(String question, HistoryStore.Issue anchor, List<HistoryStore.Issue> issues) {
+        for (HistoryStore.Issue turn : LoopGuard.dedupeTurns(anchor, index(anchor, issues))) {
+            if (LoopGuard.sameQuestion(question, turn.question)) return true;
+        }
+        return false;
+    }
+
+    private static Map<String, HistoryStore.Issue> index(HistoryStore.Issue anchor,
+                                                        List<HistoryStore.Issue> issues) {
+        Map<String, HistoryStore.Issue> byId = new HashMap<>();
+        for (HistoryStore.Issue issue : issues) byId.putIfAbsent(issue.id, issue);
+        byId.put(anchor.id, anchor);
+        return byId;
+    }
+
+    static boolean repeatsParentAnswer(FollowUpSubmission followUp, HistoryStore.Issue parent,
+                                       String pane, String answer) {
+        if (parent == null) return false;
+        for (HistoryStore.Lane lane : parent.lanes) {
+            if (lane.pane.equals(pane) && done(lane)) {
+                return LoopGuard.sameAnswer(followUp.typed(), parent.question, answer, lane.text);
+            }
+        }
+        return false;
     }
 
     private static void addTurn(List<Entry> entries, HistoryStore.Issue issue, String pane) {
