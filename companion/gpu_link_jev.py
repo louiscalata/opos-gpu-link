@@ -1,11 +1,16 @@
 """Standalone Jev checks and a CLI for evaluating saved questions and answers."""
 
 import argparse
+import http.client
+import io
 import json
 import os
+import socket
 import ssl
 import stat
+import threading
 import time
+from concurrent.futures import Future
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -114,10 +119,105 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def _urllib_transport(request, timeout):
-    opener = build_opener(_NoRedirect, HTTPSHandler(context=ssl.create_default_context()))
+def _time_left(deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError
+    return remaining
+
+
+class _DeadlineReader(io.RawIOBase):
+    """Keep buffered HTTP parsing within the deadline on each raw read."""
+
+    def __init__(self, sock, deadline):
+        self.sock = sock
+        self.deadline = deadline
+        self.stream = sock.makefile("rb", buffering=0)
+
+    def makefile(self, mode):
+        return io.BufferedReader(self)
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        self.sock.settimeout(_time_left(self.deadline))
+        count = self.stream.readinto(buffer)
+        _time_left(self.deadline)
+        return count
+
+    def close(self):
+        self.stream.close()
+        super().close()
+
+
+class _DeadlineHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, host, *, deadline, **kwargs):
+        super().__init__(host, **kwargs)
+        self.deadline = deadline
+        self._create_connection = self._connect_socket
+        self.response_class = lambda sock, **kw: http.client.HTTPResponse(_DeadlineReader(sock, deadline), **kw)
+
+    def _connect_socket(self, address, _timeout, source_address):
+        resolved = Future()
+
+        def resolve():
+            try:
+                _time_left(self.deadline)
+                resolved.set_result(socket.getaddrinfo(*address, 0, socket.SOCK_STREAM))
+            except Exception as error:
+                resolved.set_exception(error)
+
+        # System DNS is blocking and has no per-lookup timeout. Only resolution runs off-thread.
+        _time_left(self.deadline)
+        threading.Thread(target=resolve, daemon=True).start()
+        addresses = resolved.result(timeout=_time_left(self.deadline))
+        last_error = OSError("No addresses for Jev")
+        for family, kind, protocol, _, target in addresses:
+            sock = None
+            try:
+                remaining = _time_left(self.deadline)
+                sock = socket.socket(family, kind, protocol)
+                sock.settimeout(remaining)
+                if source_address:
+                    sock.bind(source_address)
+                sock.connect(target)
+                sock.settimeout(_time_left(self.deadline))
+                return sock
+            except OSError as error:
+                last_error = error
+                if sock is not None:
+                    sock.close()
+        _time_left(self.deadline)
+        raise last_error
+
+    def _tunnel(self):
+        super()._tunnel()
+        self.sock.settimeout(_time_left(self.deadline))
+
+    def connect(self):
+        super().connect()
+        self.sock.settimeout(_time_left(self.deadline))
+
+    def send(self, data):
+        if self.sock is not None:
+            self.sock.settimeout(_time_left(self.deadline))
+        super().send(data)
+
+
+class _DeadlineHTTPSHandler(HTTPSHandler):
+    def __init__(self, deadline):
+        super().__init__(context=ssl.create_default_context())
+        self.deadline = deadline
+
+    def https_open(self, request):
+        return self.do_open(_DeadlineHTTPSConnection, request, deadline=self.deadline, context=self._context)
+
+
+def _urllib_transport(request, deadline):
+    opener = build_opener(_NoRedirect, _DeadlineHTTPSHandler(deadline))
     try:
-        with opener.open(request, timeout=timeout) as response:
+        with opener.open(request, timeout=_time_left(deadline)) as response:
             body = response.read(MAX_RESPONSE_BYTES + 1)
             return response.status, body
     except HTTPError as error:
@@ -163,10 +263,11 @@ def _exchange(request, questions, transport, deadline, stop):
     for attempt in range(2):
         if stop is not None and stop.is_set():
             return Unchecked("stopped")
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return Unchecked("slow")
-        status, body = transport(request, remaining)
+        remaining = _time_left(deadline)
+        if transport is None:
+            status, body = _urllib_transport(request, deadline)
+        else:
+            status, body = transport(request, remaining)
         if stop is not None and stop.is_set():
             return Unchecked("stopped")
         if time.monotonic() >= deadline:
@@ -178,15 +279,15 @@ def _exchange(request, questions, transport, deadline, stop):
     return Unchecked("error")
 
 
-def call(state, questions, transport=_urllib_transport, timeout=CALL_SECONDS, stop=None):
+def call(state, questions, transport=None, timeout=CALL_SECONDS, stop=None):
     """Check one batch. A transport accepts (urllib Request, seconds) and returns (status, body)."""
     try:
         if stop is not None and stop.is_set():
             return Unchecked("stopped")
+        deadline = time.monotonic() + min(timeout, CALL_SECONDS)
         key = load_key()
         if isinstance(key, Unchecked):
             return key
-        deadline = time.monotonic() + min(timeout, CALL_SECONDS)
         body = json.dumps({"model": MODEL, "state": state, "questions": questions}, allow_nan=False).encode()
         request = Request(ENDPOINT, data=body, headers={
             "Authorization": f"Bearer {key.value}", "Content-Type": "application/json",
@@ -250,7 +351,7 @@ class Budget:
         self.remaining = seconds
         self._clock = clock
 
-    def call(self, state, questions, transport=_urllib_transport, timeout=CALL_SECONDS, stop=None):
+    def call(self, state, questions, transport=None, timeout=CALL_SECONDS, stop=None):
         started = self._clock()
         try:
             if stop is not None and stop.is_set():

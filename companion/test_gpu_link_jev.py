@@ -1,7 +1,9 @@
+import http.client
 import io
 import json
 import logging
 import os
+import socket
 import ssl
 import threading
 import unittest
@@ -11,7 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.error import URLError
-from urllib.request import HTTPSHandler, build_opener
+from urllib.request import ProxyHandler, build_opener
 from urllib.response import addinfourl
 
 from companion import gpu_link_jev as jev
@@ -36,6 +38,10 @@ def post_answers(correct=0.8, repetitive=0.1):
 
 def reply(answers, model="jev-1.14.0"):
     return 200, json.dumps({"model": model, "answers": answers}).encode()
+
+
+def offline_opener(*handlers):
+    return build_opener(ProxyHandler({}), *handlers)
 
 
 class FakeTransport:
@@ -138,24 +144,125 @@ class ClientTests(unittest.TestCase):
     def test_default_transport_refuses_redirect(self):
         requests = []
 
-        class FakeHTTPSHandler(HTTPSHandler):
-            def https_open(self, request):
-                requests.append(request.full_url)
-                headers = Message()
-                headers["Location"] = "https://example.invalid/redirect"
-                response = addinfourl(io.BytesIO(b""), headers, request.full_url, 302)
-                response.msg = "Found"
-                return response
+        def https_open(handler, request):
+            self.assertTrue(handler._context.check_hostname)
+            self.assertEqual(handler._context.verify_mode, ssl.CERT_REQUIRED)
+            requests.append(request.full_url)
+            headers = Message()
+            headers["Location"] = "https://example.invalid/redirect"
+            response = addinfourl(io.BytesIO(b""), headers, request.full_url, 302)
+            response.msg = "Found"
+            return response
 
         with (
-            patch.object(jev, "HTTPSHandler", side_effect=FakeHTTPSHandler) as https_handler,
-            patch.object(jev, "build_opener", wraps=build_opener),
+            patch.object(jev._DeadlineHTTPSHandler, "https_open", https_open),
+            patch.object(jev, "build_opener", side_effect=offline_opener),
         ):
             self.assertEqual(jev.call({}, jev.pre_questions()), jev.Unchecked("error"))
-        tls = https_handler.call_args.kwargs["context"]
-        self.assertTrue(tls.check_hostname)
-        self.assertEqual(tls.verify_mode, ssl.CERT_REQUIRED)
         self.assertEqual(requests, [jev.ENDPOINT])
+
+    def test_default_transport_stops_trickling_body_at_call_and_budget_deadlines(self):
+        for prior_checks, limit in (((), 10), ((9, 9, 9, 9, 7), 2)):
+            with self.subTest(prior_checks=prior_checks):
+                self.check_trickling_body(prior_checks, limit)
+
+    def check_trickling_body(self, prior_checks, limit):
+        now = 0.0
+        reads = 0
+        _, body = reply(pre_answers())
+        headers = f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n\r\n".encode()
+
+        class Wire(io.RawIOBase):
+            def readable(self):
+                return True
+
+            def readinto(self, buffer):
+                nonlocal now, reads
+                if reads == 0:
+                    chunk = headers
+                else:
+                    now += min(1, sock.timeout)
+                    if sock.timeout <= 1:
+                        raise TimeoutError
+                    chunk = body[reads - 1:reads]
+                reads += 1
+                buffer[:len(chunk)] = chunk
+                return len(chunk)
+
+        wire = Wire()
+
+        class FakeSocket:
+            def settimeout(self, timeout):
+                self.timeout = timeout
+
+            def makefile(self, mode, buffering=None):
+                return wire if buffering == 0 else io.BufferedReader(wire)
+
+            def sendall(self, data):
+                pass
+
+            def close(self):
+                pass
+
+        sock = FakeSocket()
+
+        def connect(connection):
+            connection.sock = sock
+            sock.settimeout(connection.timeout)
+
+        with (
+            patch.object(jev, "build_opener", side_effect=offline_opener),
+            patch.object(jev.time, "monotonic", side_effect=lambda: now),
+            patch.object(http.client.HTTPSConnection, "connect", connect),
+        ):
+            budget = jev.Budget(clock=jev.time.monotonic)
+            for duration in prior_checks:
+                def prior_call(request, timeout, duration=duration):
+                    nonlocal now
+                    now += duration
+                    return reply(pre_answers())
+
+                self.assertIsInstance(budget.call({}, jev.pre_questions(), prior_call), jev.Checked)
+            self.assertEqual(budget.call({}, jev.pre_questions()), jev.Unchecked("slow"))
+            self.assertEqual(now, sum(prior_checks) + limit)
+            self.assertEqual(budget.remaining, 45 - sum(prior_checks) - limit)
+        self.assertTrue(wire.closed)
+
+    def test_default_transport_shares_deadline_across_address_attempts(self):
+        now = 0.0
+        timeouts = []
+        closed = []
+        addresses = [
+            (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (address, 443))
+            for address in ("192.0.2.1", "192.0.2.2", "192.0.2.3")
+        ]
+
+        class FakeSocket:
+            def settimeout(self, timeout):
+                self.timeout = timeout
+
+            def connect(self, address):
+                nonlocal now
+                timeouts.append(self.timeout)
+                now += min(6, self.timeout)
+                if self.timeout <= 6:
+                    raise TimeoutError
+                raise ConnectionRefusedError
+
+            def close(self):
+                closed.append(self)
+
+        with (
+            patch.object(jev, "build_opener", side_effect=offline_opener),
+            patch.object(jev.time, "monotonic", side_effect=lambda: now),
+            patch.object(jev.socket, "getaddrinfo", return_value=addresses),
+            patch.object(jev.socket, "socket", side_effect=lambda *_: FakeSocket()) as sockets,
+        ):
+            self.assertEqual(jev.call({}, jev.pre_questions()), jev.Unchecked("slow"))
+        self.assertEqual(timeouts, [10, 4])
+        self.assertEqual(now, 10)
+        self.assertEqual(len(closed), 2)
+        self.assertEqual(sockets.call_count, 2)
 
     def test_bad_model_or_answers_are_rejected(self):
         for response in (
