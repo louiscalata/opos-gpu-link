@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +16,7 @@ public final class TurnMemoryTest {
         try {
             acceptAndComplete(root.resolve("accept"));
             overlappingTurns(root.resolve("overlap"));
+            restoreLegacyTurn(root.resolve("legacy"));
             scopesAndBudget(root.resolve("scopes"));
             clearAndEvict(root.resolve("evict"));
         } finally {
@@ -79,8 +81,8 @@ public final class TurnMemoryTest {
     private static void overlappingTurns(Path directory) throws IOException {
         TurnStore store = new TurnStore(directory.toFile());
         TurnMemory memory = new TurnMemory(store, List.of());
-        TurnCompletions completions = new TurnCompletions();
-        String first = "How do satellites move?";
+        String typedFirst = "How do satellites move?";
+        String first = "Earlier in this conversation:\nSpace flight\n\nQuestion:\n" + typedFirst;
         String second = "How do I draw an orbit?";
         List<String> panes = List.of("phone", "gpu");
         LaneSelection selection = new LaneSelection(new LaneSelection.Store() {
@@ -90,10 +92,10 @@ public final class TurnMemoryTest {
         });
         Map<String, Boolean> ready = Map.of("phone", true, "gpu", true);
         equal(panes, selection.planSend(panes, ready, true, false, pane -> true).panes());
-        memory.accepted(1, "first", first, "", "", panes);
-        completions.bind(1, first, Map.of("phone", "phone-1", "gpu", "gpu-1"));
-        completions.record(memory, Map.of("phone", done("phone-1", first, "They orbit Earth."),
-                "gpu", new TurnCompletions.Answer("gpu-1", first, null)));
+        memory.accepted(1, "first", typedFirst, "", "", panes, first, Map.of("phone", "phone-1"));
+        memory.bindAnswers(1, first, Map.of("gpu", "gpu-1"));
+        memory.recordCompletions(Map.of("phone", done("phone-1", first, "They orbit Earth."),
+                "gpu", new TurnMemory.Answer("gpu-1", first, null)));
         equal("They orbit Earth.", store.get("1").lanes.get("phone").text);
         equal("pending", store.get("1").lanes.get("gpu").state);
 
@@ -102,25 +104,52 @@ public final class TurnMemoryTest {
         List<String> next = selection.planSend(panes, ready, true, false,
                 pane -> !open.containsKey(pane)).panes();
         equal(List.of("phone"), next);
-        memory.accepted(2, "second", second, "", "", next);
-        completions.bind(2, second, Map.of("phone", "phone-2"));
-        completions.record(memory, Map.of("gpu", done("wrong-id", first, "Unrelated answer.")));
-        completions.record(memory, Map.of("gpu", done("gpu-1", second, "Wrong question.")));
+        memory.accepted(2, "second", second, "", "", next, second, Map.of("phone", "phone-2"));
+
+        store = new TurnStore(directory.toFile());
+        memory = new TurnMemory(store, List.of());
+        memory.recordCompletions(Map.of("gpu", done("wrong-id", first, "Unrelated answer.")));
+        memory.recordCompletions(Map.of("gpu", done("gpu-1", typedFirst, "Wrong wire question.")));
+        memory.recordCompletions(Map.of("phone", done("gpu-1", first, "Wrong pane.")));
         equal("pending", store.get("1").lanes.get("gpu").state);
 
-        completions.record(memory, Map.of("gpu", done("gpu-1", first, "A polar orbit crosses the poles.")));
+        memory.recordCompletions(Map.of("gpu", done("gpu-1", first, "A polar orbit crosses the poles.")));
         equal("done", store.get("1").lanes.get("gpu").state);
         equal("pending", store.get("2").lanes.get("phone").state);
-        completions.record(memory, Map.of("phone", done("phone-2", second, "Draw an ellipse.")));
-        completions.record(memory, Map.of("gpu", done("gpu-1", first, "Duplicate terminal snapshot.")));
+        memory.recordCompletions(Map.of("phone", done("phone-2", second, "Draw an ellipse.")));
+        memory = new TurnMemory(directory.toFile(), List.of());
+        memory.bindAnswers(2, second, Map.of("phone", "phone-2"));
+        memory.recordCompletions(Map.of("gpu", done("gpu-1", first, "Duplicate terminal snapshot."),
+                "phone", done("phone-2", second, "Duplicate latest snapshot.")));
         TurnStore reopened = new TurnStore(directory.toFile());
+        equal("They orbit Earth.", reopened.get("1").lanes.get("phone").text);
         equal("A polar orbit crosses the poles.", reopened.get("1").lanes.get("gpu").text);
         equal("Draw an ellipse.", reopened.get("2").lanes.get("phone").text);
         equal(null, reopened.get("2").lanes.get("gpu"));
     }
 
-    private static TurnCompletions.Answer done(String id, String question, String answer) {
-        return new TurnCompletions.Answer(id, question, TurnMemory.terminalLane("done", answer, false));
+    private static void restoreLegacyTurn(Path directory) throws IOException {
+        Files.createDirectories(directory);
+        // A pending GPU turn written by the version-one store.
+        Files.write(directory.resolve("6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b.turn"),
+                Base64.getDecoder().decode("AAAAAQAAAAAAAAABAAAAATEAAAAFYXNrLTEAAAARQSBsZWdhY3kg"
+                        + "cXVlc3Rpb24AAAAAAAAAAAAAAAEAAAADZ3B1AAAAB3BlbmRpbmcAAAAAx7KL1Q=="));
+        String question = "A legacy question";
+        TurnMemory memory = new TurnMemory(directory.toFile(), List.of());
+        memory.bindAnswers(1, question, Map.of("gpu", "legacy-gpu"));
+        memory.recordCompletions(Map.of("gpu", done("legacy-gpu", question, "Original answer.")));
+        memory.bindAnswers(1, question, Map.of("gpu", "retry-gpu"));
+
+        TurnStore reopened = new TurnStore(directory.toFile());
+        memory = new TurnMemory(reopened, List.of());
+        equal(question, reopened.get("1").question);
+        equal("Original answer.", reopened.get("1").lanes.get("gpu").text);
+        memory.recordCompletions(Map.of("gpu", done("retry-gpu", question, "Retried answer.")));
+        equal("Retried answer.", reopened.get("1").lanes.get("gpu").text);
+    }
+
+    private static TurnMemory.Answer done(String id, String question, String answer) {
+        return new TurnMemory.Answer(id, question, TurnMemory.terminalLane("done", answer, false));
     }
 
     private static void scopesAndBudget(Path directory) throws IOException {
@@ -183,8 +212,9 @@ public final class TurnMemoryTest {
         memory.completed(3, Map.of("phone", new TurnStore.Lane("done", "Quartz can include amethyst.")));
         contains(pack(memory, question, FollowUpContext.Source.HISTORY, anchor, "", "", List.of()),
                 "Quartz can include amethyst.");
+        memory.bindAnswers(3, "Quartz", Map.of("phone", "phone-3"));
         memory.clear();
-        memory.completed(3, Map.of("phone", new TurnStore.Lane("done", "Late amethyst answer.")));
+        memory.recordCompletions(Map.of("phone", done("phone-3", "Quartz", "Late amethyst answer.")));
         check(store.list().isEmpty());
         String expected = FollowUpContext.pack(question, FollowUpContext.Source.HISTORY, anchor, "", List.of(),
                 "", List.of());

@@ -2,6 +2,7 @@ package os.opos.launcher;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -12,6 +13,8 @@ import java.util.function.Predicate;
 
 /** Owns the on-device turn log and its index on a single worker. */
 final class TurnMemory {
+    record Answer(String id, String question, TurnStore.Lane lane) {}
+
     interface Write {
         void apply(TurnMemory memory) throws IOException;
     }
@@ -31,14 +34,47 @@ final class TurnMemory {
 
     void accepted(long askedAtMs, String requestId, String typedQuestion, String notebookId,
                   String parentId, List<String> panes) throws IOException {
+        accepted(askedAtMs, requestId, typedQuestion, notebookId, parentId, panes, "", Collections.emptyMap());
+    }
+
+    void accepted(long askedAtMs, String requestId, String typedQuestion, String notebookId,
+                  String parentId, List<String> panes, String wireQuestion,
+                  Map<String, String> answerIds) throws IOException {
         Map<String, TurnStore.Lane> lanes = new LinkedHashMap<>();
-        for (String pane : panes) lanes.put(pane, new TurnStore.Lane("pending", ""));
+        for (String pane : panes) {
+            String answerId = answerIds.getOrDefault(pane, "");
+            lanes.put(pane, new TurnStore.Lane("pending", "", answerId, !answerId.isEmpty()));
+        }
         String id = Long.toString(askedAtMs);
         try {
-            store.recordAccepted(new TurnStore.Turn(id, requestId, askedAtMs, typedQuestion,
-                    notebookId, parentId, lanes));
+            if (store.get(id) == null) {
+                store.recordAccepted(new TurnStore.Turn(id, requestId, askedAtMs, typedQuestion,
+                        notebookId, parentId, lanes, answerIds.isEmpty() ? "" : wireQuestion));
+            } else {
+                store.bindAnswers(id, wireQuestion, answerIds);
+            }
         } finally {
             search.sync(store);
+        }
+    }
+
+    void bindAnswers(long askedAtMs, String wireQuestion, Map<String, String> answerIds) throws IOException {
+        String id = Long.toString(askedAtMs);
+        TurnStore.Turn before = store.get(id);
+        try {
+            store.bindAnswers(id, wireQuestion, answerIds);
+        } finally {
+            if (store.get(id) != before) search.sync(store);
+        }
+    }
+
+    void recordCompletions(Map<String, Answer> answers) throws IOException {
+        for (Map.Entry<String, Answer> entry : answers.entrySet()) {
+            String pane = entry.getKey();
+            Answer answer = entry.getValue();
+            TurnStore.Turn turn = store.awaitingAnswer(pane, answer.id());
+            if (turn == null || !turn.wireQuestion.equals(answer.question()) || answer.lane() == null) continue;
+            completed(turn.askedAtMs, Collections.singletonMap(pane, answer.lane()));
         }
     }
 

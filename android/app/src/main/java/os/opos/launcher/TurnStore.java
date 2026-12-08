@@ -30,27 +30,39 @@ import java.util.zip.CRC32;
 final class TurnStore {
     static final int MAX_TURNS = 5_000;
     static final int MAX_BYTES = 20 * 1024 * 1024;
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
     private static final String HISTORY_IMPORTED = "history-imported-v1";
     private static final String RECORD_SUFFIX = ".turn";
     private static final String TEMP_PREFIX = "turn-write-";
 
     static final class Lane {
-        final String state, text;
+        final String state, text, answerId;
+        final boolean awaitingAnswer;
 
         Lane(String state, String text) {
+            this(state, text, "", false);
+        }
+
+        Lane(String state, String text, String answerId, boolean awaitingAnswer) {
             this.state = Objects.requireNonNull(state);
             this.text = Objects.requireNonNull(text);
+            this.answerId = answerId;
+            this.awaitingAnswer = awaitingAnswer;
         }
     }
 
     static final class Turn {
-        final String id, requestId, question, notebookId, parentId;
+        final String id, requestId, question, notebookId, parentId, wireQuestion;
         final long askedAtMs;
         final Map<String, Lane> lanes;
 
         Turn(String id, String requestId, long askedAtMs, String question,
              String notebookId, String parentId, Map<String, Lane> lanes) {
+            this(id, requestId, askedAtMs, question, notebookId, parentId, lanes, "");
+        }
+
+        Turn(String id, String requestId, long askedAtMs, String question,
+             String notebookId, String parentId, Map<String, Lane> lanes, String wireQuestion) {
             if (id.isEmpty()) throw new IllegalArgumentException("Empty turn ID");
             this.id = id;
             this.requestId = Objects.requireNonNull(requestId);
@@ -59,8 +71,11 @@ final class TurnStore {
             this.notebookId = Objects.requireNonNull(notebookId);
             this.parentId = Objects.requireNonNull(parentId);
             this.lanes = Collections.unmodifiableMap(new LinkedHashMap<>(lanes));
+            this.wireQuestion = wireQuestion;
         }
     }
+
+    private record AnswerKey(String pane, String id) {}
 
     private static final class Record {
         final Turn turn;
@@ -77,6 +92,7 @@ final class TurnStore {
     private final Path directory;
     private final int maxTurns, maxBytes;
     private final Map<String, Record> records = new HashMap<>();
+    private final Map<AnswerKey, String> awaitingAnswers = new HashMap<>();
     private final TreeSet<Record> byAge = new TreeSet<>(Comparator
             .comparingLong((Record record) -> record.turn.askedAtMs)
             .thenComparing(record -> record.turn.id));
@@ -126,15 +142,41 @@ final class TurnStore {
         prune();
     }
 
+    Turn awaitingAnswer(String pane, String answerId) {
+        return get(awaitingAnswers.get(new AnswerKey(pane, answerId)));
+    }
+
+    void bindAnswers(String id, String wireQuestion, Map<String, String> answerIds) throws IOException {
+        Turn turn = get(id);
+        if (turn == null) return;
+        Map<String, Lane> lanes = new LinkedHashMap<>(turn.lanes);
+        for (Map.Entry<String, String> entry : answerIds.entrySet()) {
+            Lane lane = lanes.get(entry.getKey());
+            String answerId = entry.getValue();
+            if (lane == null || answerId.isEmpty() || answerId.equals(lane.answerId)) continue;
+            lanes.put(entry.getKey(), new Lane(lane.state, lane.text, answerId, true));
+        }
+        if (!lanes.equals(turn.lanes)) {
+            write(new Turn(id, turn.requestId, turn.askedAtMs, turn.question,
+                    turn.notebookId, turn.parentId, lanes, turn.wireQuestion.isEmpty()
+                            ? wireQuestion : turn.wireQuestion));
+            prune();
+        }
+    }
+
     void updateLane(String id, String laneId, Lane lane) throws IOException {
         Turn turn = get(id);
         if (turn != null) {
             Lane previous = turn.lanes.get(laneId);
-            if (previous == null || !previous.state.equals(lane.state) || !previous.text.equals(lane.text)) {
+            if (previous == null || previous.awaitingAnswer
+                    || !previous.state.equals(lane.state) || !previous.text.equals(lane.text)) {
                 Map<String, Lane> lanes = new LinkedHashMap<>(turn.lanes);
-                lanes.put(laneId, lane);
+                lanes.put(laneId, previous == null ? lane
+                        : new Lane(lane.state, lane.text, previous.answerId, false));
+                String wireQuestion = lanes.values().stream().anyMatch(value -> value.awaitingAnswer)
+                        ? turn.wireQuestion : "";
                 write(new Turn(id, turn.requestId, turn.askedAtMs, turn.question,
-                        turn.notebookId, turn.parentId, lanes));
+                        turn.notebookId, turn.parentId, lanes, wireQuestion));
             }
         }
         prune();
@@ -158,7 +200,7 @@ final class TurnStore {
         for (Turn turn : list()) {
             if (turn.notebookId.equals(notebookId) && !notebookId.isEmpty()) {
                 write(new Turn(turn.id, turn.requestId, turn.askedAtMs, turn.question,
-                        "", turn.parentId, turn.lanes));
+                        "", turn.parentId, turn.lanes, turn.wireQuestion));
             }
         }
         prune();
@@ -184,7 +226,11 @@ final class TurnStore {
         if (previous != null) {
             byAge.remove(previous);
             bytes -= previous.bytes;
+            removeAnswerBindings(previous.turn);
         }
+        record.turn.lanes.forEach((pane, lane) -> {
+            if (lane.awaitingAnswer) awaitingAnswers.put(new AnswerKey(pane, lane.answerId), record.turn.id);
+        });
         byAge.add(record);
         bytes += record.bytes;
     }
@@ -198,7 +244,14 @@ final class TurnStore {
         Files.deleteIfExists(oldest.path);
         byAge.pollFirst();
         records.remove(oldest.turn.id);
+        removeAnswerBindings(oldest.turn);
         bytes -= oldest.bytes;
+    }
+
+    private void removeAnswerBindings(Turn turn) {
+        turn.lanes.forEach((pane, lane) -> {
+            if (lane.awaitingAnswer) awaitingAnswers.remove(new AnswerKey(pane, lane.answerId), turn.id);
+        });
     }
 
     private byte[] readRecord(Path path) throws IOException {
@@ -264,11 +317,14 @@ final class TurnStore {
         writeString(out, turn.question);
         writeString(out, turn.notebookId);
         writeString(out, turn.parentId);
+        writeString(out, turn.wireQuestion);
         out.writeInt(turn.lanes.size());
         for (Map.Entry<String, Lane> entry : turn.lanes.entrySet()) {
             writeString(out, entry.getKey());
             writeString(out, entry.getValue().state);
             writeString(out, entry.getValue().text);
+            writeString(out, entry.getValue().answerId);
+            out.writeBoolean(entry.getValue().awaitingAnswer);
         }
         CRC32 checksum = new CRC32();
         checksum.update(buffer.toByteArray());
@@ -282,21 +338,28 @@ final class TurnStore {
         CRC32 checksum = new CRC32();
         checksum.update(data, 0, payloadSize);
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(data))) {
-            if (in.readInt() != VERSION) return null;
+            int version = in.readInt();
+            if (version != 1 && version != VERSION) return null;
             long askedAtMs = in.readLong();
             String id = readString(in);
             String requestId = readString(in);
             String question = readString(in);
             String notebookId = readString(in);
             String parentId = readString(in);
+            String wireQuestion = version == 1 ? "" : readString(in);
             int count = in.readInt();
             if (count < 0 || count > in.available() / (3 * Integer.BYTES)) return null;
             Map<String, Lane> lanes = new LinkedHashMap<>();
             for (int i = 0; i < count; i++) {
-                if (lanes.put(readString(in), new Lane(readString(in), readString(in))) != null) return null;
+                String pane = readString(in);
+                String state = readString(in);
+                String text = readString(in);
+                Lane lane = version == 1 ? new Lane(state, text)
+                        : new Lane(state, text, readString(in), in.readBoolean());
+                if (lanes.put(pane, lane) != null) return null;
             }
             if (in.available() != Integer.BYTES || in.readInt() != (int) checksum.getValue()) return null;
-            return new Turn(id, requestId, askedAtMs, question, notebookId, parentId, lanes);
+            return new Turn(id, requestId, askedAtMs, question, notebookId, parentId, lanes, wireQuestion);
         } catch (IOException | IllegalArgumentException e) {
             return null;
         }

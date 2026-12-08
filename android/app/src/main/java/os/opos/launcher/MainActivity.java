@@ -149,7 +149,6 @@ public final class MainActivity extends Activity {
     /** Admitted answer actions outlive a rebuilt activity; only this worker uses SEND_CLIENT. */
     private static final ExecutorService ANSWER_NETWORK = Executors.newSingleThreadExecutor();
     private static final ExecutorService TURN_MEMORY_IO = Executors.newSingleThreadExecutor();
-    private static final TurnCompletions TURN_COMPLETIONS = new TurnCompletions();
     private static final FollowUpPreparation FOLLOW_UP_PREPARATION = new FollowUpPreparation(
             TURN_MEMORY_IO, new Handler(Looper.getMainLooper())::post);
     private static TurnMemory turnMemory;
@@ -6024,21 +6023,21 @@ public final class MainActivity extends Activity {
         if (askedAtMs <= 0 || ids.isEmpty()) return;
         String wire = lastSubmittedQuestion;
         Map<String, String> bound = new HashMap<>(ids);
-        TURN_MEMORY_IO.execute(() -> TURN_COMPLETIONS.bind(askedAtMs, wire, bound));
+        writeTurnMemory(memory -> memory.bindAnswers(askedAtMs, wire, bound));
     }
 
     private void recordTurnCompletions(JSONObject data) {
-        Map<String, TurnCompletions.Answer> finished = new LinkedHashMap<>();
+        Map<String, TurnMemory.Answer> finished = new LinkedHashMap<>();
         for (String pane : PaneKeys.knownPanes()) {
             JSONObject answer = answerOf(data, pane);
             if (answer == null) continue;
             TurnStore.Lane lane = TurnMemory.terminalLane(answer.optString("state"),
                     answer.optString("text"),
                     "garbled".equals(answer.optString("error", answer.optString("code"))));
-            if (lane != null) finished.put(pane, new TurnCompletions.Answer(answer.optString("id"),
+            if (lane != null) finished.put(pane, new TurnMemory.Answer(answer.optString("id"),
                     answer.optString("question"), lane));
         }
-        if (!finished.isEmpty()) writeTurnMemory(memory -> TURN_COMPLETIONS.record(memory, finished));
+        if (!finished.isEmpty()) writeTurnMemory(memory -> memory.recordCompletions(finished));
     }
 
     private static void writeFollowUp(SharedPreferences.Editor editor, String slot,
@@ -9400,8 +9399,7 @@ public final class MainActivity extends Activity {
         String notebookId = notebookStore.hasNotebookId(latestNotebookId) ? latestNotebookId : "";
         String parentId = latestParentId();
         writeTurnMemory(memory -> memory.accepted(submittedAtWallMs, requestId, typed,
-                notebookId, parentId, acceptedPanes));
-        bindTurnAnswers(bound);
+                notebookId, parentId, acceptedPanes, sentQuestion, bound));
         recordTurnCompletions(updated);
         saveLatestRequest();
     }
@@ -10531,7 +10529,6 @@ public final class MainActivity extends Activity {
                             ? Long.toString(latestRequestAtWallMs) : "";
                     suppressedIssueId = historyStore.contains(currentId) ? currentId : "";
                     historyStore.clear(suppressedIssueId);
-                    TURN_MEMORY_IO.execute(TURN_COMPLETIONS::clear);
                     writeTurnMemory(TurnMemory::clear);
                     fillHistoryRows();
                     fillFoldHistory();
