@@ -81,7 +81,7 @@
     }
   },
   "two_phones": {
-    "value": "Two physical phones had only a brief rehearsal.",
+    "value": "Two physical phones had only a brief rehearsal; simultaneous answers are unverified.",
     "source": "README.md:118",
     "checks": {
       "site/faq.html": "{value}",
