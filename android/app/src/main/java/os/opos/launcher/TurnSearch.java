@@ -99,12 +99,10 @@ final class TurnSearch {
             Map<Document, Integer> posting = postings.get(term);
             if (posting == null) continue;
             int frequency = posting.size();
-            double idf = Math.log1p((size - frequency + 0.5) / (frequency + 0.5));
+            double idf = inverseDocumentFrequency(size, frequency);
             for (Map.Entry<Document, Integer> hit : posting.entrySet()) {
                 Document document = hit.getKey();
-                double normalization = K1 * (1 - B + B * document.length / averageLength);
-                int occurrences = hit.getValue();
-                double score = idf * occurrences * (K1 + 1) / (occurrences + normalization);
+                double score = termScore(idf, hit.getValue(), document.length, averageLength);
                 scores.merge(document, score, Double::sum);
             }
         }
@@ -119,7 +117,16 @@ final class TurnSearch {
         return new ArrayList<>(matches.subList(0, Math.min(limit, matches.size())));
     }
 
-    private static int countTerms(String text, Map<String, Integer> terms) {
+    static double inverseDocumentFrequency(int documentCount, int frequency) {
+        return Math.log1p((documentCount - frequency + 0.5) / (frequency + 0.5));
+    }
+
+    static double termScore(double idf, int occurrences, long length, double averageLength) {
+        double normalization = K1 * (1 - B + B * length / averageLength);
+        return idf * occurrences * (K1 + 1) / (occurrences + normalization);
+    }
+
+    static int countTerms(String text, Map<String, Integer> terms) {
         String lower = text.toLowerCase(Locale.ROOT);
         int count = 0;
         int start = -1;
