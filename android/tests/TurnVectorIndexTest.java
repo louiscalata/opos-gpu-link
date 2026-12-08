@@ -19,6 +19,7 @@ public final class TurnVectorIndexTest {
         Path root = Files.createTempDirectory("turn-vectors-test");
         try {
             hybridRanking(root.resolve("scores"));
+            keywordFirstSearch(root.resolve("search"));
             cacheLifecycle(root.resolve("lifecycle"));
             contextRetrieval(root.resolve("context"));
         } finally {
@@ -27,6 +28,35 @@ public final class TurnVectorIndexTest {
             }
         }
         System.out.println("TurnVectorIndexTest: OK");
+    }
+
+    private static void keywordFirstSearch(Path directory) {
+        TurnSearch search = new TurnSearch(new TurnVectorIndex(directory, fixture(1)));
+        search.rebuild(List.of(turn(1, "café", "tea tea"), turn(2, "coffee", "coffee"),
+                turn(3, "tea", "tea")));
+        NotebookStore.Notebook notebook = new NotebookStore.Notebook("10", 10, "recipes");
+        search.upsertNote(notebook, new NotebookStore.Note("2", notebook.id, 2, "brew", "coffee",
+                List.of(), List.of()));
+        SearchQuery cafe = SearchQuery.parse("CAFE");
+        List<TurnSearch.Match> matches = search.search(cafe, TurnSearch.Scope.ALL, 10);
+        equal(3, matches.size());
+        equal("1", matches.get(0).turn.id);
+        check(matches.get(0).keywordMatch && !matches.get(1).keywordMatch && !matches.get(2).keywordMatch);
+        close(0, matches.get(0).score);
+        close(0.5, matches.get(1).score);
+        close(0.5, matches.get(2).score);
+        equal("2", search.search(cafe, TurnSearch.Scope.NOTEBOOKS, 1).get(0).note.note().id);
+        equal("2", search.search(SearchQuery.parse("coffee"), TurnSearch.Scope.HISTORY, 1).get(0).turn.id);
+        equal(List.of(), search.search(SearchQuery.parse("unrecognized"), TurnSearch.Scope.ALL, 10));
+        equal(List.of(), search.search(SearchQuery.parse(" "), TurnSearch.Scope.ALL, 10));
+        equal(1, search.search(SearchQuery.parse("\"cafe\""), TurnSearch.Scope.ALL, 10).size());
+        search.upsert(turn(4, "café", "coffee coffee"));
+        matches = search.search(cafe, TurnSearch.Scope.HISTORY, 10);
+        equal(List.of("4", "1", "2"), matches.stream().map(match -> match.turn.id).toList());
+        close(1, matches.get(0).score);
+        close(0, matches.get(1).score);
+        search.removeNote("2");
+        equal(List.of(), search.search(cafe, TurnSearch.Scope.NOTEBOOKS, 10));
     }
 
     private static void hybridRanking(Path directory) {
