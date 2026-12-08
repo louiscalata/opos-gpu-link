@@ -567,7 +567,7 @@
     "source": "histfix-20261206/src HEAD; demo-final PROGRESS.md:39,40",
     "checks": {
       "README.md": "Build {value} is the demo build\\.",
-      "site/changelog.html": "<h2>Demo build {value}</h2>",
+      "site/changelog.html": "<h2>Earlier demo build {value}</h2>",
       "docs/demo-day-sheet.md": "Demo build: `{value}`\\.",
       "docs/demo-runbook.md": "- Demo build: `{value}`"
     }
