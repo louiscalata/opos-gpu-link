@@ -404,10 +404,10 @@
     }
   },
   "apk_sha256": {
-    "value": "26e7f8552e161482bf133557e5aa529043116b41f0d6662cc688699645938f15",
-    "source": "histfix-20261206/install-fold-751eb7d.sh:8; histfix-20261206/fold-install.out:5; histfix-20261206/flip-install.out:5; demo-final PROGRESS.md:39",
+    "value": "cb27d288031229c9ff0738dd0279118cd6c5c67d611e3886e888d55f8d24305a",
+    "source": "grok-gpulink-20261208/PROGRESS.md:3",
     "checks": {
-      "README.md": "APK SHA-256 of build {build}: `{value}`\\.",
+      "README.md": "APK SHA-256 of the installed demo build \\({demo_autostart}\\): `{value}`\\.",
       "docs/demo-day-sheet.md": "APK SHA-256: `{value}`\\.",
       "docs/demo-runbook.md": "- APK SHA-256: `{value}`"
     }
@@ -563,13 +563,12 @@
     }
   },
   "build": {
-    "value": "751eb7d",
-    "source": "histfix-20261206/src HEAD; demo-final PROGRESS.md:39,40",
+    "value": "608f8e2",
+    "source": "grok-gpulink-20261208/PROGRESS.md:3",
     "checks": {
-      "README.md": "Build {value} is the demo build\\.",
-      "site/changelog.html": "<h2>Demo build {value}</h2>",
-      "docs/demo-day-sheet.md": "Demo build: `{value}`\\.",
-      "docs/demo-runbook.md": "- Demo build: `{value}`"
+      "README.md": "The demo build is {value} with the auto-start integration at {demo_autostart}",
+      "docs/demo-day-sheet.md": "Demo build: `{value}` with auto-start integration at `{demo_autostart}`\\.",
+      "docs/demo-runbook.md": "Demo build: `{value}` with auto-start integration at `{demo_autostart}`"
     }
   },
   "measured_build": {
@@ -675,9 +674,9 @@
   },
   "certificate_sha256": {
     "value": "341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb",
-    "source": "BANDFLIP-evidence/receipt.txt:7; histfix-20261206/install-fold-751eb7d.sh:9; demo-final PROGRESS.md:39",
+    "source": "BANDFLIP-evidence/receipt.txt:7; histfix-20261206/install-fold-751eb7d.sh:9; demo-final PROGRESS.md:39; grok-gpulink-20261208/PROGRESS.md:3",
     "checks": {
-      "README.md": "Official signing certificate SHA-256, both builds: `{value}`\\."
+      "README.md": "Official signing certificate SHA-256, all three builds: `{value}`\\."
     }
   },
   "final_done_alt": {
@@ -692,6 +691,28 @@
     "source": "BANDFLIP-result.md:14,36; SWEEP-evidence/band/flip-main-all-done-dark-1.0.png; SWEEP-evidence/band/flip-main-band-waiting-dark-1.0.png",
     "checks": {
       "site/index.html": "src=\"assets/flip6-68352ae-waiting\\.png\"[^>]* alt=\"{value}\""
+    }
+  },
+  "apk_sha256_751eb7d": {
+    "value": "26e7f8552e161482bf133557e5aa529043116b41f0d6662cc688699645938f15",
+    "source": "histfix-20261206/install-fold-751eb7d.sh:8; histfix-20261206/fold-install.out:5; histfix-20261206/flip-install.out:5; demo-final PROGRESS.md:39",
+    "checks": {
+      "README.md": "APK SHA-256 of build {prior_demo_build}: `{value}`\\."
+    }
+  },
+  "prior_demo_build": {
+    "value": "751eb7d",
+    "source": "histfix-20261206/src HEAD; demo-final PROGRESS.md:39,40",
+    "checks": {
+      "README.md": "The earlier 6 December 2026 demo build, {value},",
+      "site/changelog.html": "<h2>Demo build {value}</h2>"
+    }
+  },
+  "demo_autostart": {
+    "value": "e7b1fdb",
+    "source": "grok-gpulink-20261208/PROGRESS.md:3",
+    "checks": {
+      "docs/demo-runbook.md": "full commit `{value}[0-9a-f]{33}`"
     }
   }
 }
