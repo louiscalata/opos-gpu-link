@@ -155,6 +155,8 @@ def companion(monkeypatch):
 
 
 class LocalPc:
+    request_limit = 1
+
     def __init__(self, pc):
         self.pc = pc
         self.epoch = None
@@ -353,6 +355,74 @@ def test_model_failure_reaches_private_read(lane, companion, fake_model):
         wait_for(lambda: action(api, "read")["state"] == "failed")
         assert enqueue(api)["state"] == "failed"
         assert len(requests) == 1
+
+
+@pytest.mark.parametrize(("delivery_error", "model_status"), [("reset", 200), ("server", 503)])
+def test_retry_delivers_same_result_without_repeating_model(lane, companion, fake_model, monkeypatch,
+                                                         delivery_error, model_status):
+    api, pc, _, _ = lane
+    send = LocalPc.send
+    posts = []
+
+    def fail_first_post(self, method, target, body=b""):
+        if target == proto.REWRITE_RESULT:
+            posts.append(body)
+            if len(posts) == 1:
+                if delivery_error == "reset":
+                    raise ConnectionResetError
+                return 503, {"error": "state"}
+        return send(self, method, target, body)
+
+    monkeypatch.setattr(LocalPc, "send", fail_first_post)
+    poll(pc)
+    with fake_model(status=model_status) as requests, running_worker(pc, companion):
+        assert enqueue(api)["state"] == "queued"
+        state = "done" if model_status == 200 else "failed"
+        result = wait_for(lambda: (reply := action(api, "read"))["state"] == state and reply)
+        assert result.get("result") == (RESULT if state == "done" else None)
+    assert len(requests) == 1
+    assert len(posts) == 2 and posts[0] == posts[1]
+
+
+@pytest.mark.parametrize("end", ["cancelled", "expired", "rejected"])
+def test_result_delivery_stops_at_lease_boundary(lane, companion, fake_model, monkeypatch, end):
+    api, pc, clock, _ = lane
+    send = LocalPc.send
+    posts = []
+    cancel_seen = threading.Event()
+    lease_released = threading.Event()
+
+    def fail_post(self, method, target, body=b""):
+        if target == proto.REWRITE_RESULT:
+            posts.append(self.request_limit)
+            if end == "cancelled" and len(posts) == 1:
+                assert action(api, "cancel")["state"] == "cancelled"
+                assert cancel_seen.wait(2)
+            if end == "rejected":
+                return 404, {"error": "lease"}
+            raise ConnectionResetError
+        reply = send(self, method, target, body)
+        if target.startswith(proto.REWRITE_WORK):
+            if reply[1]["cancel"]:
+                cancel_seen.set()
+            if posts and target == proto.REWRITE_WORK:
+                lease_released.set()
+        return reply
+
+    monkeypatch.setattr(LocalPc, "send", fail_post)
+    poll(pc)
+    enqueue(api)
+    if end == "expired":
+        clock.advance(7.5)
+    with fake_model() as requests, running_worker(pc, companion):
+        assert lease_released.wait(3)
+        if end == "expired":
+            assert all(0 < limit <= 0.5 for limit in posts)
+            clock.advance(0.5)
+        else:
+            assert len(posts) == 1
+        assert action(api, "read")["state"] == ("running" if end == "rejected" else end)
+    assert len(requests) == 1
 
 
 def test_fake_model_round_trip_latency(lane, companion, fake_model):

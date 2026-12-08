@@ -112,10 +112,22 @@ class RewriteModel:
 
 def _complete(pc, model, work, deadline, call):
     result = model.complete(work["question"], work["context"], deadline, call)
-    if not call.cancelled.is_set():
-        pc.send("POST", proto.REWRITE_RESULT, proto.dumps({
-            "request_id": work["request_id"], "lease": work["lease"], "result": result,
-        }))
+    body = proto.dumps({"request_id": work["request_id"], "lease": work["lease"], "result": result})
+    while not call.cancelled.is_set():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        pc.request_limit = min(pc.request_limit, remaining)
+        try:
+            status, _ = pc.send("POST", proto.REWRITE_RESULT, body)
+        except (OSError, http.client.HTTPException):
+            pass
+        except ToolError:
+            return
+        else:
+            if status != 429 and not 500 <= status < 600:
+                return
+        call.cancelled.wait(min(_POLL_SECONDS, deadline - time.monotonic()))
 
 
 class RewriteWorker:
