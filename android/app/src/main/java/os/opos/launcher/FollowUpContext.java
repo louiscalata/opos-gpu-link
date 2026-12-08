@@ -13,6 +13,8 @@ import java.util.function.Supplier;
 
 final class FollowUpContext {
     private static final int MAX_BYTES = 4096;
+    private static final int HYBRID_RECENT_TURNS = 2;
+    private static final int HYBRID_ANSWER_BYTES = 192;
     private static final String HEADER = "Earlier in this conversation:\n";
     private static final String QUESTION = "\n\nQuestion:\n";
 
@@ -38,12 +40,13 @@ final class FollowUpContext {
                        List<HistoryStore.Issue> issues, String notebookId,
                        List<NotebookStore.Note> notes) {
         return pack(question, source, anchor, pane, issues, notebookId, notes,
-                issue -> issue.notebookId.equals(notebookId), List::of);
+                issue -> issue.notebookId.equals(notebookId), List::of, false);
     }
 
     static String pack(String question, Source source, HistoryStore.Issue anchor, String pane,
                        List<HistoryStore.Issue> issues, String notebookId, List<NotebookStore.Note> notes,
-                       Predicate<HistoryStore.Issue> inNotebook, Supplier<List<TurnSearch.Match>> older) {
+                       Predicate<HistoryStore.Issue> inNotebook, Supplier<List<TurnSearch.Match>> older,
+                       boolean hybrid) {
         int budget = MAX_BYTES - bytes(question);
         if (budget < 0) throw new IllegalArgumentException("Question exceeds byte limit");
         budget -= bytes(HEADER) + bytes(QUESTION);
@@ -83,12 +86,19 @@ final class FollowUpContext {
         StringBuilder context = new StringBuilder();
         Set<String> included = new HashSet<>();
         Set<Exchange> exchanges = new HashSet<>();
+        List<Entry> deferred = new ArrayList<>();
+        int recentTurns = 0;
         for (Entry entry : entries) {
-            budget = append(context, entry, budget);
+            if (hybrid && entry.question() != null && recentTurns >= HYBRID_RECENT_TURNS) {
+                deferred.add(entry);
+                continue;
+            }
+            budget = append(context, entry, budget, hybrid);
             if (budget <= 0) break;
             if (entry.question() != null) {
                 included.add(entry.id());
                 exchanges.add(new Exchange(entry));
+                recentTurns++;
             }
         }
         if (budget > 0) {
@@ -99,14 +109,20 @@ final class FollowUpContext {
                 Entry entry = olderEntry(turn, pane);
                 if (entry == null || !exchanges.add(new Exchange(entry))) continue;
                 included.add(turn.id);
-                budget = append(context, entry, budget);
+                budget = append(context, entry, budget, hybrid);
                 if (budget <= 0) break;
+            }
+        }
+        for (Entry entry : deferred) {
+            if (budget <= 0) break;
+            if (!included.contains(entry.id()) && exchanges.add(new Exchange(entry))) {
+                budget = append(context, entry, budget, hybrid);
             }
         }
         return context.length() == 0 ? question : HEADER + context + QUESTION + question;
     }
 
-    private static int append(StringBuilder context, Entry entry, int budget) {
+    private static int append(StringBuilder context, Entry entry, int budget, boolean hybrid) {
         String separator = context.length() == 0 ? "" : "\n\n";
         String label = entry.question() == null ? "Note: " : "Q: ";
         String answerLabel = entry.question() == null ? "" : "\nA: ";
@@ -120,11 +136,15 @@ final class FollowUpContext {
         if (bytes(earlier) > questionRoom) questionRoom = Math.min(questionRoom, room / 2);
         String earlierExcerpt = earlier.substring(0, prefixEnd(earlier, questionRoom));
         room -= bytes(earlierExcerpt);
-        int answerEnd = prefixEnd(entry.text(), room);
-        String excerpt = entry.text().substring(0, answerEnd);
+        String answer = entry.text();
+        if (hybrid && entry.question() != null) {
+            answer = answer.substring(0, prefixEnd(answer, HYBRID_ANSWER_BYTES));
+        }
+        int answerEnd = prefixEnd(answer, room);
+        String excerpt = answer.substring(0, answerEnd);
         context.append(separator).append(label).append(earlierExcerpt)
                 .append(answerLabel).append(excerpt);
-        return answerEnd < entry.text().length() ? 0 : room - bytes(excerpt);
+        return answerEnd < answer.length() ? 0 : room - bytes(excerpt);
     }
 
     static boolean askedEarlier(String question, HistoryStore.Issue anchor, List<HistoryStore.Issue> issues) {

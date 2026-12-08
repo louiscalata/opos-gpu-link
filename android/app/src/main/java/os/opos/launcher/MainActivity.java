@@ -5998,7 +5998,8 @@ public final class MainActivity extends Activity {
     private TurnMemory openTurnMemory() {
         if (turnMemory == null) {
             try {
-                turnMemory = new TurnMemory(new File(getFilesDir(), "turns"), historyStore.list());
+                StaticEmbedder embedder = StaticEmbedder.load(getAssets()::open);
+                turnMemory = new TurnMemory(new File(getFilesDir(), "turns"), historyStore.list(), embedder);
             } catch (IOException failure) {
                 android.util.Log.w("TurnMemory", "Could not open turn memory");
             }

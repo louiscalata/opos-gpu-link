@@ -131,6 +131,10 @@ final class TurnStore {
         return record == null ? null : record.turn;
     }
 
+    Path directory() {
+        return directory;
+    }
+
     List<Turn> list() {
         List<Turn> turns = new ArrayList<>(records.size());
         for (Record record : byAge.descendingSet()) turns.add(record.turn);
@@ -281,6 +285,10 @@ final class TurnStore {
     }
 
     private Path recordPath(String id) {
+        return directory.resolve(recordName(id) + RECORD_SUFFIX);
+    }
+
+    static String recordName(String id) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(id.getBytes(StandardCharsets.UTF_8));
             StringBuilder name = new StringBuilder();
@@ -288,7 +296,7 @@ final class TurnStore {
                 name.append(Character.forDigit((value & 0xff) >>> 4, 16));
                 name.append(Character.forDigit(value & 0xf, 16));
             }
-            return directory.resolve(name.append(RECORD_SUFFIX).toString());
+            return name.toString();
         } catch (NoSuchAlgorithmException e) {
             throw new AssertionError(e);
         }
