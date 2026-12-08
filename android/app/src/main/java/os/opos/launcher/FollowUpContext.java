@@ -8,6 +8,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 final class FollowUpContext {
     private static final int MAX_BYTES = 4096;
@@ -22,13 +24,26 @@ final class FollowUpContext {
         }
     }
 
-    private record Entry(long time, String question, String text) {}
+    private record Entry(String id, long time, String question, String text) {}
+
+    private record Exchange(String question, String answer) {
+        Exchange(Entry entry) {
+            this(LoopGuard.normalize(entry.question()), LoopGuard.normalize(entry.text()));
+        }
+    }
 
     private FollowUpContext() {}
 
     static String pack(String question, Source source, HistoryStore.Issue anchor, String pane,
                        List<HistoryStore.Issue> issues, String notebookId,
                        List<NotebookStore.Note> notes) {
+        return pack(question, source, anchor, pane, issues, notebookId, notes,
+                issue -> issue.notebookId.equals(notebookId), List::of);
+    }
+
+    static String pack(String question, Source source, HistoryStore.Issue anchor, String pane,
+                       List<HistoryStore.Issue> issues, String notebookId, List<NotebookStore.Note> notes,
+                       Predicate<HistoryStore.Issue> inNotebook, Supplier<List<TurnSearch.Match>> older) {
         int budget = MAX_BYTES - bytes(question);
         if (budget < 0) throw new IllegalArgumentException("Question exceeds byte limit");
         budget -= bytes(HEADER) + bytes(QUESTION);
@@ -39,7 +54,7 @@ final class FollowUpContext {
         List<HistoryStore.Issue> chain = LoopGuard.dedupeTurns(anchor, byId);
         Set<String> repeated = new HashSet<>();
         for (HistoryStore.Issue turn : chain) {
-            if (LoopGuard.sameQuestion(question, turn.question)) repeated.add(turn.id);
+            if (LoopGuard.sameQuestion(question, typedOnly(turn.question))) repeated.add(turn.id);
         }
         if (source == Source.CHAIN) {
             for (HistoryStore.Issue turn : chain) {
@@ -48,7 +63,7 @@ final class FollowUpContext {
         } else {
             for (HistoryStore.Issue issue : byId.values()) {
                 if (!repeated.contains(issue.id)
-                        && (source == Source.HISTORY || issue.notebookId.equals(notebookId))) {
+                        && (source == Source.HISTORY || inNotebook.test(issue))) {
                     addTurn(entries, issue, pane);
                 }
             }
@@ -57,7 +72,7 @@ final class FollowUpContext {
                 for (NotebookStore.Note note : notes) {
                     if (note.notebookId.equals(notebookId) && visited.add(note.id)
                             && !note.text.trim().isEmpty()) {
-                        entries.add(new Entry(note.createdAtMs, null, note.text));
+                        entries.add(new Entry(note.id, note.createdAtMs, null, note.text));
                     }
                 }
             }
@@ -66,34 +81,61 @@ final class FollowUpContext {
         }
 
         StringBuilder context = new StringBuilder();
+        Set<String> included = new HashSet<>();
+        Set<Exchange> exchanges = new HashSet<>();
         for (Entry entry : entries) {
-            String separator = context.length() == 0 ? "" : "\n\n";
-            String label = entry.question() == null ? "Note: " : "Q: ";
-            String answerLabel = entry.question() == null ? "" : "\nA: ";
-            int room = budget - bytes(separator + label + answerLabel);
-            if (room <= 0) break;
-            String earlier = entry.question() == null ? "" : entry.question();
-            int firstAnswerBytes = bytes(entry.text().substring(0,
-                    Character.charCount(entry.text().codePointAt(0))));
-            int questionRoom = room - firstAnswerBytes;
-            if (questionRoom < 0) break;
-            if (bytes(earlier) > questionRoom) questionRoom = Math.min(questionRoom, room / 2);
-            int questionEnd = prefixEnd(earlier, questionRoom);
-            String earlierExcerpt = earlier.substring(0, questionEnd);
-            room -= bytes(earlierExcerpt);
-            int answerEnd = prefixEnd(entry.text(), room);
-            String excerpt = entry.text().substring(0, answerEnd);
-            context.append(separator).append(label).append(earlierExcerpt)
-                    .append(answerLabel).append(excerpt);
-            budget = room - bytes(excerpt);
-            if (answerEnd < entry.text().length()) break;
+            budget = append(context, entry, budget);
+            if (budget <= 0) break;
+            if (entry.question() != null) {
+                included.add(entry.id());
+                exchanges.add(new Exchange(entry));
+            }
+        }
+        if (budget > 0) {
+            for (TurnSearch.Match match : older.get()) {
+                TurnStore.Turn turn = match.turn;
+                if (included.contains(turn.id) || repeated.contains(turn.id)) continue;
+                String earlier = typedOnly(turn.question);
+                if (LoopGuard.sameQuestion(question, earlier)) continue;
+                Entry entry = olderEntry(turn, pane, earlier);
+                if (entry == null || !exchanges.add(new Exchange(entry))) continue;
+                included.add(turn.id);
+                budget = append(context, entry, budget);
+                if (budget <= 0) break;
+            }
         }
         return context.length() == 0 ? question : HEADER + context + QUESTION + question;
     }
 
+    private static int append(StringBuilder context, Entry entry, int budget) {
+        String separator = context.length() == 0 ? "" : "\n\n";
+        String label = entry.question() == null ? "Note: " : "Q: ";
+        String answerLabel = entry.question() == null ? "" : "\nA: ";
+        int room = budget - bytes(separator + label + answerLabel);
+        if (room <= 0) return 0;
+        String earlier = entry.question() == null ? "" : entry.question();
+        int firstAnswerBytes = bytes(entry.text().substring(0,
+                Character.charCount(entry.text().codePointAt(0))));
+        int questionRoom = room - firstAnswerBytes;
+        if (questionRoom < 0) return 0;
+        if (bytes(earlier) > questionRoom) questionRoom = Math.min(questionRoom, room / 2);
+        String earlierExcerpt = earlier.substring(0, prefixEnd(earlier, questionRoom));
+        room -= bytes(earlierExcerpt);
+        int answerEnd = prefixEnd(entry.text(), room);
+        String excerpt = entry.text().substring(0, answerEnd);
+        context.append(separator).append(label).append(earlierExcerpt)
+                .append(answerLabel).append(excerpt);
+        return answerEnd < entry.text().length() ? 0 : room - bytes(excerpt);
+    }
+
+    static String typedOnly(String question) {
+        int boundary = question.startsWith(HEADER) ? question.lastIndexOf(QUESTION) : -1;
+        return boundary < 0 ? question : question.substring(boundary + QUESTION.length());
+    }
+
     static boolean askedEarlier(String question, HistoryStore.Issue anchor, List<HistoryStore.Issue> issues) {
         for (HistoryStore.Issue turn : LoopGuard.dedupeTurns(anchor, index(anchor, issues))) {
-            if (LoopGuard.sameQuestion(question, turn.question)) return true;
+            if (LoopGuard.sameQuestion(question, typedOnly(turn.question))) return true;
         }
         return false;
     }
@@ -126,14 +168,37 @@ final class FollowUpContext {
             }
             if (selected == null && done(lane)) selected = lane;
         }
-        if (selected != null && done(selected) && !selected.text.trim().isEmpty()
-                && AnswerGuard.reason(selected.text) == null) {
-            entries.add(new Entry(issue.askedAtMs, issue.question, selected.text));
+        if (selected != null && done(selected) && usable(selected.text)) {
+            entries.add(new Entry(issue.id, issue.askedAtMs, typedOnly(issue.question), selected.text));
         }
     }
 
+    private static Entry olderEntry(TurnStore.Turn turn, String pane, String question) {
+        TurnStore.Lane selected = turn.lanes.get(pane);
+        if (selected == null) {
+            for (Map.Entry<String, TurnStore.Lane> lane : turn.lanes.entrySet()) {
+                if (done(lane.getValue().state)) {
+                    pane = lane.getKey();
+                    selected = lane.getValue();
+                    break;
+                }
+            }
+        }
+        if (selected == null || !done(selected.state)) return null;
+        String text = AnswerDisplay.text(pane, selected.text);
+        return usable(text) ? new Entry(turn.id, turn.askedAtMs, question, text) : null;
+    }
+
+    private static boolean usable(String answer) {
+        return !answer.trim().isEmpty() && AnswerGuard.reason(answer) == null;
+    }
+
     private static boolean done(HistoryStore.Lane lane) {
-        return lane.state.equalsIgnoreCase("done") || lane.state.startsWith("Done ·");
+        return done(lane.state);
+    }
+
+    private static boolean done(String state) {
+        return state.equalsIgnoreCase("done") || state.startsWith("Done ·");
     }
 
     private static int bytes(String value) {

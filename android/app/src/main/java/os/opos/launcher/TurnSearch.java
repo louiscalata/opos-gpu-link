@@ -30,7 +30,7 @@ final class TurnSearch {
 
         Document(TurnStore.Turn turn) {
             this.turn = turn;
-            int terms = countTerms(turn.question, frequencies);
+            int terms = countTerms(FollowUpContext.typedOnly(turn.question), frequencies);
             for (TurnStore.Lane lane : turn.lanes.values()) {
                 terms += countTerms(lane.text, frequencies);
             }
@@ -45,6 +45,19 @@ final class TurnSearch {
     void rebuild(Iterable<TurnStore.Turn> turns) {
         clear();
         for (TurnStore.Turn turn : turns) upsert(turn);
+    }
+
+    void sync(TurnStore store) {
+        List<TurnStore.Turn> turns = store.list();
+        for (TurnStore.Turn turn : turns) {
+            Document indexed = documents.get(turn.id);
+            if (indexed == null || indexed.turn != turn) upsert(turn);
+        }
+        if (documents.size() != turns.size()) {
+            for (String id : new ArrayList<>(documents.keySet())) {
+                if (store.get(id) == null) remove(id);
+            }
+        }
     }
 
     void clear() {

@@ -1,0 +1,115 @@
+package os.opos.launcher;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+
+/** Owns the on-device turn log and its index on a single worker. */
+final class TurnMemory {
+    interface Write {
+        void apply(TurnMemory memory) throws IOException;
+    }
+
+    private final TurnStore store;
+    private final TurnSearch search = new TurnSearch();
+
+    TurnMemory(File directory, List<HistoryStore.Issue> history) throws IOException {
+        this(new TurnStore(directory), history);
+    }
+
+    TurnMemory(TurnStore store, List<HistoryStore.Issue> history) throws IOException {
+        this.store = store;
+        store.importHistory(history);
+        search.rebuild(store.list());
+    }
+
+    void accepted(long askedAtMs, String requestId, String typedQuestion, String notebookId,
+                  String parentId, List<String> panes) throws IOException {
+        Map<String, TurnStore.Lane> lanes = new LinkedHashMap<>();
+        for (String pane : panes) lanes.put(pane, new TurnStore.Lane("pending", ""));
+        String id = Long.toString(askedAtMs);
+        try {
+            store.recordAccepted(new TurnStore.Turn(id, requestId, askedAtMs, typedQuestion,
+                    notebookId, parentId, lanes));
+        } finally {
+            search.sync(store);
+        }
+    }
+
+    void completed(long askedAtMs, Map<String, TurnStore.Lane> lanes) throws IOException {
+        String id = Long.toString(askedAtMs);
+        TurnStore.Turn before = store.get(id);
+        if (before == null) return;
+        try {
+            for (Map.Entry<String, TurnStore.Lane> entry : lanes.entrySet()) {
+                if (before.lanes.containsKey(entry.getKey())) {
+                    store.updateLane(id, entry.getKey(), entry.getValue());
+                }
+            }
+        } finally {
+            if (store.get(id) != before) search.sync(store);
+        }
+    }
+
+    static TurnStore.Lane terminalLane(String state, String text, boolean garbled) {
+        return switch (state) {
+            case "done" -> new TurnStore.Lane(garbled ? "failed" : state, text);
+            case "failed", "cancelled" -> new TurnStore.Lane(state, text);
+            default -> null;
+        };
+    }
+
+    void detachNotebook(String notebookId) throws IOException {
+        try {
+            store.detachNotebook(notebookId);
+        } finally {
+            search.sync(store);
+        }
+    }
+
+    void clear() throws IOException {
+        try {
+            store.clear();
+        } finally {
+            search.sync(store);
+        }
+    }
+
+    String pack(String question, FollowUpContext.Source source, HistoryStore.Issue anchor,
+                String pane, List<HistoryStore.Issue> issues, String notebookId,
+                List<NotebookStore.Note> notes) {
+        Predicate<TurnStore.Turn> scope = switch (source) {
+            case CHAIN -> {
+                Set<String> ids = ancestors(anchor, issues);
+                yield turn -> ids.contains(turn.id);
+            }
+            case HISTORY -> turn -> true;
+            case NOTEBOOK -> turn -> !notebookId.isEmpty() && notebookId.equals(turn.notebookId);
+        };
+        return FollowUpContext.pack(question, source, anchor, pane, issues, notebookId, notes,
+                issue -> {
+                    TurnStore.Turn turn = store.get(issue.id);
+                    return turn == null ? notebookId.equals(issue.notebookId) : scope.test(turn);
+                },
+                () -> search.search(question, scope, TurnStore.MAX_TURNS));
+    }
+
+    private Set<String> ancestors(HistoryStore.Issue anchor, List<HistoryStore.Issue> issues) {
+        Map<String, String> parents = new HashMap<>();
+        for (HistoryStore.Issue issue : issues) parents.putIfAbsent(issue.id, issue.parentId);
+        parents.put(anchor.id, anchor.parentId);
+        Set<String> ids = new HashSet<>();
+        String id = anchor.id;
+        while (!id.isEmpty() && ids.add(id)) {
+            TurnStore.Turn turn = store.get(id);
+            id = parents.getOrDefault(id, turn == null ? "" : turn.parentId);
+        }
+        return ids;
+    }
+}
