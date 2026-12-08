@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -21,6 +22,8 @@ public final class TurnVectorIndexTest {
             hybridRanking(root.resolve("scores"));
             cacheLifecycle(root.resolve("lifecycle"));
             contextRetrieval(root.resolve("context"));
+            hybridByteBudget(root.resolve("budget"));
+            hybridTypedQuestionLimit(root.resolve("typed-limit"));
         } finally {
             try (Stream<Path> files = Files.walk(root)) {
                 for (Path file : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
@@ -136,6 +139,77 @@ public final class TurnVectorIndexTest {
                 FollowUpContext.Source.HISTORY, anchor, "phone", history, "", List.of());
         int unrelated = upgraded.indexOf("An unrelated answer.");
         check(unrelated >= 0 && unrelated < upgraded.indexOf("A useful older answer."));
+    }
+
+    private static void hybridByteBudget(Path directory) throws IOException {
+        StringBuilder answer = new StringBuilder("資料🙂。");
+        for (int page = 1; page <= 20; page++) {
+            answer.append(" 第").append(page).append("章の記録を読みました📚。");
+        }
+        String text = answer.toString();
+        HistoryStore.Issue anchor = issue(100, "最近😀?", text);
+        List<HistoryStore.Issue> history = new ArrayList<>();
+        history.add(issue(99, "前回📚?", text));
+        for (int i = 1; i <= 24; i++) {
+            history.add(issue(99 - i, "History " + i + " 記録📚?", text));
+        }
+        String typed = "café 海🌊?";
+        TurnStore store = new TurnStore(directory.toFile());
+        for (int rankedCount : List.of(4, 24)) {
+            for (int i = 1; i <= rankedCount; i++) {
+                store.recordAccepted(turn(i, "Coffee " + i + " 珈琲☕?", text));
+            }
+            TurnMemory memory = new TurnMemory(store, List.of(), fixture(1));
+            String packed = memory.pack(typed, FollowUpContext.Source.HISTORY, anchor, "phone",
+                    history, "", List.of());
+            checkPacked(packed, typed);
+            check(utf8Length(packed) >= 4093);
+            check(packed.contains("Q: 最近😀?\nA: 資料🙂。"));
+            int recent = packed.indexOf("Q: 前回📚?\nA: 資料🙂。");
+            int ranked = packed.indexOf("Q: Coffee " + rankedCount + " 珈琲☕?\nA: 資料🙂。");
+            check(recent >= 0 && ranked > recent);
+            if (rankedCount == 4) {
+                check(packed.indexOf("Q: History 1 記録📚?\nA: 資料🙂。") > ranked);
+                check(!packed.contains("History 24"));
+            } else {
+                check(!packed.contains("Coffee 1 珈琲"));
+                check(!packed.contains("History 1"));
+            }
+        }
+    }
+
+    private static void hybridTypedQuestionLimit(Path directory) throws IOException {
+        TurnMemory memory = new TurnMemory(directory.toFile(), List.of(), fixture(1));
+        HistoryStore.Issue anchor = issue(1, "最近😀?", "資料🙂。");
+        String framing = "Earlier in this conversation:\nQ: 最近😀?\nA: 資料\n\nQuestion:\n";
+        String typedPrefix = "café " + "海🌊".repeat(570);
+        // Leave three bytes past 資料, so the four-byte emoji cannot fit.
+        String almostFull = typedPrefix + " ".repeat(4093 - utf8Length(framing + typedPrefix));
+        String packed = memory.pack(almostFull, FollowUpContext.Source.HISTORY, anchor, "phone",
+                List.of(), "", List.of());
+        equal(framing + almostFull, packed);
+        checkPacked(packed, almostFull);
+
+        String atLimit = almostFull + " ".repeat(4096 - utf8Length(almostFull));
+        equal(atLimit, memory.pack(atLimit, FollowUpContext.Source.HISTORY, anchor, "phone",
+                List.of(), "", List.of()));
+        try {
+            memory.pack(atLimit + "?", FollowUpContext.Source.HISTORY, anchor, "phone",
+                    List.of(), "", List.of());
+            throw new AssertionError("Accepted a 4,097-byte typed question");
+        } catch (IllegalArgumentException expected) {
+            // The typed question alone exceeds the budget.
+        }
+    }
+
+    private static void checkPacked(String packed, String typed) {
+        check(StandardCharsets.UTF_8.newEncoder().canEncode(packed));
+        check(utf8Length(packed) <= 4096);
+        check(packed.endsWith("\n\nQuestion:\n" + typed));
+    }
+
+    private static int utf8Length(String text) {
+        return text.getBytes(StandardCharsets.UTF_8).length;
     }
 
     private static HistoryStore.Issue issue(long id, String question, String text) {
