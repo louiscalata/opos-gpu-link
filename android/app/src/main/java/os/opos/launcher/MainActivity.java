@@ -5948,10 +5948,11 @@ public final class MainActivity extends Activity {
                                       String requestId, FollowUpSubmission data) {
         if (data == null) {
             editor.remove(slot + "_id").remove(slot + "_wire")
-                    .remove(slot + "_typed").remove(slot + "_parent");
+                    .remove(slot + "_typed").remove(slot + "_parent").remove(slot + "_submitted_wire");
         } else {
             editor.putString(slot + "_id", requestId).putString(slot + "_wire", data.wire())
-                    .putString(slot + "_typed", data.typed()).putString(slot + "_parent", data.parentId());
+                    .putString(slot + "_typed", data.typed()).putString(slot + "_parent", data.parentId())
+                    .putString(slot + "_submitted_wire", data.submittedWire());
         }
     }
 
@@ -5959,9 +5960,10 @@ public final class MainActivity extends Activity {
                                                    String requestId) {
         if (!requestId.equals(preferences.getString(slot + "_id", null))) return null;
         String typed = preferences.getString(slot + "_typed", "");
-        return typed.isEmpty() ? null : new FollowUpSubmission(
-                preferences.getString(slot + "_wire", ""), typed,
-                preferences.getString(slot + "_parent", ""));
+        String wire = preferences.getString(slot + "_wire", "");
+        return typed.isEmpty() ? null : new FollowUpSubmission(wire, typed,
+                preferences.getString(slot + "_parent", ""),
+                preferences.getString(slot + "_submitted_wire", wire));
     }
 
     private void saveLatestRequest() {
@@ -7990,8 +7992,9 @@ public final class MainActivity extends Activity {
         }
         String typed = FollowUpPolicy.originalQuestion(
                 typedQuestion(latestQuestion), typedQuestion(lastSubmittedQuestion));
-        sendQuestion(latestFollowUp != null && latestFollowUp.matches(latestQuestion)
-                ? latestFollowUp.wire() : typed, true);
+        FollowUpSubmission followUp = latestFollowUp != null && latestFollowUp.matches(latestQuestion)
+                ? latestFollowUp : null;
+        sendQuestion(followUp == null ? typed : followUp.wire(), true, false, followUp);
     }
 
     private boolean sendQuestion(String text, boolean failedOnly) {
@@ -8041,7 +8044,7 @@ public final class MainActivity extends Activity {
         }
         JSONObject body = action("ask");
         try {
-            body.put("question", text);
+            body.put("question", followUp == null ? text : followUp.submittedWire());
             body.put("panes", new JSONArray(plan.panes()));
             int requestVersion = snapshot.optInt("request_id_version", 0);
             if (requestVersion == 1 || requestVersion == 2) {
@@ -9209,7 +9212,9 @@ public final class MainActivity extends Activity {
                     : NotebookMigration.DEFAULT_NOTEBOOK_ID;
         }
         latestFollowUpId = requestId;
-        latestFollowUp = ownSubmission ? readFollowUp(preferences, "submitted_follow_up", requestId) : null;
+        FollowUpSubmission followUp = !requestId.isEmpty() || ownSubmission
+                ? readFollowUp(preferences, "submitted_follow_up", requestId) : null;
+        latestFollowUp = followUp == null ? null : followUp.withAcceptedWire(sentQuestion);
         latestRequestAtWallMs = submittedAtWallMs;
         latestRequestAtElapsedMs = SystemClock.elapsedRealtime();
         for (int index = 0; index < requested.length(); index++) {
