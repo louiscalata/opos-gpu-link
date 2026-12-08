@@ -419,7 +419,11 @@ def detect_vulkan_gpu(system, runner, which, hidden, drm_root, environ, only="au
     if only in ("amd", "intel"):
         results = [gpu for gpu in results if gpu["vendor"].lower() == only]
     if results:
-        best = max(results, key=lambda gpu: (not gpu["integrated"], gpu["total_mb"] or 0))
+        best = max(results, key=lambda gpu: (
+            not gpu["integrated"],
+            0 if gpu["integrated"] else gpu["free_mb"] or 0,
+            gpu["total_mb"] or 0,
+        ))
         if best["vendor"] != "NVIDIA" and any(gpu["vendor"] == "NVIDIA" for gpu in results + vulkan):
             best["nvidia_present"] = True
         if only in ("amd", "intel"):
