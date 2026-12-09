@@ -13,7 +13,7 @@ import java.util.function.Predicate;
 final class TurnSearch {
     private static final double K1 = 1.2;
     private static final double B = 0.75;
-    // KEXP global retrieval: 0.5 * (BM25 / global max BM25) + 0.5 * signed cosine.
+    // KEXP hybrid retrieval: 0.5 * (BM25 / in-scope max BM25) + 0.5 * signed cosine.
     private static final double BM25_WEIGHT = 0.5;
 
     static final class Match {
@@ -116,10 +116,14 @@ final class TurnSearch {
                 if (scope.test(turn)) matches.add(new Match(turn, entry.getValue()));
             }
         } else {
+            List<Document> inScope = new ArrayList<>();
             double maximum = 0;
-            for (double score : scores.values()) maximum = Math.max(maximum, score);
             for (Document document : documents.values()) {
                 if (!scope.test(document.turn)) continue;
+                inScope.add(document);
+                maximum = Math.max(maximum, scores.getOrDefault(document, 0.0));
+            }
+            for (Document document : inScope) {
                 double lexical = maximum == 0 ? 0 : scores.getOrDefault(document, 0.0) / maximum;
                 double cosine = dot(queryVector, document.vector);
                 matches.add(new Match(document.turn, BM25_WEIGHT * lexical + (1 - BM25_WEIGHT) * cosine));

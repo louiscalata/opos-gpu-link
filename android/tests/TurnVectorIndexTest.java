@@ -20,6 +20,8 @@ public final class TurnVectorIndexTest {
         Path root = Files.createTempDirectory("turn-vectors-test");
         try {
             hybridRanking(root.resolve("scores"));
+            scopedHybridNormalization(root.resolve("scoped"));
+            fractionalBm25Hybrid(root.resolve("fractional"));
             cacheLifecycle(root.resolve("lifecycle"));
             contextRetrieval(root.resolve("context"));
             hybridByteBudget(root.resolve("budget"));
@@ -47,6 +49,37 @@ public final class TurnVectorIndexTest {
                 .stream().map(match -> match.turn.id).toList());
         equal(List.of("3", "2", "1"), search.search("unrecognized", turn -> true, 5)
                 .stream().map(match -> match.turn.id).toList());
+    }
+
+    private static void scopedHybridNormalization(Path directory) {
+        TurnStore.Turn outOfScope = turn(1, "café café", "café café", "2");
+        TurnStore.Turn strongInScope = turn(2, "café café", "tea tea", "1");
+        TurnStore.Turn weakInScope = turn(3, "café tea", "plum plum", "1");
+        TurnStore.Turn semanticInScope = turn(4, "coffee coffee", "saturn plum", "1");
+        TurnSearch search = new TurnSearch(new TurnVectorIndex(directory, fixture(1)));
+        search.rebuild(List.of(outOfScope, strongInScope, weakInScope, semanticInScope));
+
+        List<TurnSearch.Match> scoped = search.search("café", turn -> turn.notebookId.equals("1"), 5);
+        equal(List.of("2", "4", "3"), scoped.stream().map(match -> match.turn.id).toList());
+        close(0.5, scoped.get(0).score);
+        close(1.0 / Math.sqrt(5.0), scoped.get(1).score);
+        close(0.5 * (8.0 / 11.0), scoped.get(2).score);
+    }
+
+    private static void fractionalBm25Hybrid(Path directory) {
+        TurnStore.Turn topLexical = turn(1, "café café", "café plum");
+        TurnStore.Turn midLexical = turn(2, "café café", "tea tea");
+        TurnStore.Turn lowLexicalSemantic = turn(3, "café coffee", "plum plum");
+        TurnStore.Turn lowLexicalNeutral = turn(4, "café tea", "plum plum");
+        TurnSearch search = new TurnSearch(new TurnVectorIndex(directory, fixture(1)));
+        search.rebuild(List.of(topLexical, midLexical, lowLexicalSemantic, lowLexicalNeutral));
+
+        List<TurnSearch.Match> matches = search.search("café", turn -> true, 5);
+        equal(List.of("1", "3", "2", "4"), matches.stream().map(match -> match.turn.id).toList());
+        close(1.0, matches.get(0).score);
+        close(0.5 * (7.0 / 11.0) + 0.5, matches.get(1).score);
+        close(0.5 * (7.0 / 8.0), matches.get(2).score);
+        close(0.5 * (7.0 / 11.0), matches.get(3).score);
     }
 
     private static void cacheLifecycle(Path directory) throws IOException {
