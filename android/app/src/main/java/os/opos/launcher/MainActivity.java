@@ -2899,6 +2899,21 @@ public final class MainActivity extends Activity {
         });
     }
 
+    /**
+     * removeAllViews() on a group with a LayoutTransition parks every child in that group's
+     * disappearing list with its animation still running. The cards are then re-added, and when
+     * the old animation ends the group clears the card's parent while the card sits in the
+     * group's child array. The next accessibility traversal (TalkBack, uiautomator) then throws
+     * "parameter must be a descendant of this view" and kills the app. Dropping the transition
+     * first cancels those animations, so nothing stale can outlive the re-add.
+     */
+    private static void removeAllViewsNow(ViewGroup group) {
+        LayoutTransition transition = group.getLayoutTransition();
+        if (transition != null) group.setLayoutTransition(null);
+        group.removeAllViews();
+        if (transition != null) group.setLayoutTransition(transition);
+    }
+
     private static void detach(View view) {
         if (view.getParent() instanceof ViewGroup) {
             ViewGroup parent = (ViewGroup) view.getParent();
@@ -4159,7 +4174,8 @@ public final class MainActivity extends Activity {
 
     private void arrangeArticles() {
         if (answers == null) return;
-        answers.removeAllViews();
+        // Only answers carries a LayoutTransition here; the column groups never do.
+        removeAllViewsNow(answers);
         leftColumn.removeAllViews();
         rightColumn.removeAllViews();
         columns.removeAllViews();
