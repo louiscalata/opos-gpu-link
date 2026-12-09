@@ -419,7 +419,11 @@ def detect_vulkan_gpu(system, runner, which, hidden, drm_root, environ, only="au
     if only in ("amd", "intel"):
         results = [gpu for gpu in results if gpu["vendor"].lower() == only]
     if results:
-        best = max(results, key=lambda gpu: (not gpu["integrated"], gpu["total_mb"] or 0))
+        best = max(results, key=lambda gpu: (
+            not gpu["integrated"],
+            0 if gpu["integrated"] else gpu["free_mb"] or 0,
+            gpu["total_mb"] or 0,
+        ))
         if best["vendor"] != "NVIDIA" and any(gpu["vendor"] == "NVIDIA" for gpu in results + vulkan):
             best["nvidia_present"] = True
         if only in ("amd", "intel"):
@@ -470,17 +474,24 @@ def _detect_mac(runner, machine, hidden=False):
         return {"vendor": "Apple", "name": brand or "Apple GPU", "total_mb": total_mb,
                 "free_mb": None, "driver": "", "backend": "metal", "budget_mb": max(0, budget)}
     sp = _run(["system_profiler", "SPDisplaysDataType"], runner, timeout=20) or ""
-    if hidden:
-        blocks = re.split(r"(?=^[ \t]*Chipset Model:)", sp, flags=re.M)
-        sp = "".join(block for block in blocks if not NVIDIA_NAME.search(block.partition("\n")[0]))
-    chip = re.search(r"Chipset Model:\s*(.+)", sp)
-    vram = re.search(r"VRAM[^:]*:\s*(\d+)\s*(GB|MB)", sp)
-    if chip and vram:
+    displays = re.split(r"^[ \t]*Chipset Model:[ \t]*", sp, flags=re.M)[1:]
+    fallback = None
+    for display in displays:
+        name, _, details = display.partition("\n")
+        name = name.strip()
+        if hidden and NVIDIA_NAME.search(name):
+            continue
+        vram = re.search(r"^[ \t]*VRAM[^:\r\n]*:[ \t]*(\d+)[ \t]*(GB|MB)\b", details, re.M)
+        if not vram:
+            continue
         vram_mb = int(vram.group(1)) * (1024 if vram.group(2) == "GB" else 1)
-        name = chip.group(1).strip()
         if "AMD" in name or "Radeon" in name:
             return {"vendor": "AMD", "name": name, "total_mb": vram_mb, "free_mb": None, "driver": "",
                     "backend": "metal", "budget_mb": max(0, vram_mb - 1500), "cpu": brand}
+        if fallback is None:
+            fallback = name, vram_mb
+    if fallback is not None:
+        name, vram_mb = fallback
         # An Intel iGPU (about 1.5 GB of shared memory) or an old NVIDIA card: no Metal path of ours has been
         # verified on them, and the VRAM budget would be ~0, so answer on the CPU like any computer without a GPU.
         return {"vendor": "Intel Mac GPU", "name": name, "total_mb": vram_mb, "free_mb": None, "driver": "",
@@ -974,8 +985,13 @@ def pick_model(budget_mb: int, local, catalog=None, prefer=None, max_mb=None):
         catalog_entry(r) for r in pins.MODELS if r["role"] == "main")
     every_local = list(local)
     if prefer:
+        preferred_path = os.path.normcase(os.path.abspath(prefer))
         for entry in every_local:
-            if prefer.lower() in entry["name"].lower() or prefer == entry["path"]:
+            if os.path.normcase(os.path.abspath(entry["path"])) == preferred_path:
+                return "local", entry
+        preferred_name = prefer.lower()
+        for entry in every_local:
+            if preferred_name in entry["name"].lower():
                 return "local", entry
     chat_local = [m for m in every_local if not is_coder(m["name"])]
     local = chat_local

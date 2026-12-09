@@ -233,7 +233,8 @@ class PhoneWorker:
         if route is None:
             return "no_model"
         answer = self.answers.begin(self.ident)
-        self._read(route, answer["question"])
+        prompt = self.answers.notebook_context(self.ident) or answer["question"]
+        self._read(route, prompt)
         return None
 
     def _cleanup(self) -> None:
@@ -405,7 +406,8 @@ class PoolWorker(PhoneWorker):
             model=self.model.slug,
             verify_model=True,
         )
-        self._read(route, answer["question"], max_tokens=self.model.max_tokens, open_error="stream_error")
+        prompt = self.answers.notebook_context(self.ident) or answer["question"]
+        self._read(route, prompt, max_tokens=self.model.max_tokens, open_error="stream_error")
         return None
 
     def _cleanup(self) -> None:
@@ -562,6 +564,7 @@ class PageState:
         request_id = data.get("request_id")
         if "request_id" in data and not ai_answers.valid_request_id(request_id):
             raise ValueError("Invalid request identifier.")
+        options = ai_answers.ask_options(data, request_id)
         panes, configured = _chosen_panes(data.get("panes"))
         if request_id is not None and len(panes) != len(data["panes"]):
             raise ValueError("A selected answer source is unavailable.")
@@ -577,8 +580,7 @@ class PageState:
         stored = []
         try:
             for pane in panes:
-                answer = (answers.ask(pane, question) if request_id is None
-                          else answers.ask(pane, question, request_id=request_id))
+                answer = answers.ask(pane, question, **options)
                 stored.append((pane, answer))
         except Exception as error:
             for _, answer in stored:
@@ -707,7 +709,11 @@ class PageState:
             self.cancel(latest["id"])
         # The r14 PC work protocol carries no sampler fields. It still gets a fresh answer;
         # local phone/pool workers can apply the safer completion payload through Muse's opener.
-        self.ask({"question": question, "panes": [pane]}, safe=data.get("safe") == 1)
+        retry = {"question": question, "panes": [pane]}
+        context = answers.notebook_context(latest["id"])
+        if context is not None:
+            retry.update(request_id=latest["request_id"], notebook_context=context)
+        self.ask(retry, safe=data.get("safe") == 1)
 
     def close(self) -> None:
         """Cancel and join owned workers; tests call this before removing storage."""

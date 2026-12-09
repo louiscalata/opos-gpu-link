@@ -13,6 +13,13 @@ final class NotebookMigration {
 
     private NotebookMigration() {}
 
+    static void createDefault(NotebookStore notebooks, NotebookChats chats, NotebookMemory memory,
+                              NotebookCorrections corrections, long nowMs) {
+        NotebookCleanup.clearOwnedRecords(chats, memory, corrections, DEFAULT_NOTEBOOK_ID);
+        notebooks.upsert(new NotebookStore.Notebook(DEFAULT_NOTEBOOK_ID,
+                nowMs, DEFAULT_NOTEBOOK_TITLE));
+    }
+
     static boolean migrate(HistoryStore.Store preferences, NotebookStore notebooks, long nowMs) {
         if ("true".equals(preferences.get(MIGRATED_KEY))) return true;
         String legacy = preferences.get(LEGACY_KEY);
@@ -24,8 +31,8 @@ final class NotebookMigration {
             List<NotebookStore.Notebook> books = notebooks.notebooks();
             if (books.isEmpty() || (!legacy.isEmpty()
                     && books.stream().noneMatch(book -> DEFAULT_NOTEBOOK_ID.equals(book.id)))) {
-                notebooks.upsert(new NotebookStore.Notebook(DEFAULT_NOTEBOOK_ID,
-                        nowMs, DEFAULT_NOTEBOOK_TITLE));
+                createDefault(notebooks, new NotebookChats(preferences), new NotebookMemory(preferences),
+                        new NotebookCorrections(preferences), nowMs);
             }
             if (!legacy.isEmpty()) {
                 List<NotebookStore.Note> rows = notebooks.notes(DEFAULT_NOTEBOOK_ID);

@@ -155,27 +155,47 @@ final class HistoryStore {
     }
 
     List<Issue> list() {
+        return list(false);
+    }
+
+    List<Issue> measuredList() {
+        return list(true);
+    }
+
+    private List<Issue> list(boolean measured) {
+        List<String> ids = ids(measured);
+        if (ids == null) return null;
         List<Issue> result = new ArrayList<>();
-        for (String id : ids()) {
-            Issue issue = read(id);
-            if (issue != null) result.add(issue);
+        for (String id : ids) {
+            try {
+                Issue issue = readRecord(id);
+                if (issue != null) result.add(issue);
+            } catch (IllegalArgumentException | IOException invalid) {
+                if (measured) return null;
+            }
         }
         return result;
     }
 
     Issue read(String id) {
-        String payload = store.get(PREFIX + id);
-        if (payload == null) return null;
         try {
-            if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_ISSUE_BYTES) return null;
-            byte[] bytes = Base64.getDecoder().decode(payload);
-            if (bytes.length > MAX_ISSUE_BYTES) return null;
-            Issue issue = decode(bytes);
-            return id.equals(issue.id) ? issue : null;
-        } catch (IllegalArgumentException | IOException ignored) {
-            // A damaged local record reads as missing.
+            return readRecord(id);
+        } catch (IllegalArgumentException | IOException invalid) {
             return null;
         }
+    }
+
+    private Issue readRecord(String id) throws IOException {
+        String payload = store.get(PREFIX + id);
+        if (payload == null) return null;
+        if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_ISSUE_BYTES) {
+            throw new IOException("Oversized history payload");
+        }
+        byte[] bytes = Base64.getDecoder().decode(payload);
+        if (bytes.length > MAX_ISSUE_BYTES) throw new IOException("Oversized history record");
+        Issue issue = decode(bytes);
+        if (!id.equals(issue.id)) throw new IOException("Mismatched history ID");
+        return issue;
     }
 
     boolean contains(String id) { return ids().contains(id); }
@@ -196,12 +216,19 @@ final class HistoryStore {
     }
 
     private List<String> ids() {
+        return ids(false);
+    }
+
+    private List<String> ids(boolean measured) {
         String index = store.get(INDEX);
         List<String> result = new ArrayList<>();
         if (index == null || index.isEmpty()) return result;
         for (String id : index.split("\n")) {
             if (result.size() >= MAX_ISSUES || !id.matches("[0-9]{1,19}")
-                    || result.contains(id)) continue;
+                    || result.contains(id)) {
+                if (measured) return null;
+                continue;
+            }
             result.add(id);
         }
         return result;

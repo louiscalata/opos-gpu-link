@@ -88,6 +88,16 @@ class ForceAmd(unittest.TestCase):
         gpu, _ = self.detect("amd", memory=full)
         self.assertEqual(gpu["budget_mb"], 0)
 
+    def test_vulkan_prefers_the_discrete_card_with_more_free_vram(self):
+        busy, available = "AMD Radeon RX 7900 XT", "AMD Radeon RX 7700 XT"
+        memory = json.dumps([
+            {"name": busy, "total_mb": 20480, "used_mb": 20352},
+            {"name": available, "total_mb": 12288, "used_mb": 1024},
+        ])
+        gpu, _ = self.detect("amd", memory=memory, names=f"{busy}\n{available}\n")
+        self.assertEqual((gpu["name"], gpu["free_mb"]), (available, 11264))
+        self.assertEqual(gpu["budget_mb"], 11264 - a.VRAM_MARGIN_MB)
+
     def test_nvidia_choice_ignores_amd_and_missing_nvidia_means_cpu(self):
         gpu, _ = self.detect("nvidia")
         self.assertEqual((gpu["vendor"], gpu["forced"]), ("NVIDIA", "nvidia"))

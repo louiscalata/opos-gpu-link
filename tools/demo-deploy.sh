@@ -3,9 +3,10 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: tools/demo-deploy.sh [--dry-run] [--ssh-config FILE] [--java-home DIR] [--android-sdk DIR] [--backend llamacpp|mlx] [--mlx-python PATH --mlx-model DIR] [--smoke-question TEXT] [REF [SSH_HOST [ADB_SERIAL [ADB_PATH [MODEL_PATH]]]]]
+Usage: tools/demo-deploy.sh [--dry-run] [--ssh-config FILE] [--java-home DIR] [--android-sdk DIR] [--backend llamacpp|mlx] [--mlx-python PATH --mlx-model DIR] [--smoke-question TEXT] REF SSH_HOST [ADB_SERIAL [ADB_PATH [MODEL_PATH]]]
 
-Defaults: main, m5-tb. ADB_PATH and MODEL_PATH are required unless using --dry-run.
+SSH_HOST is the SSH host alias of the Mac to deploy to.
+ADB_PATH and MODEL_PATH are required unless using --dry-run.
 EOF
 }
 
@@ -48,8 +49,9 @@ while (($#)); do
     esac
 done
 
-ref=${1:-main}
-host=${2:-m5-tb}
+(($# >= 2)) || { usage >&2; exit 2; }
+ref=$1
+host=$2
 serial=${3:-}
 adb=${4:-}
 model=${5:-}

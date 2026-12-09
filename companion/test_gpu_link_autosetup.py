@@ -141,6 +141,16 @@ class ModelFit(unittest.TestCase):
     def test_prefer_overrides_fit(self):
         self.assertEqual(a.pick_model(100, self.local(3000, 900), prefer="m3000")[1]["size_mb"], 3000)
 
+    def test_exact_model_path_wins_over_an_earlier_filename_match(self):
+        local = [
+            {"path": "SmallQwen.gguf", "name": "SmallQwen.gguf", "size_mb": 900},
+            {"path": "Qwen.gguf", "name": "Qwen.gguf", "size_mb": 875},
+        ]
+        for prefer in ("Qwen.gguf", "./Qwen.gguf"):
+            with self.subTest(prefer=prefer):
+                choice, entry = a.pick_model(4000, local, prefer=prefer)
+                self.assertEqual((choice, entry["path"]), ("local", "Qwen.gguf"))
+
     def test_scan_skips_projectors_shards_and_small_files(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
@@ -1479,6 +1489,32 @@ class DataDirAndBundle(unittest.TestCase):
         gpu = a.detect_gpu(run, "Darwin", "x86_64", which_only())
         self.assertEqual((gpu["vendor"], gpu["backend"], gpu["total_mb"]), ("AMD", "metal", 8192))
         self.assertEqual(gpu["budget_mb"], 8192 - 1500)
+
+    def test_intel_mac_prefers_radeon_after_integrated_graphics(self):
+        sp = ("Graphics/Displays:\n"
+              "  Intel UHD Graphics 630:\n"
+              "      Chipset Model: Intel UHD Graphics 630\n"
+              "      VRAM (Dynamic, Max): 1536 MB\n"
+              "  AMD Radeon Pro 5500M:\n"
+              "      Chipset Model: AMD Radeon Pro 5500M\n"
+              "      VRAM (Total): 4 GB\n")
+        run = runner_for({("sysctl", "-n"): "17179869184", "system_profiler": sp})
+        gpu = a.detect_gpu(run, "Darwin", "x86_64", which_only())
+        self.assertEqual((gpu["name"], gpu["backend"], gpu["total_mb"]),
+                         ("AMD Radeon Pro 5500M", "metal", 4096))
+        self.assertEqual(gpu["budget_mb"], 4096 - 1500)
+
+    def test_intel_mac_does_not_assign_integrated_vram_to_radeon(self):
+        sp = ("Graphics/Displays:\n"
+              "  AMD Radeon Pro 5500M:\n"
+              "      Chipset Model: AMD Radeon Pro 5500M\n"
+              "  Intel UHD Graphics 630:\n"
+              "      Chipset Model: Intel UHD Graphics 630\n"
+              "      VRAM (Dynamic, Max): 1536 MB\n")
+        run = runner_for({("sysctl", "-n"): "17179869184", "system_profiler": sp})
+        gpu = a.detect_gpu(run, "Darwin", "x86_64", which_only())
+        self.assertEqual((gpu["name"], gpu["backend"], gpu["total_mb"]),
+                         ("Intel UHD Graphics 630", "cpu", 1536))
 
     def test_maker_and_label_guessing(self):
         self.assertEqual(a.maker_of("Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"), "Qwen")

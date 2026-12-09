@@ -14,7 +14,7 @@ final class HistoryArchiveWiringTest {
         String archive = source.substring(start, end);
         int save = archive.indexOf("historyStore.archive(");
         int refresh = archive.indexOf("fillHistoryRows();");
-        int saveFailure = archive.indexOf("} catch (IllegalArgumentException failure)");
+        int saveFailure = archive.indexOf("} catch (IllegalArgumentException");
         if (save < 0 || refresh <= save || saveFailure <= refresh) {
             throw new AssertionError("The History page must refresh after a successful archive save");
         }
