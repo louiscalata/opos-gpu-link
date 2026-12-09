@@ -135,6 +135,26 @@ final class TurnMemory {
         vectors.retain(Collections.emptyList());
     }
 
+    List<TurnSearch.Match> search(SearchQuery query, TurnSearch.Scope scope, int limit) {
+        return search.search(query, scope, limit);
+    }
+
+    void rebuildNotes(Iterable<TurnSearch.NoteDocument> documents) {
+        search.rebuildNotes(documents);
+    }
+
+    void upsertNote(NotebookStore.Notebook notebook, NotebookStore.Note note) {
+        search.upsertNote(notebook, note);
+    }
+
+    void removeNote(String id) {
+        search.removeNote(id);
+    }
+
+    void removeNotebook(String notebookId) {
+        search.removeNotebook(notebookId);
+    }
+
     String pack(String question, FollowUpContext.Source source, HistoryStore.Issue anchor,
                 String pane, List<HistoryStore.Issue> issues, String notebookId,
                 List<NotebookStore.Note> notes) {

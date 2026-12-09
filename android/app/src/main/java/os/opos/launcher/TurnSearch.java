@@ -155,6 +155,11 @@ final class TurnSearch {
         }
     }
 
+    void rebuildNotes(Iterable<NoteDocument> documents) {
+        notes.clear();
+        for (NoteDocument document : documents) upsertNote(document.notebook, document.note);
+    }
+
     /** Follow-up retrieval ranks by the original hybrid score across the history corpus. */
     List<Match> search(String query, Predicate<TurnStore.Turn> scope, int limit) {
         return rank(SearchQuery.keywords(query), Collections.singletonList(history),
