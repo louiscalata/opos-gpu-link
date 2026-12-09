@@ -29,3 +29,7 @@ The Front Page device band shows the computer, link status, and phone. Use **Ret
 ![The phone model, saved notes and Rewrite stay on the phone. The paired computer receives the questions sent to its local model and returns its answers over USB-C.](diagrams/privacy.svg)
 
 Phone inference, saved notes and Rewrite stay on the phone. The paired computer receives the questions sent to its local model and returns its answers over USB-C. Other apps on the phone can read questions and answers through the phone service. See [security limits](../SECURITY.md#known-limits).
+
+## Follow-up questions
+
+See [follow-up questions](follow-ups.md) for the Follow up button, the context packed into a follow-up, its limits and the anti-loop notes. Status: development build only; not on main and not in a published release.
