@@ -433,6 +433,7 @@ public final class MainActivity extends Activity {
     private float expandedTouchY;
     private boolean expandedUserScrolled, expandedProgrammaticScroll, expandedWasDone;
     private Dialog articleDialog;
+    private final ExpandedReaderSaveGate readerSaveGate = new ExpandedReaderSaveGate();
     private String expandedPane;
     private long questionStartedAtMs;
     private long overallElapsedMs = -1;
@@ -4623,6 +4624,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        readerSaveGate.started();
         if (pendingAsk == null && !SEND_LANE.busy()) askRecovery.syncUnknownMarker(
                 getPreferences(MODE_PRIVATE).getBoolean(PREF_UNRESOLVED_ASK, false));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -4723,6 +4725,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        readerSaveGate.stopped(liveExpandedReader());
         flushActiveNote();
         SEND_LANE.detach(sendListener);
         ACTION_LANE.detach(actionListener);
@@ -4854,6 +4857,18 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private ExpandedReaderPosition liveExpandedReader() {
+        if (articleDialog != null && articleDialog.isShowing() && expandedScroll != null && expandedBlocks != null) {
+            PaneViews article = paneViews.get(expandedPane);
+            if (article != null) {
+                return new ExpandedReaderPosition(expandedPane, article.renderedAnswerId,
+                        expandedBlocks.anchorAt(expandedScroll.getScrollY()), expandedUserScrolled,
+                        expandedFollow != null && expandedFollow.following(), busInspectorRetry != null);
+            }
+        }
+        return null;
+    }
+
     @Override
     protected void onSaveInstanceState(Bundle state) {
         state.putBoolean("termux_permission_pending", phoneConnection.permissionPending());
@@ -4880,15 +4895,7 @@ public final class MainActivity extends Activity {
             state.putBoolean("send_unconfirmed", sendState.notice() == SendState.Notice.UNCONFIRMED);
             state.putBoolean("send_notice_announced", sendState.unconfirmedAnnounced());
         }
-        ExpandedReaderPosition reader = pendingExpandedReader;
-        if (articleDialog != null && articleDialog.isShowing() && expandedScroll != null && expandedBlocks != null) {
-            PaneViews article = paneViews.get(expandedPane);
-            if (article != null) {
-                reader = new ExpandedReaderPosition(expandedPane, article.renderedAnswerId,
-                        expandedBlocks.anchorAt(expandedScroll.getScrollY()), expandedUserScrolled,
-                        expandedFollow != null && expandedFollow.following(), busInspectorRetry != null);
-            }
-        }
+        ExpandedReaderPosition reader = readerSaveGate.forSave(liveExpandedReader(), pendingExpandedReader);
         if (reader != null) {
             state.putString("expanded_pane", reader.pane());
             state.putString("expanded_answer_id", reader.answerId());
