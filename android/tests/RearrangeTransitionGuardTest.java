@@ -10,13 +10,11 @@ public final class RearrangeTransitionGuardTest {
         String source = java.nio.file.Files.readString(java.nio.file.Paths.get(
                 "app/src/main/java/os/opos/launcher/MainActivity.java"));
         String body = method(source, "private void arrangeArticles()");
-        for (String group : new String[]{"answers", "leftColumn", "rightColumn", "columns"}) {
-            if (body.contains(group + ".removeAllViews()")) {
-                throw new AssertionError("arrangeArticles must not call " + group + ".removeAllViews()");
-            }
-            if (!body.contains("removeAllViewsNow(" + group + ")")) {
-                throw new AssertionError("arrangeArticles must clear " + group + " with removeAllViewsNow");
-            }
+        if (body.contains("answers.removeAllViews()")) {
+            throw new AssertionError("arrangeArticles must not call answers.removeAllViews()");
+        }
+        if (!body.contains("removeAllViewsNow(answers)")) {
+            throw new AssertionError("arrangeArticles must clear answers with removeAllViewsNow");
         }
         String helper = method(source, "private static void removeAllViewsNow(ViewGroup group)");
         int off = helper.indexOf("setLayoutTransition(null)");

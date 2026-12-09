@@ -4173,10 +4173,11 @@ public final class MainActivity extends Activity {
 
     private void arrangeArticles() {
         if (answers == null) return;
+        // Only answers carries a LayoutTransition here; the column groups never do.
         removeAllViewsNow(answers);
-        removeAllViewsNow(leftColumn);
-        removeAllViewsNow(rightColumn);
-        removeAllViewsNow(columns);
+        leftColumn.removeAllViews();
+        rightColumn.removeAllViews();
+        columns.removeAllViews();
         int columnCount = FormFactorLayoutPolicy.answerColumns(panel, formFactor.layout,
                 contentWidthDp, coverMode, paneOrder.size());
         if (coverMode && !frontPageEnabled) {
