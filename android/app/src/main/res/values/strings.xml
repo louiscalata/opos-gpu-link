@@ -478,4 +478,5 @@
     <string name="follow_up_chain">This chain</string>
     <string name="follow_up_history">Recent History</string>
     <string name="follow_up_notebook">Notebook: %1$s</string>
+    <string name="topic_filter_all">All</string>
 </resources>
