@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gpu_link_autosetup as a
 import gpu_link_gen as g
 
-
 FIELDS = {
     "temp": "--temp", "top_p": "--top-p", "top_k": "--top-k", "min_p": "--min-p",
     "repeat_penalty": "--repeat-penalty", "repeat_last_n": "--repeat-last-n",

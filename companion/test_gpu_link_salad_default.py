@@ -13,7 +13,6 @@ import gpu_link_autosetup as a
 import gpu_link_salad as salad
 
 
-
 def _env(**values):
     env = {k: v for k, v in os.environ.items() if k not in ("OPOS_GPU_LINK_SALAD_BIN", "OPOS_GPU_LINK_SALAD_MODEL",
                                                             "OPOS_GPU_LINK_SALAD_NGL", "OPOS_GPU_LINK_SALAD_THREADS",

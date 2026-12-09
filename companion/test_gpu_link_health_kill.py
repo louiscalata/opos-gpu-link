@@ -6,15 +6,14 @@ Ordinary discovery runs no server: all policy tests use injected fakes.
 """
 import json
 import os
-from pathlib import Path
 import socket
 import subprocess
 import sys
 import time
 import unittest
+from pathlib import Path
 
 from gpu_link_health import Watchdog, server_healthy
-
 
 FAKE_HTTP_SERVER = r'''
 import argparse
