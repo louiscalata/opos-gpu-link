@@ -212,6 +212,15 @@
   <p>When you upgrade from the earlier single Notes field, the app copies that text into one note in the default Notebook and verifies the copy before removing the old entry.</p>
   <p><a href="faq.html#notebook">Where notes and Rewrite requests go</a></p>
 </section>
+<section class="block prose" aria-labelledby="follow-up">
+  <h2 id="follow-up">Follow-up questions</h2>
+  <p>Status: development build only; not on main and not in a published release.</p>
+  <p>A <strong>Follow up</strong> button sits next to <strong>Save to Notes</strong> on a full answer and next to <strong>Refresh</strong> in the History detail. It opens the composer scoped to <strong>This chain</strong>. <strong>Recent History</strong> and each notebook are the other context sources.</p>
+  <p>The models keep no chat history of their own, so earlier questions and answer excerpts are packed into the question text when Send is tapped. The combined text is limited to 4,096 UTF-8 bytes. Plain Send is unchanged.</p>
+  <p>Two short notes can appear: <strong>Asked earlier in this thread</strong> after a repeated question is sent, and <strong>Same as the previous answer</strong> on a finished answer that repeats its parent answer. Neither blocks a send or hides an answer.</p>
+  <p>On 8 Dec 2026 the Follow up button was shown and opened the composer on a Galaxy Z Fold 8. A real follow-up send, the button on the Flip6 and the notes appearing on a phone have not been tested.</p>
+  <p class="source"><a href="https://github.com/louiscalata/opos-gpu-link/blob/main/docs/follow-ups.md">Follow-up questions reference</a></p>
+</section>
 <section class="block prose">
   <h2>Two-phone simulation</h2>
   <p>Two simulated phones paired separately and shared one computer in tests. Two physical phones at once have not been verified. <a href="compatibility.html">Verification coverage</a>.</p>
