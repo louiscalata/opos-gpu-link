@@ -2,6 +2,7 @@ package os.opos.launcher;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -137,6 +138,22 @@ final class SearchPresenter {
         }
         return new NoteRow(notebook, note, notebookTitle, noteTitle,
                 snippet(query, chosen, MAX_SNIPPET_CODE_POINTS));
+    }
+
+    static List<TurnSearch.NoteDocument> visibleNoteDocuments(NotebookStore store,
+                                                              String pendingDeleteId) {
+        if (store == null) return Collections.emptyList();
+        Map<String, NotebookStore.Notebook> booksById = new HashMap<>();
+        for (NotebookStore.Notebook book : store.notebooks()) {
+            booksById.put(book.id, book);
+        }
+        if (booksById.isEmpty()) return Collections.emptyList();
+        List<TurnSearch.NoteDocument> documents = new ArrayList<>();
+        for (NotebookStore.Note note : store.visibleNotes(pendingDeleteId)) {
+            NotebookStore.Notebook book = booksById.get(note.notebookId);
+            if (book != null) documents.add(new TurnSearch.NoteDocument(book, note));
+        }
+        return documents;
     }
 
     static List<NotebookStore.Notebook> matchingNotebooks(SearchQuery query,

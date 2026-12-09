@@ -3709,11 +3709,20 @@ public final class MainActivity extends Activity {
 
     private void chooseNotebook() {
         flushPendingNoteSave();
-        List<NotebookStore.Notebook> books = notebookStore.notebooks();
+        NotebookStore store = notebookStore;
+        List<NotebookStore.Notebook> books = store.notebooks();
         books.sort((left, right) -> left.title.compareToIgnoreCase(right.title));
+        NotebookStore.Notebook currentBook = null;
+        for (NotebookStore.Notebook book : books) {
+            if (book.id.equals(activeNotebookId)) {
+                currentBook = book;
+                break;
+            }
+        }
+        NotebookStore.Notebook active = currentBook;
         String pendingDeleteId = noteUndoQueue.value() == null ? "" : noteUndoQueue.value().id;
         String emptyNoteLabel = getString(R.string.notes_empty_note);
-        List<TurnSearch.NoteDocument> fallbackDocs = visibleNoteDocuments();
+        AtomicReference<List<TurnSearch.NoteDocument>> fallbackDocs = new AtomicReference<>();
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(16), dp(8), dp(16), dp(8));
@@ -3751,7 +3760,6 @@ public final class MainActivity extends Activity {
         Runnable renderDefault = () -> {
             rows.removeAllViews();
             boolean hasResults = false;
-            NotebookStore.Notebook active = activeNotebook();
             if (active != null) {
                 rows.addView(labelText(getString(R.string.notes_current_notebook)));
                 addNotebookDirectoryRow(rows, active, dialog, null);
@@ -3779,9 +3787,17 @@ public final class MainActivity extends Activity {
                     List<NotebookStore.Notebook> matchedBooks =
                             SearchPresenter.matchingNotebooks(query, books);
                     TurnMemory memory = openTurnMemory();
-                    List<TurnSearch.Match> matches = memory != null
-                            ? memory.search(query, TurnSearch.Scope.NOTEBOOKS, SEARCH_RESULT_LIMIT)
-                            : fallbackNoteSearch(query, fallbackDocs, SEARCH_RESULT_LIMIT);
+                    List<TurnSearch.Match> matches;
+                    if (memory != null) {
+                        matches = memory.search(query, TurnSearch.Scope.NOTEBOOKS, SEARCH_RESULT_LIMIT);
+                    } else {
+                        List<TurnSearch.NoteDocument> docs = fallbackDocs.get();
+                        if (docs == null) {
+                            docs = SearchPresenter.visibleNoteDocuments(store, pendingDeleteId);
+                            fallbackDocs.set(docs);
+                        }
+                        matches = fallbackNoteSearch(query, docs, SEARCH_RESULT_LIMIT);
+                    }
                     List<SearchPresenter.NoteRow> noteResults = new ArrayList<>();
                     for (TurnSearch.Match match : matches) {
                         if (match.note == null || match.note.note().id.equals(pendingDeleteId)) continue;
@@ -3901,8 +3917,10 @@ public final class MainActivity extends Activity {
         if (target == null) return;
         if (notesPageEditor) leaveNoteEditor();
         flushActiveNote();
-        activeNotebookId = target.notebookId;
-        activeNoteId = target.id;
+        NotesPageState.InlineSelection selected = NotesPageState.selectNote(target);
+        activeNotebookId = selected.notebookId();
+        activeNoteId = selected.noteId();
+        setNoteTextFromStore(selected.editorText());
         renderNotebookList();
         openNote(target);
     }
@@ -4241,6 +4259,10 @@ public final class MainActivity extends Activity {
         try {
             NotebookStore.Note prior = noteCache.get(noteId);
             if (!NotesPageState.canRestoreInline(notebookId, prior)) return;
+            if (!NotesPageState.shouldSaveInline(notebookId, prior, text)) {
+                if (immediate) flushPendingNoteSave();
+                return;
+            }
             NotebookStore.Note updated = new NotebookStore.Note(noteId, notebookId,
                     prior.createdAtMs, prior.title, text, prior.tags, prior.linkIds);
             noteCache.put(updated.id, updated);
@@ -6156,22 +6178,12 @@ public final class MainActivity extends Activity {
         };
     }
 
-    private List<TurnSearch.NoteDocument> visibleNoteDocuments() {
-        List<TurnSearch.NoteDocument> documents = new ArrayList<>();
-        if (notebookStore == null) return documents;
-        NotebookStore.Note pending = noteUndoQueue.value();
-        for (NotebookStore.Notebook book : notebookStore.notebooks()) {
-            for (NotebookStore.Note note : NotesListRows.visible(notebookStore.notes(book.id), pending)) {
-                documents.add(new TurnSearch.NoteDocument(book, note));
-            }
-        }
-        return documents;
-    }
-
     private void syncNotesToTurnMemory() {
-        if (notebookStore == null) return;
-        List<TurnSearch.NoteDocument> documents = visibleNoteDocuments();
-        writeTurnMemory(memory -> memory.rebuildNotes(documents));
+        NotebookStore store = notebookStore;
+        if (store == null) return;
+        String pendingDeleteId = noteUndoQueue.value() == null ? "" : noteUndoQueue.value().id;
+        writeTurnMemory(memory -> memory.rebuildNotes(
+                SearchPresenter.visibleNoteDocuments(store, pendingDeleteId)));
     }
 
     private NotebookStore.Notebook notebookById(String id) {
@@ -10842,7 +10854,7 @@ public final class MainActivity extends Activity {
             row.setMinimumHeight(dp(48));
             row.setFocusable(true);
             row.setClickable(true);
-            String spokenQuestion = item.turn().question.trim();
+            String spokenQuestion = item.question().text().trim();
             row.setContentDescription(spokenQuestion.isEmpty()
                     ? getString(R.string.history_open_untitled_description,
                             issueDate(item.turn().askedAtMs))

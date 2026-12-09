@@ -165,6 +165,32 @@ public final class NotebookStoreTest {
         cleanup.upsert(new NotebookStore.Note("3", "1", 3, " ", List.of(), List.of()));
         cleanup.deleteExactEmptyNotes();
         equal(List.of("3"), cleanup.notes("1").stream().map(note -> note.id).toList());
+
+        Map<String, String> multiValues = new HashMap<>();
+        Map<String, Integer> noteReads = new HashMap<>();
+        HistoryStore.Store countingMemory = new HistoryStore.Store() {
+            public String get(String key) {
+                if (key.startsWith("note_v1_")) noteReads.merge(key, 1, Integer::sum);
+                return multiValues.get(key);
+            }
+            public void update(Map<String, String> writes, List<String> removals) {
+                for (String key : removals) multiValues.remove(key);
+                multiValues.putAll(writes);
+            }
+        };
+        NotebookStore multi = new NotebookStore(countingMemory);
+        multi.upsert(new NotebookStore.Notebook("1", 10, "Alpha"));
+        multi.upsert(new NotebookStore.Notebook("2", 20, "Beta"));
+        multi.upsert(new NotebookStore.Notebook("3", 30, "Gamma"));
+        multi.upsert(new NotebookStore.Note("10", "1", 100, "a", List.of(), List.of()));
+        multi.upsert(new NotebookStore.Note("20", "2", 300, "b", List.of(), List.of()));
+        multi.upsert(new NotebookStore.Note("30", "3", 200, "c", List.of(), List.of()));
+        noteReads.clear();
+        List<NotebookStore.Note> visible = multi.visibleNotes("30");
+        equal(List.of("20", "10"), visible.stream().map(note -> note.id).toList());
+        equal(1, noteReads.getOrDefault("note_v1_10", 0));
+        equal(1, noteReads.getOrDefault("note_v1_20", 0));
+        equal(0, noteReads.getOrDefault("note_v1_30", 0));
         System.out.println("NotebookStoreTest: OK");
     }
 
