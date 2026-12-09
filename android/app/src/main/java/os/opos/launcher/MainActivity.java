@@ -4348,7 +4348,14 @@ public final class MainActivity extends Activity {
         try {
             // The preference store applies the index and record together; disk I/O is async.
             notebookStore.upsert(note);
-            indexNoteInTurnMemory(note);
+            NotebookStore.Notebook book = indexNoteInTurnMemory(note, false);
+            if (note.notebookId.equals(activeNotebookId)) {
+                latestNotebookRows = TopicEntries.replaceById(
+                        latestNotebookRows, note, item -> item.id);
+                if (notebookTopicChipScroll != null) {
+                    refreshNotebookTopics(book, latestNotebookRows);
+                }
+            }
         } catch (IllegalArgumentException failure) {
             if (error != null) error.setText(R.string.notes_note_too_long);
         }
@@ -6256,10 +6263,21 @@ public final class MainActivity extends Activity {
     }
 
     private void indexNoteInTurnMemory(NotebookStore.Note note) {
-        if (note == null) return;
-        invalidateTopicScope(TopicEntries.notebookScope(note.notebookId));
+        indexNoteInTurnMemory(note, true);
+    }
+
+    private NotebookStore.Notebook indexNoteInTurnMemory(NotebookStore.Note note,
+                                                         boolean invalidateChipRow) {
+        if (note == null) return null;
+        String scope = TopicEntries.notebookScope(note.notebookId);
+        if (invalidateChipRow) {
+            invalidateTopicScope(scope);
+        } else {
+            invalidateTopicGroupsCache(scope);
+        }
         NotebookStore.Notebook book = notebookById(note.notebookId);
         if (book != null) writeTurnMemory(memory -> memory.upsertNote(book, note));
+        return book;
     }
 
     private void indexNotebookNotesInTurnMemory(NotebookStore.Notebook book) {
@@ -10954,6 +10972,11 @@ public final class MainActivity extends Activity {
         if (scrollTop && historyScroll != null) historyScroll.scrollTo(0, 0);
     }
 
+    private void invalidateTopicGroupsCache(String scope) {
+        topicGroupsCache.invalidate(scope);
+        TURN_MEMORY_IO.execute(() -> topicGroupsCache.invalidate(scope));
+    }
+
     private void invalidateTopicScope(String scope) {
         if (TopicGroupsCache.SCOPE_HISTORY.equals(scope)) {
             historyTopicRequestId.incrementAndGet();
@@ -10961,8 +10984,7 @@ public final class MainActivity extends Activity {
             notebookTopicRequestId.incrementAndGet();
         }
         topicChipRow.invalidate(scope);
-        topicGroupsCache.invalidate(scope);
-        TURN_MEMORY_IO.execute(() -> topicGroupsCache.invalidate(scope));
+        invalidateTopicGroupsCache(scope);
     }
 
     private void refreshHistoryTopics(Dialog dialog) {
@@ -11070,9 +11092,12 @@ public final class MainActivity extends Activity {
                                       boolean allowedVisible, Consumer<Integer> onSelect) {
         if (scroll == null || row == null) return;
         List<TopicFilter.Chip> chips = topicChipRow.chips(scope);
-        boolean visible = allowedVisible && TopicEntries.shouldShowChips(chips);
-        if (!visible) {
+        if (!TopicEntries.shouldShowChips(chips)) {
             row.removeAllViews();
+            scroll.setVisibility(View.GONE);
+            return;
+        }
+        if (!allowedVisible) {
             scroll.setVisibility(View.GONE);
             return;
         }

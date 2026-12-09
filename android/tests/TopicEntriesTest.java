@@ -24,6 +24,7 @@ public final class TopicEntriesTest {
         entryTextFormatting();
         chipPredicatesAndLabels();
         filterItemsPreservesOrderAndCombinesQuery();
+        replaceByIdPreservesOrderAndDoesNotMutate();
         Path root = Files.createTempDirectory("topic-entries-test");
         try {
             missingEmbeddingsHidesChips(root.resolve("no-embed"));
@@ -130,6 +131,54 @@ public final class TopicEntriesTest {
         row.resetSelection(TopicGroupsCache.SCOPE_HISTORY);
         equal(items, TopicEntries.filterItems(
                 row, TopicGroupsCache.SCOPE_HISTORY, items, id -> id, id -> true));
+    }
+
+    private static void replaceByIdPreservesOrderAndDoesNotMutate() {
+        NotebookStore.Note first = note("101", "1", 10L, "First", "original one");
+        NotebookStore.Note second = note("102", "1", 20L, "Second", "original two");
+        NotebookStore.Note third = note("103", "1", 30L, "Third", "original three");
+        List<NotebookStore.Note> immutable = List.of(first, second, third);
+
+        String equalNotSameId = new StringBuilder("10").append('2').toString();
+        check(equalNotSameId != second.id, "Test setup requires distinct String instance");
+        NotebookStore.Note updated = note(equalNotSameId, "1", 20L, "Second", "edited two");
+
+        List<NotebookStore.Note> replaced = TopicEntries.replaceById(immutable, updated, item -> item.id);
+        check(replaced != immutable, "replaceById must return a new list");
+        equal(3, replaced.size());
+        equal("original one", replaced.get(0).text);
+        equal("edited two", replaced.get(1).text);
+        equal("original three", replaced.get(2).text);
+        equal("original two", immutable.get(1).text);
+
+        NotebookStore.Note missing = note("999", "1", 40L, "Other", "other");
+        List<NotebookStore.Note> unchanged = TopicEntries.replaceById(immutable, missing, item -> item.id);
+        check(unchanged != immutable, "replaceById must return a new copy when id is absent");
+        equal(immutable, unchanged);
+
+        equal(Collections.emptyList(), TopicEntries.replaceById(
+                (List<NotebookStore.Note>) null, updated, item -> item.id));
+        equal(Collections.emptyList(), TopicEntries.replaceById(
+                Collections.<NotebookStore.Note>emptyList(), updated, item -> item.id));
+        equal(immutable, TopicEntries.replaceById(immutable, null, item -> item.id));
+
+        List<NotebookStore.Note> withNull = Arrays.asList(first, null, second);
+        List<NotebookStore.Note> replacedWithNull = TopicEntries.replaceById(withNull, updated, item -> item.id);
+        equal(3, replacedWithNull.size());
+        equal(first, replacedWithNull.get(0));
+        equal(null, replacedWithNull.get(1));
+        equal(updated, replacedWithNull.get(2));
+
+        List<String> nullKeyItems = Arrays.asList("a", "b");
+        equal(nullKeyItems, TopicEntries.replaceById(nullKeyItems, "c", value -> null));
+
+        boolean threw = false;
+        try {
+            TopicEntries.replaceById(immutable, updated, null);
+        } catch (NullPointerException expected) {
+            threw = true;
+        }
+        check(threw, "Expected NPE for null idOf extractor");
     }
 
     private static void missingEmbeddingsHidesChips(Path directory) throws IOException {

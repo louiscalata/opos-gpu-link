@@ -89,6 +89,21 @@ final class TopicEntries {
         return filtered;
     }
 
+    static <T> List<T> replaceById(List<T> items, T replacement, Function<T, String> idOf) {
+        Objects.requireNonNull(idOf, "idOf");
+        if (items == null || items.isEmpty()) return new ArrayList<>();
+        List<T> copy = new ArrayList<>(items.size());
+        String targetId = replacement == null ? null : idOf.apply(replacement);
+        for (T item : items) {
+            if (targetId != null && item != null && targetId.equals(idOf.apply(item))) {
+                copy.add(replacement);
+            } else {
+                copy.add(item);
+            }
+        }
+        return copy;
+    }
+
     private static void appendNonEmpty(StringBuilder out, String value) {
         if (value == null || value.isEmpty()) return;
         if (out.length() > 0) out.append('\n');
