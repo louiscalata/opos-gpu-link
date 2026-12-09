@@ -11065,7 +11065,10 @@ public final class MainActivity extends Activity {
                 int previousSelection = topicChipRow.selectedIndex(scope);
                 if (!topicChipRow.applyResult(request, groups)) return;
                 renderNotebookTopicChips(scope);
-                if (topicChipRow.selectedIndex(scope) != previousSelection) {
+                int appliedSelection = topicChipRow.selectedIndex(scope);
+                // Entry-set hashes cover ids only, so a text edit can move notes between
+                // clusters while the same non-All chip stays selected; rebuild the rows then too.
+                if (appliedSelection != previousSelection || appliedSelection != TopicFilter.ALL) {
                     renderNotebookNoteRows(latestNotebookRows);
                 }
             });
