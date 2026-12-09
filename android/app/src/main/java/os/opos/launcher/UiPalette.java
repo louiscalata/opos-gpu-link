@@ -259,8 +259,4 @@ final class UiPalette {
                 Integer.parseInt(normalized.substring(6, 8), 16)
         };
     }
-
-    private static String normalizedToRgb(String normalized) {
-        return "#" + normalized.substring(2);
-    }
 }
