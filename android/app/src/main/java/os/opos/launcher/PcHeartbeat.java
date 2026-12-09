@@ -18,4 +18,8 @@ final class PcHeartbeat {
     static boolean liveGrace(boolean hasPc, long lastLive, long now, long holdMs) {
         return hasPc && lastLive > 0 && now - lastLive < holdMs;
     }
+
+    static boolean liveOrInGrace(boolean hasPc, boolean live, long lastLive, long now, long holdMs) {
+        return hasPc && (live || liveGrace(hasPc, lastLive, now, holdMs));
+    }
 }

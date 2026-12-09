@@ -84,7 +84,7 @@ public final class ComposeFocusWiringTest {
         require(layout, "setMinHeight(editorMin)");
         // Tight card: the heading hides but its words stay on the card for TalkBack.
         String fit = between(source, "private void applyFocusFit(", "\n    }\n");
-        require(fit, "focusLabel.setVisibility(tight ? View.GONE : View.VISIBLE)");
+        require(fit, "focusLabel.setVisibility(tight || sourceReplacesFocusLabel() ? View.GONE : View.VISIBLE)");
         require(fit, "focusCard.setContentDescription(tight ? getString(R.string.compose_focus_title)");
         forbid(fit, "focusRow.setVisibility(");
 

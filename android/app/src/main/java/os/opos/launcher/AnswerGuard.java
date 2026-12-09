@@ -19,14 +19,20 @@ final class AnswerGuard {
 
     /** Null means no evidence of garbage. Work is bounded by TAIL_CHARS * MAX_PERIOD. */
     static String reason(String text) {
+        return reason(text, true);
+    }
+
+    static String legacyReason(String text) {
+        return reason(text, false);
+    }
+
+    private static String reason(String text, boolean checkUnits) {
         if (text == null || text.isEmpty()) return null;
         if (text.length() > MAX_CHARS) return "runaway_length";
-        int start = Math.max(0, text.length() - TAIL_CHARS);
-        if (start > 0 && Character.isLowSurrogate(text.charAt(start))) start++;
-        String tail = text.substring(start);
+        String tail = tail(text);
         if (encodingJunk(tail)) return "encoding_junk";
         if (repeatedCharacter(tail)) return "repeat_char";
-        if (repeatedFragment(tail)) return "ngram_loop";
+        if (repeatedFragment(tail) || (checkUnits && repeatedUnits(tail))) return "ngram_loop";
         if (nonText(tail)) return "non_text";
         return null;
     }
@@ -70,6 +76,41 @@ final class AnswerGuard {
                 if (matched == needed && hasWordCharacter(text, i - period + 1, i + 1)) {
                     return true;
                 }
+            }
+        }
+        return false;
+    }
+
+    private static String tail(String text) {
+        int start = Math.max(0, text.length() - TAIL_CHARS);
+        if (start > 0 && Character.isLowSurrogate(text.charAt(start))) start++;
+        return text.substring(start);
+    }
+
+    static boolean repeatedUnitsInTail(String text) {
+        return text != null && repeatedUnits(tail(text));
+    }
+
+    private static boolean repeatedUnits(String tail) {
+        String[] units = tail.split("\\R|(?<=\\.) ");
+        int count = 0;
+        for (String raw : units) {
+            String unit = raw.trim();
+            if (!unit.isEmpty()) units[count++] = unit;
+        }
+        for (int period = 1; period <= 4; period++) {
+            int matched = 0;
+            int span = 0;
+            for (int i = 0; i < count; i++) {
+                String unit = units[i];
+                if (unit.length() < 24 || !hasWordCharacter(unit, 0, unit.length())
+                        || i < period || !unit.equals(units[i - period])) {
+                    matched = 0;
+                    span = 0;
+                    continue;
+                }
+                span += matched < period ? unit.length() * 2 : unit.length();
+                if (++matched >= period * 3 && span >= 160) return true;
             }
         }
         return false;

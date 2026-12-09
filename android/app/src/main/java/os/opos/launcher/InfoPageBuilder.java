@@ -8,6 +8,11 @@ import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
 /** Builds the grouped Info content into a caller-owned vertical container. */
 final class InfoPageBuilder {
     interface ReaderListener {
@@ -18,11 +23,14 @@ final class InfoPageBuilder {
 
     private InfoPageBuilder() {}
 
-    static void build(Context context, LinearLayout container,
-                      java.util.List<InfoSections.Section> sections,
-                      Typography typography, int ink, int paper, int muted, int rule,
-                      LayoutChoice layoutChoice, InfoDisplayLayoutRow.Listener listener,
-                      ReaderListener readerListener) {
+    static Map<String, Consumer<String>> build(Context context, LinearLayout container,
+            List<InfoSections.Section> sections, List<String> modelPanes, Typography typography,
+            int ink, int paper, int muted, int rule, LayoutChoice layoutChoice,
+            InfoDisplayLayoutRow.Listener listener, ReaderListener readerListener) {
+        Map<String, Consumer<String>> modelRows = new LinkedHashMap<>();
+        var panes = modelPanes.iterator();
+        InfoSections.Section models = sections.size() > InfoSections.MODELS_SECTION
+                ? sections.get(InfoSections.MODELS_SECTION) : null;
         // Rows belong inside the Info content container. (Climbing getParent() to the top
         // attached them to the window's DecorView, where they overlapped the page and took taps.)
         for (InfoSections.Section section : sections) {
@@ -144,8 +152,10 @@ final class InfoPageBuilder {
                 if (!section.credits) value.setId(valueId(row.label));
                 if (row.mono) value.setTypeface(typography.metrics);
                 line.addView(value);
-                line.setContentDescription(row.label.isEmpty() ? row.value
-                        : row.label + ": " + row.value);
+                setRowValue(value, row.label, row.value);
+                if (section == models && panes.hasNext()) {
+                    modelRows.put(panes.next(), text -> setRowValue(value, row.label, text));
+                }
                 if (section.credits && root.getChildCount() > 0) {
                     View separator = new View(context);
                     separator.setId(R.id.info_credits_rule);
@@ -165,6 +175,20 @@ final class InfoPageBuilder {
                 root.addView(licenses);
             }
         }
+        return modelRows;
+    }
+
+    static void setRowValue(TextView value, String label, String text) {
+        if (value == null) return;
+        if (!text.contentEquals(value.getText())) value.setText(text);
+        View row = (View) value.getParent();
+        String description = label.isEmpty() ? text : label + ": " + text;
+        if (!description.equals(row.getContentDescription())) row.setContentDescription(description);
+    }
+
+    static void updateForgetAction(View action, SettingsPcState state, boolean busy) {
+        action.setVisibility(state.canForget ? View.VISIBLE : View.GONE);
+        action.setEnabled(state.canForget && !busy);
     }
 
     static android.graphics.drawable.GradientDrawable outline(int paper, int rule, int width) {

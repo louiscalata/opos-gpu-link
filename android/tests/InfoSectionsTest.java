@@ -1,5 +1,9 @@
 package os.opos.launcher;
 
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
 final class InfoSectionsTest {
     public static void main(String[] args) throws Exception {
         java.util.List<InfoSections.Section> sections = sections(java.util.List.of());
@@ -48,6 +52,13 @@ final class InfoSectionsTest {
                 values.put(key, value);
             }
         });
+        for (String theme : java.util.List.of(
+                UiSettings.THEME_LIGHT, UiSettings.THEME_SYSTEM, UiSettings.THEME_DARK)) {
+            check(settings.setTheme(theme));
+            equal(R.string.settings_theme_dark, InfoSections.themeCaption(true, settings.themePreference()));
+            equal(UiSettings.themeCaption(theme), InfoSections.themeCaption(false, settings.themePreference()));
+            equal(theme, settings.themePreference());
+        }
         String monoLabel = TestStrings.string("reader_font_mono");
         java.util.function.IntFunction<String> fontLabel = id -> {
             if (id == R.string.reader_font_open_dyslexic) return "OpenDyslexic";
@@ -85,7 +96,13 @@ final class InfoSectionsTest {
         android.widget.LinearLayout scrollContent = new android.widget.LinearLayout(context);
         dialogRoot.addView(scrollContent);
         boolean[] licensesOpened = {false};
-        InfoPageBuilder.build(context, scrollContent, sections(controls), new Typography(context), 1, 0,
+        java.util.List<InfoSections.Section> noId = sections(controls, "");
+        equal("ID", noId.get(0).rows.get(1).label);
+        equal("", noId.get(0).rows.get(1).value);
+        check(noId.get(0).rows.get(1).mono);
+        assertPartialModels(context, noId);
+        var modelRows = InfoPageBuilder.build(context, scrollContent, noId,
+                java.util.List.of("phone", "gpu"), new Typography(context), 1, 0,
                 2, 3, LayoutChoice.FRONT_PAGE, choice -> {}, new InfoPageBuilder.ReaderListener() {
                     @Override public void changeMode(boolean enabled) {
                         settings.setReaderMode(enabled);
@@ -97,6 +114,27 @@ final class InfoSectionsTest {
 
                     @Override public void openFontLicenses() { licensesOpened[0] = true; }
                 });
+        View forget = scrollContent.findViewById(R.id.info_forget_pc);
+        scrollContent.addView(new TextView(context), scrollContent.indexOfChild(forget) + 1);
+        TextView bolt = modelValue(scrollContent, "Bolt");
+        TextView ace = modelValue(scrollContent, "Ace");
+        assertRowValue(bolt, "Bolt", "Ready to ask");
+        assertRowValue(ace, "Ace", "Not ready");
+        modelRows.get("gpu").accept("Ready to ask");
+        assertRowValue(bolt, "Bolt", "Ready to ask");
+        assertRowValue(ace, "Ace", "Ready to ask");
+        modelRows.get("phone").accept("Not ready");
+        assertRowValue(bolt, "Bolt", "Not ready");
+        assertRowValue(ace, "Ace", "Ready to ask");
+        TextView status = (TextView) scrollContent.findViewById(R.id.info_pc_status);
+        assertRowValue(status, "Status", "Connected");
+        InfoPageBuilder.setRowValue(status, "Status", "Checking…");
+        assertRowValue(status, "Status", "Checking…");
+        assertUpdatedRow(scrollContent, R.id.info_pc, "Name", "No computer selected");
+        assertUpdatedRow(scrollContent, R.id.info_pc_id, "ID", "0123456789abcdef");
+        assertUpdatedRow(scrollContent, R.id.info_pairing, "Pairing", "Checking…");
+        assertUpdatedRow(scrollContent, R.id.info_theme_value, "Theme", "Light");
+        InfoPageBuilder.setRowValue(null, "Theme", "Dark");
         android.widget.RadioButton openDyslexic = (android.widget.RadioButton)
                 scrollContent.findViewById(R.id.reader_open_dyslexic);
         equal("OpenDyslexic", openDyslexic.getText());
@@ -160,6 +198,11 @@ final class InfoSectionsTest {
 
     private static java.util.List<InfoSections.Section> sections(
             java.util.List<InfoSections.Row> controls) throws Exception {
+        return sections(controls, "ab12cd");
+    }
+
+    private static java.util.List<InfoSections.Section> sections(
+            java.util.List<InfoSections.Row> controls, String computerId) throws Exception {
         java.util.Map<Integer, String> creditsText = new java.util.HashMap<>();
         for (java.lang.reflect.Field resource : R.string.class.getDeclaredFields()) {
             String name = resource.getName();
@@ -168,12 +211,52 @@ final class InfoSectionsTest {
             }
         }
         return InfoSections.build(
-                "M5 Pro MacBook Pro", "ab12cd", "Connected", "Saved for this computer",
+                "M5 Pro MacBook Pro", computerId, "Connected", "Saved for this computer",
                 "Ready", false, new String[]{"Bolt", "Ace"},
                 new String[]{"Ready to ask", "Not ready"}, "1.0", "System font scale: 100%",
                 "Dark", "Layout",
                 "Pair again", "Forget this MacBook", controls,
                 InfoSections.credits(id -> creditsText.get(id).replace("\\n", "\n")));
+    }
+
+    private static void assertPartialModels(android.content.Context context,
+            java.util.List<InfoSections.Section> sections) {
+        LinearLayout computerOnly = new LinearLayout(context);
+        var noModels = InfoPageBuilder.build(context, computerOnly, sections.subList(0, 1),
+                java.util.List.of(), new Typography(context), 1, 0, 2, 3,
+                LayoutChoice.FRONT_PAGE, choice -> {}, null);
+        check(noModels.isEmpty());
+        check(computerOnly.findViewById(R.id.info_pc) != null);
+
+        LinearLayout modelContent = new LinearLayout(context);
+        var oneModel = InfoPageBuilder.build(context, modelContent, sections.subList(0, 2),
+                java.util.List.of("phone"), new Typography(context), 1, 0, 2, 3,
+                LayoutChoice.FRONT_PAGE, choice -> {}, null);
+        equal(java.util.Set.of("phone"), oneModel.keySet());
+        oneModel.get("phone").accept("Not ready");
+        assertRowValue(modelValue(modelContent, "Bolt"), "Bolt", "Not ready");
+        assertRowValue(modelValue(modelContent, "Ace"), "Ace", "Not ready");
+    }
+
+    private static TextView modelValue(LinearLayout content, String name) {
+        for (int i = 0; i < content.getChildCount(); i++) {
+            if (content.getChildAt(i) instanceof LinearLayout row
+                    && row.getChildAt(0) instanceof TextView label && name.contentEquals(label.getText())) {
+                return (TextView) row.getChildAt(1);
+            }
+        }
+        throw new AssertionError("Missing model row for " + name);
+    }
+
+    private static void assertUpdatedRow(LinearLayout content, int id, String label, String text) {
+        TextView value = (TextView) content.findViewById(id);
+        InfoPageBuilder.setRowValue(value, label, text);
+        assertRowValue(value, label, text);
+    }
+
+    private static void assertRowValue(TextView value, String label, String text) {
+        equal(text, value.getText());
+        equal(label + ": " + text, ((View) value.getParent()).getContentDescription());
     }
 
     private static void checkTypefaceCredits(String value) throws java.io.IOException {

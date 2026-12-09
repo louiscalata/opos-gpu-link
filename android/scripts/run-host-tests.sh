@@ -16,12 +16,12 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 sources=()
 for file in app/src/main/java/os/opos/launcher/*.java; do
   case "${file##*/}" in
-    AiClient.java|AnswerMarkdown.java|BootReceiver.java|FoldingWindow.java|GpuLinkActivity.java|HingeProbe.java|LinedNotesEditText.java|LinkWatcherService.java|MainActivity.java|PairingSheetBuilder.java|SendEditText.java|TimelineRailView.java) ;;
+    AiClient.java|BootReceiver.java|FoldingWindow.java|GpuLinkActivity.java|HingeProbe.java|LinedNotesEditText.java|LinkWatcherService.java|MainActivity.java|SendEditText.java|TimelineRailView.java) ;;
     *) sources+=("$file") ;;
   esac
 done
 "$JDK/bin/javac" --release 17 -encoding UTF-8 -d "$OUT" "${sources[@]}" tests/*.java \
-    tests/stubs/android/R.java tests/stubs/android/{animation,content,content/res,graphics,graphics/drawable,text,text/style,util,view,view/accessibility,widget}/*.java
+    tests/stubs/android/R.java tests/stubs/android/{animation,app,content,content/pm,content/res,graphics,graphics/drawable,os,text,text/style,util,view,view/accessibility,widget}/*.java
 count=0
 for file in tests/*Test.java; do
   class="${file##*/}"; class="${class%.java}"

@@ -14,7 +14,7 @@ final class R {
                 noto_serif_italic=18, liberation_mono_regular=19,
                 opendyslexic_regular=20, opendyslexic_bold=21,
                 atkinson_hyperlegible_regular=22, atkinson_hyperlegible_bold=23,
-                liberation_mono_bold=24;
+                liberation_mono_bold=24, noto_serif_bold_italic=25;
     }
 
     static final class id {
@@ -22,6 +22,7 @@ final class R {
         static final int reader_mono = 12003;
         static final int reader_metric = 12002;
         static final int pairing_code = 12003;
+        static final int pairing_header = 126, pairing_disclosure = 127, allow_pc = 128, deny_pc = 129;
         static final int keeps_color = 12012;
         static final int paused_chip = 0x7f010001;
         static final int info_pc=101, info_pc_id=102, info_pc_status=103, info_pairing=104,
@@ -38,6 +39,16 @@ final class R {
         static final int answer_comparison_words = 12004;
     }
     static final class string {
+        static final int code_copy = 13001, code_copied = 13002, code_clip_label = 13003,
+                code_copy_one_description = 13004, code_copy_nth_description = 13005,
+                code_copy_failed = 13006;
+        static final int connecting = 12024;
+        static final int phone_service_starting = 12018;
+        static final int phone_service_termux_missing = 12019;
+        static final int phone_service_permission_denied = 12020;
+        static final int phone_service_start_timeout = 12021;
+        static final int phone_service_start_failed = 12022;
+        static final int phone_service_starter_missing = 12023;
         static final int scoreboard_phone_queue = 12005;
         static final int lane_retry_description = 12006;
         static final int stale_snapshot = 12012;
@@ -46,6 +57,11 @@ final class R {
         static final int ledger_longest_block = 12009;
         static final int reader_ledger_fastest_block = 12010;
         static final int reader_ledger_longest_block = 12011;
+        static final int ledger_fastest_inline = 12013;
+        static final int ledger_longest_inline = 12014;
+        static final int reader_ledger_fastest_inline = 12015;
+        static final int reader_ledger_longest_inline = 12016;
+        static final int answer_comparison_byline_untimed = 12017;
         public static final int layout_front_description = 9001;
         public static final int layout_bus_description = 9002;
         static final int layout_mixed = 1001, layout_mixed_computer = 1002,
@@ -92,5 +108,9 @@ final class R {
                 info_credits_software=48, info_credits_software_value=49, info_font_licenses=50,
                 info_credits_app=51, info_credits_app_value=52,
                 info_credits_licenses=53, info_credits_licenses_value=54;
+        static final int stop_not_ready = 55;
+        static final int streaming = 56;
+        static final int thinking = 57;
+        static final int ready_to_ask = 58;
     }
 }

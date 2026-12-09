@@ -22,8 +22,8 @@ final class LedgerRetryPolicyTest {
                 LaneHealth.STALL_ANSWERING_MS);
         LaneHealth.Verdict done = health.observe("phone", "d", "done", "", 5, "Q", true, 30_000);
 
-        DeviceProfile.Kind outer = DeviceProfile.identify(555, 925, 2.25f,
-                DeviceProfile.Posture.CLOSED, "").kind;
+        DeviceProfile.Kind outer = DeviceProfile.identify(555, 925, 2.25f, 1f,
+                DeviceProfile.Posture.CLOSED, null, false).kind;
         for (LaneHealth.Verdict retry : new LaneHealth.Verdict[]{stopped, error, garbled, stuck}) {
             check(LedgerRetryPolicy.show(outer, false, false, true, retry.retryVisible, retry.status == LaneHealth.Status.CANCELLED),
                     "Fold outer offers " + retry.status);

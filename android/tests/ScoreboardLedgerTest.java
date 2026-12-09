@@ -5,6 +5,8 @@ import java.util.List;
 
 public final class ScoreboardLedgerTest {
     public static void main(String[] args) {
+        DesignTokens.active = null;
+        ComputerWords.set(ComputerWords.COMPUTER);
         List<NewspaperSummary.Lane> lanes = Arrays.asList(
                 lane("Granite 4.1 3B", "Queued", null, 0, "m1"),
                 lane("AceInstruct 1.5B", "Working", null, 247, "phone"),
@@ -33,7 +35,7 @@ public final class ScoreboardLedgerTest {
 
         ScoreboardLedger.DisplayRows cover = ScoreboardLedger.display(rows, true);
         equal(rows, cover.rows);
-        equal("0.6s", cover.rows.get(0).elapsedText());
+        equal("0.6 s", cover.rows.get(0).elapsedText());
         equal("—", cover.rows.get(5).elapsedText());
         check(cover.fastest == null && cover.longest == null);
         ScoreboardLedger.DisplayRows inner = ScoreboardLedger.display(rows, false);
@@ -60,6 +62,31 @@ public final class ScoreboardLedgerTest {
                 lane("Second", "Done", 30L, 2, "phone"))), false);
         equal("First", both.fastest.model);
         equal("First", both.longest.model);
+        ScoreboardLedger.DisplayRows wordTie = ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
+                lane("First", "Done", 20L, 4, "gpu"),
+                lane("Second", "Done", 30L, 4, "phone"),
+                lane("Empty", "Done", 40L, 0, "m1"))), false);
+        equal("First", wordTie.longest.model);
+        DesignTokens.active = DesignTokens.OPTION_C;
+        List<ScoreboardLedger.Row> zeroRows = ScoreboardLedger.rows(List.of(
+                lane("Empty answer", "Done", null, 0, "phone"),
+                lane("Failed answer", "Failed: error", null, 0, "gpu")), true);
+        for (ScoreboardLedger.Row row : zeroRows) {
+            check(row.accessibilityLabel.endsWith("0 words"));
+            check(row.accessibilityLabel.contains("Not measured"));
+        }
+        wordTie = ScoreboardLedger.display(ScoreboardLedger.rows(List.of(
+                lane("First", "Done", 20L, 4, "gpu"),
+                lane("Second", "Done", 30L, 4, "phone"),
+                lane("Empty", "Done", 40L, 0, "m1"))), false);
+        check(wordTie.longest == null);
+        ScoreboardLedger.DisplayRows variedWithEmpty = ScoreboardLedger.display(
+                ScoreboardLedger.rows(List.of(
+                        lane("First", "Done", 20L, 4, "gpu"),
+                        lane("Second", "Done", 30L, 2, "phone"),
+                        lane("Empty", "Done", 40L, 0, "m1"))), false);
+        equal("First", variedWithEmpty.longest.model);
+        DesignTokens.active = null;
         List<String> expectedTargets = Arrays.asList("gpu", "m2", "phone", "m1", "m3", "g1");
         equal(expectedTargets.size(), inner.rows.size());
         for (int i = 0; i < expectedTargets.size(); i++) {
@@ -74,6 +101,18 @@ public final class ScoreboardLedgerTest {
         equal(ScoreboardLedger.State.WARMING, warming.state);
         equal(FrameStatePolicy.State.ANSWERING, FrameStatePolicy.laneState(warming.state));
         check(warming.accessibilityLabel.contains("preparing model"));
+        ComputerWords.set(ComputerWords.PC);
+        ScoreboardLedger.Row pc = ScoreboardLedger.rows(List.of(
+                lane("Computer model", "Done", 10L, 1, "gpu"))).get(0);
+        equal("MacBook", pc.where);
+        equal("Computer model, MacBook, done, 0.0 seconds, 1 word", pc.accessibilityLabel);
+        DesignTokens.active = DesignTokens.OPTION_C;
+        pc = ScoreboardLedger.rows(List.of(
+                lane("Computer model", "Done", 10L, 1, "gpu"))).get(0);
+        equal("PC", pc.where);
+        equal("Computer model, PC, done, 0.0 seconds, 1 word", pc.accessibilityLabel);
+        DesignTokens.active = null;
+        ComputerWords.set(ComputerWords.COMPUTER);
     }
 
     private static NewspaperSummary.Lane lane(String model, String state, Long elapsed,

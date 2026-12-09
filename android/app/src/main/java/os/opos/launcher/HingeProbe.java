@@ -5,7 +5,6 @@ import android.graphics.Rect;
 import android.os.Build;
 import android.util.Log;
 
-import java.lang.reflect.Method;
 import java.util.List;
 
 /** Detects hinge geometry. */
@@ -16,57 +15,33 @@ final class HingeProbe {
     }
 
     static SpanGeometry probe(Activity activity) {
-        SpanGeometry geometry = SpanGeometry.NONE;
-        int windowW = 0;
-        int windowH = 0;
+        if (activity == null || Build.VERSION.SDK_INT < 30 || !activity.getPackageManager()
+                .hasSystemFeature("com.microsoft.device.display.displaymask")) {
+            return SpanGeometry.NONE;
+        }
 
         try {
-            if (activity == null || Build.VERSION.SDK_INT < 30) {
-                return logResult(SpanGeometry.NONE, "none");
-            }
-
-            Rect bounds = activity.getWindowManager().getCurrentWindowMetrics().getBounds();
-            windowW = bounds.width();
-            windowH = bounds.height();
-            if (windowW <= 0 || windowH <= 0) {
-                return logResult(SpanGeometry.NONE, "none");
-            }
-
-            if (activity.getPackageManager().hasSystemFeature("com.microsoft.device.display.displaymask")) {
-                Object mask = Class.forName("com.microsoft.device.display.DisplayMask")
-                        .getMethod("fromResourcesRectApproximation", android.content.Context.class)
-                        .invoke(null, activity);
-                @SuppressWarnings("unchecked")
-                List<Rect> rects = (List<Rect>) mask.getClass()
-                        .getMethod("getBoundingRectsForRotation", int.class)
-                        .invoke(mask, (activity.getDisplay() == null ? 0 : activity.getDisplay().getRotation()));
-                if (rects != null) {
-                    for (Rect r : rects) {
-                        if (r != null && !r.isEmpty()) {
-                            Rect h = new Rect(r);
-                            h.offset(-bounds.left, -bounds.top);
-                            geometry = SpanGeometry.of(windowW, windowH, h.left, h.top, h.right, h.bottom);
-                            if (SpanPolicy.verticalHinge(geometry)) {
-                                return logResult(geometry, "primary");
-                            }
-                            break;
-                        }
-                    }
+            Rect bounds = FoldingWindow.windowBounds(activity);
+            Object mask = Class.forName("com.microsoft.device.display.DisplayMask")
+                    .getMethod("fromResourcesRectApproximation", android.content.Context.class)
+                    .invoke(null, activity);
+            @SuppressWarnings("unchecked")
+            List<Rect> rects = (List<Rect>) mask.getClass()
+                    .getMethod("getBoundingRectsForRotation", int.class)
+                    .invoke(mask, activity.getDisplay() == null ? 0 : activity.getDisplay().getRotation());
+            if (rects != null) {
+                for (Rect rect : rects) {
+                    if (rect == null || rect.isEmpty()) continue;
+                    SpanGeometry geometry = SpanGeometry.of(bounds.width(), bounds.height(),
+                            rect.left - bounds.left, rect.top - bounds.top,
+                            rect.right - bounds.left, rect.bottom - bounds.top);
+                    if (SpanPolicy.verticalHinge(geometry)) return logResult(geometry, "primary");
                 }
             }
-        } catch (Throwable ignored) {
-            // Fall through to table.
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            // The display-mask extension is optional.
         }
-
-        geometry = DuoHingeTable.geometry(Build.MANUFACTURER, Build.MODEL, windowW, windowH);
-        if (!SpanPolicy.verticalHinge(geometry)) {
-            geometry = SpanGeometry.NONE;
-        }
-        return logResult(geometry, geometry == SpanGeometry.NONE ? "none" : "table");
-    }
-
-    static int densityDpi(Activity activity) {
-        return activity.getResources().getConfiguration().densityDpi;
+        return logResult(SpanGeometry.NONE, "none");
     }
 
     /** Logs only when the result changes; numbers and one word only, no device identifiers. */

@@ -7,15 +7,19 @@ import java.util.List;
 public class ViewGroup extends View {
     public static class LayoutParams {
         public static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
+        public int height;
         public LayoutParams() {}
-        public LayoutParams(int width, int height) {}
+        public LayoutParams(int width, int height) { this.height = height; }
+    }
+    public static class MarginLayoutParams extends LayoutParams {
+        public int leftMargin, topMargin, rightMargin, bottomMargin;
+        public MarginLayoutParams(int width, int height) { super(width, height); }
     }
     protected void dispatchDraw(android.graphics.Canvas canvas) {}
     private final List<View> children = new ArrayList<>();
     public ViewGroup(Context context) { super(context); }
     public void addView(View child) { addView(child, null); }
-    public void addView(View child, Object params) { children.add(child); child.setParent(this);
-        if (params instanceof LayoutParams) child.setLayoutParams((LayoutParams) params); }
+    public void addView(View child, Object params) { addView(child, children.size(), params); }
     public void removeViewAt(int index) { children.remove(index).setParent(null); }
     public void removeAllViews() { removeViews(0, children.size()); }
     public void removeViews(int start, int count) {
@@ -28,8 +32,17 @@ public class ViewGroup extends View {
     public View getChildAt(int index) { return children.get(index); }
     public int getChildCount() { return children.size(); }
     public int indexOfChild(View child) { return children.indexOf(child); }
-    public void addView(View child, int index) { children.add(index, child); child.setParent(this); }
-    public void addView(View child, int index, Object params) { addView(child, index); }
+    public void addView(View child, int index) {
+        if (child.getParent() != null) {
+            throw new IllegalStateException("The specified child already has a parent.");
+        }
+        children.add(index, child);
+        child.setParent(this);
+    }
+    public void addView(View child, int index, Object params) {
+        addView(child, index);
+        if (params instanceof LayoutParams) child.setLayoutParams((LayoutParams) params);
+    }
     public View findViewById(int id) {
         if (getId() == id) return this;
         for (View child : children) {

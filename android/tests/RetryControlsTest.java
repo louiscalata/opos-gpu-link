@@ -53,7 +53,34 @@ public final class RetryControlsTest {
         check(selection.set(panes, ready, "gpu", true));
         check(RetryControls.missingAnswerMessage(selection.selected(panes, ready), missing)
                 == R.string.answer_id_missing);
+        snapshotAcrossReplug();
         System.out.println("RetryControlsTest: OK");
+    }
+
+    private static void snapshotAcrossReplug() {
+        CableSnapshotState cable = new CableSnapshotState();
+        cable.observe(true);
+        long beforeReplug = cable.generation();
+        cable.observe(false);
+        cable.observe(true);
+        for (boolean live : new boolean[]{false, true}) {
+            expectDecision(RetryControls.SnapshotDecision.RECHECK,
+                    RetryControls.snapshotDecision(cable, beforeReplug, true, true, live));
+            expectDecision(RetryControls.SnapshotDecision.STALE,
+                    RetryControls.snapshotDecision(cable, beforeReplug, false, true, live));
+        }
+        expectDecision(RetryControls.SnapshotDecision.ALL_TARGETS,
+                RetryControls.snapshotDecision(cable, cable.generation(), false, true, true));
+        expectDecision(RetryControls.SnapshotDecision.PHONE_ONLY,
+                RetryControls.snapshotDecision(cable, cable.generation(), false, true, false));
+        cable.observe(false);
+        expectDecision(RetryControls.SnapshotDecision.PHONE_ONLY,
+                RetryControls.snapshotDecision(cable, cable.generation(), false, false, true));
+    }
+
+    private static void expectDecision(RetryControls.SnapshotDecision expected,
+                                       RetryControls.SnapshotDecision actual) {
+        if (expected != actual) throw new AssertionError("Expected " + expected + " but got " + actual);
     }
 
     private static void check(boolean condition) {

@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+    <queries>
+        <package android:name="com.termux" />
+    </queries>
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -22,6 +26,7 @@
         <uses-library android:name="androidx.window.extensions" android:required="false" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:label="@string/launcher_app_name"
             android:resizeableActivity="true"
             android:theme="@style/NewspaperTheme"
             android:windowSoftInputMode="adjustResize">
@@ -48,6 +53,7 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Observe USB data cable changes and local GPU pairing requests so the owner can open the models screen." />
         </service>
+        <receiver android:name=".PhoneServiceStartup$CommandResultReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

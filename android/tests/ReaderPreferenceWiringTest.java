@@ -22,13 +22,15 @@ final class ReaderPreferenceWiringTest {
         String update = between(source, "private void applyReaderPreference(", "private String appVersionName(");
         require(update, "readerTextStyle.restore();");
         require(update, "applyUi();");
-        require(update, "newError.setText(message);");
+        require(update.replaceAll("\\s+", ""), "rebuildInfo(dialog);");
+        String rebuild = between(source, "private void rebuildInfo(", "private void applyReaderPreference(")
+                .replaceAll("\\s+", "");
+        require(rebuild, "newError.setText(message);");
         require(update, "reveal.addOnLayoutChangeListener(");
         require(update, "view.requestRectangleOnScreen(");
         require(controls, "pairingRows.addView(forgetError, pairingRows.indexOfChild(forgetPc) + 1);");
         require(source, "if (typography.readerEnabled()) readerTextStyle.apply(list);");
         require(source, "if (typography.readerEnabled()) readerTextStyle.apply(view);");
-        require(update, "setMarkdownAnswer(pane.answer, raw);");
         String apply = between(source, "private void applyUi(", "private void applySystemBars(");
         require(apply, "typography.useReader(uiSettings);");
         require(apply, "if (typography.readerEnabled()) readerTextStyle.apply(getWindow().getDecorView());");

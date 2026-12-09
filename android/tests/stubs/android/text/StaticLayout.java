@@ -24,6 +24,7 @@ public final class StaticLayout {
         private final CharSequence text;
         private final Paint paint;
         private float extra;
+        private int maxLines = Integer.MAX_VALUE;
         private Builder(int lines, CharSequence text, Paint paint) {
             this.lines = lines;
             this.text = text;
@@ -33,11 +34,20 @@ public final class StaticLayout {
         public Builder setTextDirection(Object direction) { return this; }
         public Builder setLineSpacing(float extra, float multiplier) { this.extra = extra; return this; }
         public static Builder obtain(CharSequence text, int start, int end, Paint paint, int width) {
-            float advance = paint.getTextWidth(text.subSequence(start, end).toString());
-            return new Builder(Math.max(1, (int) Math.ceil(advance / width)), text.subSequence(start, end), paint);
+            CharSequence value = text.subSequence(start, end);
+            int count = 0;
+            for (String line : value.toString().split("\\n", -1)) {
+                count += Math.max(1, (int) Math.ceil(paint.getTextWidth(line) / Math.max(1, width)));
+            }
+            return new Builder(count, value, paint);
         }
         public Builder setBreakStrategy(int strategy) { return this; }
         public Builder setHyphenationFrequency(int frequency) { return this; }
-        public StaticLayout build() { return new StaticLayout(lines, text, paint, extra); }
+        public Builder setMaxLines(int lines) { maxLines = lines; return this; }
+        public Builder setEllipsize(TextUtils.TruncateAt where) { return this; }
+        public Builder setEllipsizedWidth(int width) { return this; }
+        public StaticLayout build() {
+            return new StaticLayout(Math.min(lines, maxLines), text, paint, extra);
+        }
     }
 }

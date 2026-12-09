@@ -16,8 +16,8 @@ public final class SpanLayoutFamilyTest {
             equal(1111, spannedWindowDp);
             int content = SpanPolicy.contentWidthDp(spanned, dpi, spannedWindowDp);
             equal(singleWidthDp, content);
-            CoverScreenPolicy.Mode single = CoverScreenPolicy.select(singleWidthDp, heightDp, 0);
-            CoverScreenPolicy.Mode span = CoverScreenPolicy.select(content, heightDp, 0);
+            CoverScreenPolicy.Mode single = CoverScreenPolicy.frontPageMode(singleWidthDp, heightDp);
+            CoverScreenPolicy.Mode span = CoverScreenPolicy.frontPageMode(content, heightDp);
             check(single == span);
             check(!CoverScreenPolicy.needsRecreate(single, span));
         }
@@ -27,7 +27,7 @@ public final class SpanLayoutFamilyTest {
         // A horizontal or too-narrow hinge also passes the window width through.
         equal(1111, SpanPolicy.contentWidthDp(SpanGeometry.of(2784, 1800, 100, 500, 2600, 600), dpi, 1111));
         // Documents why the content width matters: the full spanned window is a different family.
-        check(CoverScreenPolicy.select(1111, 690, 0) != CoverScreenPolicy.select(539, 690, 0));
+        check(CoverScreenPolicy.frontPageMode(1111, 690) != CoverScreenPolicy.frontPageMode(539, 690));
         System.out.println("SpanLayoutFamilyTest: OK");
     }
 

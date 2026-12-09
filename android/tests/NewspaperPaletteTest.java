@@ -16,7 +16,7 @@ public final class NewspaperPaletteTest {
     public static void main(String[] args) throws Exception {
         Document colors = xml("values/colors.xml");
         NodeList definitions = colors.getElementsByTagName("color");
-        equal(12, definitions.getLength(), "black, white, grays, and red/green for both themes");
+        equal(15, definitions.getLength(), "black, white, grays, red/green for both themes, and the icon");
         equal("#000000", named(definitions, "newspaper_paper").getTextContent().trim(),
                 "black page");
         equal("#FFFFFF", named(definitions, "newspaper_ink").getTextContent().trim(),
@@ -41,6 +41,12 @@ public final class NewspaperPaletteTest {
                 "error red on white");
         equal("#0F7A45", named(definitions, "newspaper_ok_light").getTextContent().trim(),
                 "success green on white");
+        equal("#0F1512", named(definitions, "icon_tile").getTextContent().trim(),
+                "icon tile");
+        equal("#F2F1EC", named(definitions, "icon_mark").getTextContent().trim(),
+                "icon mark");
+        equal("#17804A", named(definitions, "icon_accent").getTextContent().trim(),
+                "icon accent");
         Document strings = xml("values/strings.xml");
         equal("Ask the models…", named(strings.getElementsByTagName("string"),
                 "question_hint").getTextContent(), "question hint");

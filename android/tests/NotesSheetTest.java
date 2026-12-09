@@ -51,13 +51,13 @@ public final class NotesSheetTest {
         check(!NotesSheet.summaryOpensFullPage(true));
         equal(48, NotesSheet.summaryMinDp(true));
         equal(0, NotesSheet.collapsedTabHeightPx(
-                CoverScreenPolicy.select(880, 360, 0) == CoverScreenPolicy.Mode.WIDE, 0, 48));
+                CoverScreenPolicy.frontPageMode(880, 360) == CoverScreenPolicy.Mode.WIDE, 0, 48));
         equal(0, NotesSheet.collapsedTabHeightPx(
-                CoverScreenPolicy.select(1024, 419, 0) == CoverScreenPolicy.Mode.WIDE, 0, 48));
+                CoverScreenPolicy.frontPageMode(1024, 419) == CoverScreenPolicy.Mode.WIDE, 0, 48));
         equal(48, NotesSheet.collapsedTabHeightPx(
-                CoverScreenPolicy.select(360, 880, 0) == CoverScreenPolicy.Mode.WIDE, 0, 48));
+                CoverScreenPolicy.frontPageMode(360, 880) == CoverScreenPolicy.Mode.WIDE, 0, 48));
         equal(48, NotesSheet.collapsedTabHeightPx(
-                CoverScreenPolicy.select(374, 360, 1) == CoverScreenPolicy.Mode.WIDE, 0, 48));
+                CoverScreenPolicy.frontPageMode(374, 360) == CoverScreenPolicy.Mode.WIDE, 0, 48));
         equal(0, NotesSheet.collapsedTabHeightPx(true, 72, 48));
         equal(48, NotesSheet.collapsedTabHeightPx(false, 0, 48));
         equal(48, NotesSheet.collapsedTabHeightPx(false, 36, 48));

@@ -39,9 +39,19 @@ final class SpanPolicy {
 
     /** A hinge inside a real window that runs the full height with room on both sides. */
     static boolean verticalHinge(SpanGeometry g) {
-        return g != null && g.windowW > 0 && g.windowH > 0 && g.hasHinge()
+        return verticalPaneBoundary(g) && g.hasHinge();
+    }
+
+    static boolean verticalPaneBoundary(SpanGeometry g) {
+        return g != null && g.windowH > 0 && g.hingeLeft <= g.hingeRight
                 && g.hingeTop <= 0 && g.hingeBottom >= g.windowH
                 && g.hingeLeft > 0 && g.hingeRight < g.windowW;
+    }
+
+    static boolean horizontalPaneBoundary(SpanGeometry g) {
+        return g != null && g.windowW > 0 && g.hingeTop <= g.hingeBottom
+                && g.hingeLeft <= 0 && g.hingeRight >= g.windowW
+                && g.hingeTop > 0 && g.hingeBottom < g.windowH;
     }
 
     static int pxToDp(int px, int densityDpi) {

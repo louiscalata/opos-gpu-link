@@ -50,6 +50,7 @@ final class LaneHealth {
         final long size;
         final long changedAtMs;
         boolean garbled;
+        boolean retryableGarble;
 
         Seen(String id, String state, long size, long changedAtMs) {
             this.id = id;
@@ -96,14 +97,18 @@ final class LaneHealth {
             return new Verdict(Status.IDLE, false, false);
         }
         Seen previous = seen.get(pane);
-        boolean wasGarbled = previous != null && previous.id.equals(id) && previous.garbled;
+        boolean sameAnswer = previous != null && previous.id.equals(id);
+        boolean wasGarbled = sameAnswer && previous.garbled;
+        boolean wasRetryable = sameAnswer && previous.retryableGarble;
         if (previous == null || !previous.id.equals(id) || !previous.state.equals(state)
                 || previous.size != size || nowMs < previous.changedAtMs) {
             previous = new Seen(id, state, size, nowMs);
             seen.put(pane, previous);
         }
         // Latch corruption to this answer ID: a moving tail must not turn a bad answer good.
-        previous.garbled = wasGarbled || "garbled".equals(error) || AnswerGuard.reason(text) != null;
+        previous.retryableGarble = wasRetryable || "garbled".equals(error)
+                || AnswerGuard.legacyReason(text) != null;
+        previous.garbled = wasGarbled || previous.retryableGarble || AnswerGuard.repeatedUnitsInTail(text);
         long quiet = nowMs - previous.changedAtMs;
         boolean pc = PaneKeys.pc(pane);
         boolean cableBack = !Boolean.FALSE.equals(lastCable);
@@ -131,7 +136,8 @@ final class LaneHealth {
         }
         if (previous.garbled) {
             boolean computerWorking = pc && ("loading".equals(state) || "answering".equals(state));
-            return new Verdict(Status.FAILED, true, autoLeft && !computerWorking, true, "garbled");
+            return new Verdict(Status.FAILED, true, autoLeft && !computerWorking && previous.retryableGarble,
+                    true, "garbled");
         }
         switch (state) {
             case "done":

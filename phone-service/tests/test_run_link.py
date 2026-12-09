@@ -16,8 +16,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import run_link  # noqa: E402
-from opos import ai_answers, gpu_link_server  # noqa: E402
+import run_link
+from opos import ai_answers, gpu_link_server
 
 
 class RunLinkTests(unittest.TestCase):

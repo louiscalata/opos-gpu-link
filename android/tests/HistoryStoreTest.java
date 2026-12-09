@@ -86,17 +86,28 @@ public final class HistoryStoreTest {
         equal("", history.list().get(0).sourceId);
         history.clear();
         values.put("history_index_v1", "99");
-        values.put("history_issue_v1_99", pauseVersionPayload());
+        values.put("history_issue_v1_99", pauseVersionPayload(2));
         HistoryStore.Issue pauseVersion = history.list().get(0);
         check(pauseVersion.pauseProvenanceKnown);
         check(pauseVersion.pauseObserved);
         equal("", pauseVersion.sourceId);
         equal("Why?", pauseVersion.question);
         history.clear();
+        for (int version : new int[] {1, 2, 3}) {
+            String id = version == 1 ? "123" : "99";
+            values.put("history_index_v1", id);
+            values.put("history_issue_v1_" + id,
+                    version == 1 ? legacyPayload() : pauseVersionPayload(version));
+            HistoryStore.Issue migrated = history.list().get(0);
+            equal("1", migrated.notebookId);
+            equal("", migrated.parentId);
+            equal(version == 3 ? "98" : "", migrated.sourceId);
+        }
+        history.clear();
         HistoryStore.Issue root = issue(10, "Why do GPUs help with AI?", "first answer");
         history.upsert(root);
         HistoryStore.Issue linked = new HistoryStore.Issue("11", 11, root.question,
-                root.timing, root.elapsed, root.lanes, false, root.id);
+                root.timing, root.elapsed, root.lanes, false, root.id, "8", "9");
         history.upsert(linked);
         HistoryStore.Issue savedRoot = null;
         HistoryStore.Issue savedLink = null;
@@ -107,6 +118,8 @@ public final class HistoryStoreTest {
         equal(root.question, savedRoot.question);
         equal("first answer", savedRoot.lanes.get(0).text);
         equal("10", savedLink.sourceId);
+        equal("8", savedLink.notebookId);
+        equal("9", savedLink.parentId);
         equal("", savedRoot.sourceId);
         equal(2, history.list().size());
         List<HistoryStore.Lane> retried = List.of(new HistoryStore.Lane("gpu", "MacBook GPU",
@@ -120,13 +133,44 @@ public final class HistoryStoreTest {
         equal("10", reopened.sourceId);
         equal("retried answer", reopened.lanes.get(0).text);
         equal(2, history.list().size());
+        history.clear();
+        standaloneReplacement(history);
         System.out.println("HistoryStoreTest: OK");
     }
 
+    private static void standaloneReplacement(HistoryStore history) {
+        HistoryStore.Issue previous = issue(100, "Previous question?", "Completed phone answer");
+        check(!history.archive(previous, false, false));
+        equal(0, history.list().size());
+
+        if (!history.archive(previous, false, true)) {
+            throw new AssertionError("Standalone Send must archive the prior question with the GPU pending");
+        }
+        equal(1, history.list().size());
+        HistoryStore.Issue saved = history.list().get(0);
+        equal(previous.question, saved.question);
+        equal(1, saved.lanes.size());
+        equal("Completed phone answer", saved.lanes.get(0).text);
+
+        List<HistoryStore.Lane> afterReplug = new ArrayList<>(previous.lanes);
+        afterReplug.add(new HistoryStore.Lane("gpu", "Computer GPU", "Maker", "over USB",
+                "Done", "Late computer answer", 2000));
+        check(history.archive(previous.withLanes(afterReplug), true, false));
+        equal(1, history.list().size());
+        saved = history.list().get(0);
+        equal(previous.id, saved.id);
+        equal("Completed phone answer", saved.lanes.get(0).text);
+        equal("Late computer answer", saved.lanes.get(1).text);
+    }
+
     static String pauseVersionPayload() throws IOException {
+        return pauseVersionPayload(2);
+    }
+
+    static String pauseVersionPayload(int version) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
-        out.writeInt(2);
+        out.writeInt(version);
         legacyString(out, "99");
         out.writeLong(99);
         legacyString(out, "Why?");
@@ -137,6 +181,7 @@ public final class HistoryStoreTest {
         out.writeInt(1);
         legacyLane(out, "gpu", "PC GPU", "over USB", "Done · time unmeasured",
                 "GPU answer", -1);
+        if (version == 3) legacyString(out, "98");
         out.flush();
         return Base64.getEncoder().encodeToString(bytes.toByteArray());
     }

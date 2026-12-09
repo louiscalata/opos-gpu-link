@@ -9,11 +9,13 @@ public class View implements ViewParent {
     public static final int IMPORTANT_FOR_ACCESSIBILITY_NO = 2;
     public static final int IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS = 4;
     public static final int ACCESSIBILITY_LIVE_REGION_POLITE = 1;
+    public static final int ACCESSIBILITY_LIVE_REGION_NONE = 0;
     public static final int VISIBLE = 0;
+    public static final int INVISIBLE = 4;
     public static final int GONE = 8;
     private int visibility = VISIBLE;
     private OnClickListener clickListener;
-    private boolean clickable, selected;
+    private boolean clickable, focusable, selected;
     private final Context context;
     private Resources resources;
     private CharSequence contentDescription;
@@ -23,6 +25,7 @@ public class View implements ViewParent {
     public ViewGroup.LayoutParams getLayoutParams() { return layoutParams; }
     public void setLayoutParams(ViewGroup.LayoutParams params) { layoutParams = params; }
     private int left, top, right, bottom, measuredWidth, measuredHeight;
+    private int paddingLeft, paddingTop, paddingRight, paddingBottom, minimumHeight;
     public int getTop() { return top; }
     public int getLeft() { return left; }
     public int getRight() { return right; }
@@ -31,7 +34,9 @@ public class View implements ViewParent {
     public int getMeasuredWidth() { return measuredWidth; }
     public int getMeasuredHeight() { return measuredHeight; }
     public void measure(int widthSpec, int heightSpec) { onMeasure(widthSpec, heightSpec); }
-    protected void onMeasure(int widthSpec, int heightSpec) {}
+    protected void onMeasure(int widthSpec, int heightSpec) {
+        setMeasuredDimension(resolveSize(0, widthSpec), resolveSize(minimumHeight, heightSpec));
+    }
     protected void setMeasuredDimension(int width, int height) {
         measuredWidth = width;
         measuredHeight = height;
@@ -74,9 +79,9 @@ public class View implements ViewParent {
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public void setWillNotDraw(boolean value) {}
     protected int getSuggestedMinimumWidth() { return 0; }
-    public int getPaddingTop() { return 0; }
-    public int getPaddingBottom() { return 0; }
-    public int getPaddingRight() { return 0; }
+    public int getPaddingTop() { return paddingTop; }
+    public int getPaddingBottom() { return paddingBottom; }
+    public int getPaddingRight() { return paddingRight; }
     protected void onAttachedToWindow() {}
     protected void onVisibilityChanged(View changedView, int visibility) {}
     protected void onWindowVisibilityChanged(int visibility) {}
@@ -88,9 +93,11 @@ public class View implements ViewParent {
         if (animationCallback == action) animationCallback = null;
         return true;
     }
-    public int getPaddingLeft() { return 0; }
+    public int getPaddingLeft() { return paddingLeft; }
 
-    public void requestLayout() {}
+    private int layoutRequestCount;
+    public void requestLayout() { layoutRequestCount++; }
+    public int getLayoutRequestCount() { return layoutRequestCount; }
 
     public View() { this(new Context()); }
     public View(Context context) { this.context = context == null ? new Context() : context; }
@@ -98,6 +105,7 @@ public class View implements ViewParent {
     public Resources getResources() { return resources == null ? context.getResources() : resources; }
     public void setResources(Resources resources) { this.resources = resources; }
     public void setImportantForAccessibility(int mode) {}
+    public CharSequence getAccessibilityClassName() { return View.class.getName(); }
     public void setAccessibilityLiveRegion(int mode) {}
     public void setContentDescription(CharSequence value) { contentDescription = value; }
     public CharSequence getContentDescription() { return contentDescription; }
@@ -107,7 +115,16 @@ public class View implements ViewParent {
     void setParent(ViewGroup parent) { this.parent = parent; }
     public void setBackground(android.graphics.drawable.Drawable drawable) {}
     public void setBackgroundColor(int color) {}
-    public void setMinimumHeight(int height) {}
+    public void setMinimumHeight(int height) { minimumHeight = height; }
+    public int getMinimumHeight() { return minimumHeight; }
+    private float elevation, translationZ;
+    private Object stateListAnimator = new Object();
+    public void setElevation(float elevation) { this.elevation = elevation; }
+    public float getElevation() { return elevation; }
+    public void setTranslationZ(float translationZ) { this.translationZ = translationZ; }
+    public float getTranslationZ() { return translationZ; }
+    public void setStateListAnimator(Object animator) { stateListAnimator = animator; }
+    public Object getStateListAnimator() { return stateListAnimator; }
     public void setSelected(boolean selected) { this.selected = selected; }
     public boolean isSelected() { return selected; }
     public void setAccessibilityDelegate(AccessibilityDelegate delegate) {}
@@ -129,9 +146,19 @@ public class View implements ViewParent {
     }
     public void setVisibility(int visibility) { this.visibility = visibility; }
     public int getVisibility() { return visibility; }
-    public void setFocusable(boolean focusable) {}
+    public void setFocusable(boolean focusable) { this.focusable = focusable; }
+    public boolean isFocusable() { return focusable; }
     public void setClickable(boolean clickable) { this.clickable = clickable; }
-    public void setPadding(int left, int top, int right, int bottom) {}
+    public boolean isClickable() { return clickable; }
+    private boolean filterTouchesWhenObscured;
+    public void setFilterTouchesWhenObscured(boolean filter) { filterTouchesWhenObscured = filter; }
+    public boolean getFilterTouchesWhenObscured() { return filterTouchesWhenObscured; }
+    public void setPadding(int left, int top, int right, int bottom) {
+        paddingLeft = left;
+        paddingTop = top;
+        paddingRight = right;
+        paddingBottom = bottom;
+    }
     public void invalidate() {}
     public void invalidate(int left, int top, int right, int bottom) {}
     public boolean isAttachedToWindow() { return true; }
