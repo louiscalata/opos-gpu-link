@@ -87,6 +87,7 @@ public final class FollowUpContextTest {
                 invalid, "", List.of(), "", List.of()));
         repeatedAnswerRemainsInHistory();
         envelopeShapedTypedQuestion();
+        hybridAnswerReclamation();
         System.out.println("FollowUpContextTest: OK");
     }
 
@@ -100,6 +101,95 @@ public final class FollowUpContextTest {
                 + "\n\nQuestion:\nWhy?", packed);
         check(FollowUpContext.askedEarlier(typed, anchor, List.of()));
         check(!FollowUpContext.askedEarlier("Why?", anchor, List.of()));
+    }
+
+    private static void hybridAnswerReclamation() {
+        String thousandByteAnswer = sizedAnswer("Full anchor.", 1000);
+        equal(1000, bytes(thousandByteAnswer));
+        HistoryStore.Issue single = turn("1", "", "1", "Explain the plan", thousandByteAnswer);
+        String singlePacked = FollowUpContext.pack("What next?", FollowUpContext.Source.HISTORY,
+                single, "phone", List.of(), "", List.of(), issue -> true, List::of, true);
+        equal("Earlier in this conversation:\nQ: Explain the plan\nA: " + thousandByteAnswer
+                + "\n\nQuestion:\nWhat next?", singlePacked);
+        check(bytes(singlePacked) <= 4096);
+
+        String olderAnchorAnswer = sizedAnswer("Anchor body.", 3000);
+        String newerTurnAnswer = sizedAnswer("Newer body.", 3000);
+        HistoryStore.Issue olderAnchor = turn("10", "", "1", "Anchor question", olderAnchorAnswer);
+        HistoryStore.Issue newerTurn = turn("20", "", "1", "Newer question", newerTurnAnswer);
+        String anchorFirst = FollowUpContext.pack("Follow up?", FollowUpContext.Source.HISTORY,
+                olderAnchor, "phone", List.of(newerTurn), "", List.of(), issue -> true, List::of, true);
+        equal(4096, bytes(anchorFirst));
+        check(anchorFirst.contains(olderAnchorAnswer));
+        check(anchorFirst.contains(newerTurnAnswer.substring(0, 900)));
+        check(!anchorFirst.contains(newerTurnAnswer));
+
+        List<HistoryStore.Issue> many = new ArrayList<>();
+        for (int id = 24; id >= 1; id--) {
+            many.add(turn(Integer.toString(id), "", "1", "Question " + id + "?",
+                    sizedAnswer("Turn " + id + " start.", 1000)));
+        }
+        String saturated = FollowUpContext.pack("Summarize all?", FollowUpContext.Source.HISTORY,
+                many.get(0), "phone", many, "", List.of(), issue -> true, List::of, true);
+        check(bytes(saturated) <= 4096);
+        check(saturated.endsWith("\n\nQuestion:\nSummarize all?"));
+        check(saturated.contains("Q: Question 24?\nA: Turn 24 start."));
+        check(saturated.contains("Q: Question 12?\nA: Turn 12 start."));
+        check(!saturated.contains(many.get(0).lanes.get(0).text));
+
+        String anchorPrefix = sizedAnswer("Boundary.", 500);
+        HistoryStore.Issue boundary = turn("99", "", "1", "q", anchorPrefix + "漢🌊end");
+        String prefix = "Earlier in this conversation:\nQ: q\nA: " + anchorPrefix;
+        int baseBytes = bytes(prefix + "\n\nQuestion:\n");
+        String q2 = "x".repeat(4096 - baseBytes - 2);
+        String packed2 = FollowUpContext.pack(q2, FollowUpContext.Source.HISTORY,
+                boundary, "phone", List.of(), "", List.of(), issue -> true, List::of, true);
+        equal(prefix + "\n\nQuestion:\n" + q2, packed2);
+        equal(4094, bytes(packed2));
+        check(StandardCharsets.UTF_8.newEncoder().canEncode(packed2));
+
+        String q6 = "x".repeat(4096 - baseBytes - 6);
+        String packed6 = FollowUpContext.pack(q6, FollowUpContext.Source.HISTORY,
+                boundary, "phone", List.of(), "", List.of(), issue -> true, List::of, true);
+        equal(prefix + "漢\n\nQuestion:\n" + q6, packed6);
+        equal(4093, bytes(packed6));
+        check(StandardCharsets.UTF_8.newEncoder().canEncode(packed6));
+
+        String q7 = "x".repeat(4096 - baseBytes - 7);
+        String packed7 = FollowUpContext.pack(q7, FollowUpContext.Source.HISTORY,
+                boundary, "phone", List.of(), "", List.of(), issue -> true, List::of, true);
+        equal(prefix + "漢🌊\n\nQuestion:\n" + q7, packed7);
+        equal(4096, bytes(packed7));
+        check(StandardCharsets.UTF_8.newEncoder().canEncode(packed7));
+
+        StringBuilder cjkEmoji = new StringBuilder();
+        for (int i = 1; i <= 320; i++) {
+            cjkEmoji.append("記録").append(i).append("海🌊");
+        }
+        HistoryStore.Issue unicode = turn("100", "", "1", "最近😀?", cjkEmoji.toString());
+        for (int pad = 0; pad < 4; pad++) {
+            String query = "Why?" + " ".repeat(pad);
+            String packedUnicode = FollowUpContext.pack(query, FollowUpContext.Source.HISTORY,
+                    unicode, "phone", List.of(), "", List.of(), issue -> true, List::of, true);
+            int length = bytes(packedUnicode);
+            check(length <= 4096 && length >= 4093);
+            check(StandardCharsets.UTF_8.newEncoder().canEncode(packedUnicode));
+            check(packedUnicode.endsWith("\n\nQuestion:\n" + query));
+        }
+    }
+
+    private static String sizedAnswer(String prefix, int exactBytes) {
+        StringBuilder out = new StringBuilder(prefix);
+        for (int i = 1; bytes(out.toString()) < exactBytes; i++) {
+            String next = " Step " + i + " detail.";
+            int remaining = exactBytes - bytes(out.toString());
+            if (bytes(next) <= remaining) {
+                out.append(next);
+            } else {
+                out.append(next, 0, remaining);
+            }
+        }
+        return out.toString();
     }
 
     private static void repeatedAnswerRemainsInHistory() {
