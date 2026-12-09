@@ -20,6 +20,32 @@ public final class NotesPageStateTest {
                 || !NotesPageState.canRestoreInline("2", note)) {
             throw new AssertionError("Restore only the selected notebook's existing note");
         }
+        NotesPageState.InlineSelection selected = NotesPageState.selectNote(note);
+        if (!"2".equals(selected.notebookId()) || !"3".equals(selected.noteId())
+                || !"body".equals(selected.editorText())) {
+            throw new AssertionError("Selecting a note must synchronize editor text with the target");
+        }
+        if (NotesPageState.shouldSaveInline(selected.notebookId(), note, selected.editorText())) {
+            throw new AssertionError("Unmodified target text must not trigger an inline overwrite");
+        }
+        if (!NotesPageState.shouldSaveInline(selected.notebookId(), note, "edited body")
+                || NotesPageState.shouldSaveInline("1", note, "edited body")
+                || NotesPageState.shouldSaveInline("2", null, "edited body")
+                || NotesPageState.shouldSaveInline("2", note, "")) {
+            throw new AssertionError("Inline save guard mismatch");
+        }
+        NotebookStore.Note untitledEmpty = new NotebookStore.Note("4", "2", 0, "Title only", "",
+                java.util.List.of(), java.util.List.of());
+        NotesPageState.InlineSelection emptySelected = NotesPageState.selectNote(untitledEmpty);
+        if (!"".equals(emptySelected.editorText())
+                || NotesPageState.shouldSaveInline("2", untitledEmpty, emptySelected.editorText())) {
+            throw new AssertionError("Empty-body note selection must clear editor text");
+        }
+        NotesPageState.InlineSelection cleared = NotesPageState.selectNote(null);
+        if (!cleared.notebookId().isEmpty() || !cleared.noteId().isEmpty()
+                || !cleared.editorText().isEmpty()) {
+            throw new AssertionError("Null selection must clear inline state");
+        }
         NoteIdGenerator ids = new NoteIdGenerator();
         if (ids.next(100L).equals(ids.next(100L))) throw new AssertionError("duplicate ids");
         NoteUndoQueue<String> queue = new NoteUndoQueue<>();

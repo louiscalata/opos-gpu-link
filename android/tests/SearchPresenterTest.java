@@ -11,6 +11,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,7 @@ public final class SearchPresenterTest {
         highlightsAndMultibyteSnippets();
         historyRowsAndOlderTurnDetails();
         noteRowsAndNotebookMatching();
+        visibleNoteDocumentsSinglePass();
         Path root = Files.createTempDirectory("search-presenter-test");
         try {
             turnMemoryInteractiveSearchAndNoteHooks(root);
@@ -147,7 +149,7 @@ public final class SearchPresenterTest {
         lanes.put("phone", new TurnStore.Lane("done", "Unrelated first lane answer."));
         lanes.put("gpu", new TurnStore.Lane("done", "Saturn rings contain water ice particles."));
         TurnStore.Turn recentTurn = new TurnStore.Turn("101", "req-1", 101L,
-                "What are Saturn rings made of?", "1", "", lanes);
+                "Stored turn question", "1", "", lanes);
         HistoryStore.Issue issue = new HistoryStore.Issue("101", 101L,
                 "What are Saturn rings made of?", "", "1.2 s",
                 List.of(new HistoryStore.Lane("phone", "Phone Model", "", "on this phone",
@@ -170,6 +172,7 @@ public final class SearchPresenterTest {
         SearchPresenter.HistoryRow recentRow = rows.stream()
                 .filter(row -> row.turn().id.equals("101")).findFirst().orElseThrow();
         check(recentRow.issue() == issue);
+        equal("What are Saturn rings made of?", recentRow.question().text());
         check(recentRow.snippet().text().contains("water ice particles"));
         equal(List.of("ice"), slices(recentRow.snippet()));
         equal("Phone Model, GPU Model", recentRow.answeredBy());
@@ -177,6 +180,7 @@ public final class SearchPresenterTest {
         SearchPresenter.HistoryRow olderRow = rows.stream()
                 .filter(row -> row.turn().id.equals("50")).findFirst().orElseThrow();
         check(olderRow.issue() == null);
+        equal("How thick are ice sheets?", olderRow.question().text());
         equal(List.of("ice"), slices(olderRow.question()));
         equal(List.of("ice"), slices(olderRow.snippet()));
         equal("Phone model", olderRow.answeredBy());
@@ -217,6 +221,41 @@ public final class SearchPresenterTest {
         equal(List.of("10"), SearchPresenter.matchingNotebooks(SearchQuery.parse("\"science board\""), books)
                 .stream().map(book -> book.id).toList());
         equal(List.of(), SearchPresenter.matchingNotebooks(SearchQuery.parse("\"board science\""), books));
+    }
+
+    private static void visibleNoteDocumentsSinglePass() {
+        equal(List.of(), SearchPresenter.visibleNoteDocuments(null, ""));
+        Map<String, String> values = new HashMap<>();
+        Map<String, Integer> noteReads = new HashMap<>();
+        HistoryStore.Store store = new HistoryStore.Store() {
+            @Override public String get(String key) {
+                if (key.startsWith("note_v1_")) noteReads.merge(key, 1, Integer::sum);
+                return values.get(key);
+            }
+            @Override public void update(Map<String, String> writes, List<String> removals) {
+                for (String key : removals) values.remove(key);
+                values.putAll(writes);
+            }
+        };
+        NotebookStore notebooks = new NotebookStore(store);
+        equal(List.of(), SearchPresenter.visibleNoteDocuments(notebooks, ""));
+        notebooks.upsert(new NotebookStore.Notebook("1", 10L, "First"));
+        notebooks.upsert(new NotebookStore.Notebook("2", 20L, "Second"));
+        notebooks.upsert(new NotebookStore.Notebook("3", 30L, "Third"));
+        notebooks.upsert(new NotebookStore.Note("101", "1", 100L, "One", "alpha", List.of(), List.of()));
+        notebooks.upsert(new NotebookStore.Note("202", "2", 200L, "Two", "beta", List.of(), List.of()));
+        notebooks.upsert(new NotebookStore.Note("303", "3", 300L, "Three", "gamma", List.of(), List.of()));
+        // Corrupt notebook 3 so its note becomes orphaned and must be omitted.
+        values.put("notebook_v1_3", "corrupt");
+        noteReads.clear();
+
+        List<TurnSearch.NoteDocument> documents = SearchPresenter.visibleNoteDocuments(notebooks, "101");
+        equal(1, documents.size());
+        equal("2", documents.get(0).notebook().id);
+        equal("202", documents.get(0).note().id);
+        equal(0, noteReads.getOrDefault("note_v1_101", 0));
+        equal(1, noteReads.getOrDefault("note_v1_202", 0));
+        equal(1, noteReads.getOrDefault("note_v1_303", 0));
     }
 
     private static void turnMemoryInteractiveSearchAndNoteHooks(Path directory) throws IOException {
