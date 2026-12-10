@@ -12,6 +12,8 @@ final class ModelDisplay {
             "(?i)(?<![a-z0-9])nemotron[-_ ]3\\.5[-_ ]bolt(?=$|[^a-z0-9])");
     private static final Pattern NANO_4B = Pattern.compile(
             "(?i)(?<![a-z0-9])nemotron[-_ ]?3[-_ ]nano[-_ ]4b(?=$|[^a-z0-9])");
+    private static final Pattern OPENREASONING = Pattern.compile(
+            "(?i)(?<![a-z0-9])openreasoning[-_ ]nemotron[-_ ]1\\.5b(?=$|[^a-z0-9])");
     private static final Pattern LFM2 = Pattern.compile(
             "(?i)(?<![a-z0-9])lfm2(?:[-_ ](\\d+(?:\\.\\d+)?[bm]))?(?=$|[^a-z0-9.])");
     private static final Pattern QWEN = Pattern.compile(
@@ -35,6 +37,7 @@ final class ModelDisplay {
         if (BOLT_E2B.matcher(name).find()) return "Nemotron 3.5 Bolt E2B";
         if (BOLT.matcher(name).find()) return "Nemotron 3.5 Bolt";
         if (NANO_4B.matcher(name).find()) return "Nemotron 3 Nano 4B";
+        if (OPENREASONING.matcher(name).find()) return "OpenReasoning Nemotron 1.5B";
         Matcher lfm = LFM2.matcher(name);
         if (lfm.find()) {
             String size = lfm.group(1);

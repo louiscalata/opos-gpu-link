@@ -107,7 +107,9 @@ def serving_model_name(name: str) -> str:
     return name.strip().partition(" (fallback for ")[0]
 
 
-NVIDIA_NAMES = frozenset({"Nemotron 3.5 Bolt", "Nemotron 3.5 Bolt E2B", "Nemotron 3 Nano 4B"})
+NVIDIA_NAMES = frozenset({
+    "Nemotron 3.5 Bolt", "Nemotron 3.5 Bolt E2B", "Nemotron 3 Nano 4B", "OpenReasoning Nemotron 1.5B",
+})
 
 
 def display_model_name(name: object) -> object:
@@ -128,6 +130,8 @@ def display_model_name(name: object) -> object:
         shown = "Nemotron 3 Nano 4B"
     elif re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt(?![a-z0-9])", candidate):
         shown = "Nemotron 3.5 Bolt"
+    elif re.search(r"(?i)(?<![a-z0-9])openreasoning[-_. ]*nemotron[-_. ]*1[._ ]5b(?![a-z0-9])", candidate):
+        shown = "OpenReasoning Nemotron 1.5B"
     elif lfm := _LFM2_DISPLAY.search(candidate):
         size = lfm.group(1)
         shown = f"LFM2 {size.replace('_', '.').upper()} (baseline)" if size else "LFM2 (baseline)"

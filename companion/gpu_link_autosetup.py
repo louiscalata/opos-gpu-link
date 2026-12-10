@@ -817,6 +817,8 @@ def display_model_label(name: str) -> str:
         return "Nemotron 3 Nano 4B"
     if re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt(?![a-z0-9])", candidate):
         return "Nemotron 3.5 Bolt"
+    if re.search(r"(?i)(?<![a-z0-9])openreasoning[-_. ]*nemotron[-_. ]*1[._ ]5b(?![a-z0-9])", candidate):
+        return "OpenReasoning Nemotron 1.5B"
     lfm = _LFM2_DISPLAY.search(candidate)
     if lfm:
         size = lfm.group(1)
@@ -843,7 +845,8 @@ def display_maker(name: str, maker: str) -> str:
     """Show the agreed maker without changing model selection metadata."""
     primary = serving_model_name(name)
     shown = display_model_label(primary)
-    if shown in ("Nemotron 3.5 Bolt", "Nemotron 3.5 Bolt E2B", "Nemotron 3 Nano 4B"):
+    if shown in ("Nemotron 3.5 Bolt", "Nemotron 3.5 Bolt E2B", "Nemotron 3 Nano 4B",
+                 "OpenReasoning Nemotron 1.5B"):
         return "NVIDIA"
     if _LFM2_DISPLAY.search(primary):
         return "Liquid AI"
