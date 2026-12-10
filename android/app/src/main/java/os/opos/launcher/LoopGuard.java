@@ -131,6 +131,10 @@ final class LoopGuard {
             return stage;
         }
 
+        long deadline() {
+            return startedAt + DEADLINE_MS;
+        }
+
         synchronized boolean canRewrite() {
             if (stage != Stage.REWRITE || accepted) return false;
             if (breaker.clock.getAsLong() - startedAt < DEADLINE_MS) return true;

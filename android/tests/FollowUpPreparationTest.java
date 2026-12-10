@@ -25,7 +25,7 @@ public final class FollowUpPreparationTest {
         };
         FollowUpPreparation.Request request = request(1, "Why?");
         preparation.attach(editor);
-        preparation.start(request, () -> new FollowUpPreparation.Packed("packed draft", false));
+        preparation.start(request, () -> new FollowUpPreparation.Packed("packed draft", false, LoopGuard.Stage.PACKED));
         preparation.start(request, () -> { throw new AssertionError("Duplicate packing"); });
         equal(1, worker.size());
         preparation.detach(editor);
@@ -57,7 +57,7 @@ public final class FollowUpPreparationTest {
                 sent.add(packed.wire());
             };
             preparation.attach(departing);
-            preparation.start(original, () -> new FollowUpPreparation.Packed("packed before fold", true));
+            preparation.start(original, () -> new FollowUpPreparation.Packed("packed before fold", true, LoopGuard.Stage.PACKED));
             preparation.detach(departing);
             worker.remove().run();
             if (finishesBeforeRestore) main.remove().run();
@@ -81,25 +81,33 @@ public final class FollowUpPreparationTest {
             equal(null, failure);
             sent.add(request.draft().typed());
         });
-        preparation.start(request(1, "Old draft"), () -> new FollowUpPreparation.Packed("old", false));
-        preparation.start(request(2, "New draft"), () -> new FollowUpPreparation.Packed("new", false));
+        List<String> started = new ArrayList<>();
+        preparation.start(request(1, "Old draft"), () -> {
+            started.add("old");
+            return new FollowUpPreparation.Packed("old", false, LoopGuard.Stage.PACKED);
+        });
+        preparation.start(request(2, "New draft"), () -> new FollowUpPreparation.Packed("new", false, LoopGuard.Stage.PACKED));
         worker.remove().run();
         main.remove().run();
         equal(List.of(), sent);
         worker.remove().run();
         main.remove().run();
         equal(List.of("New draft"), sent);
-        preparation.start(request(3, "Cancelled draft"), () -> new FollowUpPreparation.Packed("cancelled", false));
+        preparation.start(request(3, "Cancelled draft"), () -> {
+            started.add("cancelled");
+            return new FollowUpPreparation.Packed("cancelled", false, LoopGuard.Stage.PACKED);
+        });
         preparation.cancel();
         worker.remove().run();
         main.remove().run();
         equal(List.of("New draft"), sent);
+        equal(List.of(), started);
     }
 
     private static FollowUpPreparation.Request request(long revision, String question) {
         HistoryStore.Issue anchor = new HistoryStore.Issue("7", 7, "Anchor", "", "", List.of());
         return new FollowUpPreparation.Request(new FollowUpPreparation.Draft(revision, question,
-                anchor.id, FollowUpContext.Source.CHAIN, "phone", ""), anchor, false);
+                anchor.id, FollowUpContext.Source.CHAIN, "phone", ""), anchor, false, "request-" + revision, List.of("phone"));
     }
 
     private static void equal(Object expected, Object actual) {
