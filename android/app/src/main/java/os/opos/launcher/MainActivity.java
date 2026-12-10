@@ -3076,6 +3076,7 @@ public final class MainActivity extends Activity {
 
     private void renderNotebookList() {
         notebookRailItems = Collections.emptyList();
+        notebookRailChats = null;
         notebookRailRowTops = new int[0];
         if (notebookStore == null || notebookList == null) {
             updateNotebookRail();
@@ -3564,8 +3565,14 @@ public final class MainActivity extends Activity {
     }
 
     private void renderNotebookNoteRows(List<NotebookStore.Note> allRows) {
-        if (notebookList == null
-                || !NotebookTabs.showNotes(notebookTabRow != null, notesPageEditor, notebookTab)) return;
+        if (notebookList == null) return;
+        boolean latestOnly = notesPageRoot != null && NotesPageLayout.latestOnly(panel);
+        if (!NotebookTabs.showNotes(notebookTabRow != null, notesPageEditor, notebookTab)) {
+            // Chats and Memory keep their own content, but the rail still follows the filter.
+            refreshNotebookRailItems(allRows, latestOnly);
+            updateNotebookRail();
+            return;
+        }
         notebookList.removeAllViews();
         notebookRailRowIds.clear();
         notebookRailRows.clear();
@@ -3575,7 +3582,6 @@ public final class MainActivity extends Activity {
         String scope = TopicEntries.notebookScope(activeNotebookId);
         List<NotebookStore.Note> rows = TopicEntries.filterItems(
                 topicChipRow, scope, allRows, note -> note.id, id -> true);
-        boolean latestOnly = notesPageRoot != null && NotesPageLayout.latestOnly(panel);
         if (allRows.isEmpty() && notesPageRoot != null) {
             notebookList.addView(bodyText(getString(R.string.notes_timeline_empty)), touchParams());
         } else if (rows.isEmpty() && notesPageRoot != null) {
