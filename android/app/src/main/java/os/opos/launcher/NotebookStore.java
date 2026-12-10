@@ -152,6 +152,18 @@ final class NotebookStore {
         return notes(notebookId);
     }
 
+    /** All visible notes across notebooks in one pass, newest first. */
+    List<Note> visibleNotes(String pendingDeleteId) {
+        List<Note> result = new ArrayList<>();
+        for (String id : ids(NOTE_INDEX, MAX_NOTES)) {
+            if (pendingDeleteId != null && pendingDeleteId.equals(id)) continue;
+            Note note = note(id);
+            if (note != null) result.add(note);
+        }
+        result.sort((a, b) -> Long.compare(b.createdAtMs, a.createdAtMs));
+        return result;
+    }
+
     /** Removes the notebook and every note in it. */
     void deleteNotebook(String id) {
         List<String> notebookIds = ids(NOTEBOOK_INDEX, MAX_NOTEBOOKS);
