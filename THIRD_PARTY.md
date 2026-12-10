@@ -6,6 +6,9 @@ Some files and the release downloads include work by others under their own term
 ## In this repository
 
 - **Fonts** in `android/app/src/main/res/font/`: Source Serif 4 (Adobe), Inter (The Inter Project Authors), Newsreader, JetBrains Mono, Noto Serif, Liberation Mono, OpenDyslexic, and Atkinson Hyperlegible, all under the SIL Open Font License 1.1. See the [font sources and license locations](android/third_party/fonts/SOURCES.md).
+- **Potion Base 8M** by Minish Lab (MIT), distributed with the Android app as row-wise int8 weights and a WordPiece vocabulary. See the [model card](https://huggingface.co/minishlab/potion-base-8M) and [bundled license](android/app/src/main/assets/embed/LICENSE.txt).
+
+Recreate the weights and vocabulary with `python tools/make_potion_asset.py model.safetensors vocab.txt android/app/src/main/assets/embed` in an environment with NumPy. The script verifies the upstream inputs and generated weights by SHA-256.
 
 ## In the one-file computer apps (release downloads and local builds)
 
