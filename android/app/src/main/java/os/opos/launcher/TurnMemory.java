@@ -20,16 +20,33 @@ final class TurnMemory {
     }
 
     private final TurnStore store;
-    private final TurnSearch search = new TurnSearch();
+    private final TurnSearch search;
+    private final TurnVectorIndex vectors;
 
     TurnMemory(File directory, List<HistoryStore.Issue> history) throws IOException {
-        this(new TurnStore(directory), history);
+        this(directory, history, null);
+    }
+
+    TurnMemory(File directory, List<HistoryStore.Issue> history, StaticEmbedder embedder) throws IOException {
+        this(new TurnStore(directory), history, embedder);
     }
 
     TurnMemory(TurnStore store, List<HistoryStore.Issue> history) throws IOException {
+        this(store, history, null);
+    }
+
+    TurnMemory(TurnStore store, List<HistoryStore.Issue> history, StaticEmbedder embedder) throws IOException {
         this.store = store;
         store.importHistory(history);
-        search.rebuild(store.list());
+        vectors = new TurnVectorIndex(store.directory(), embedder);
+        List<TurnStore.Turn> turns = store.list();
+        try {
+            vectors.retain(turns);
+        } catch (IOException ignored) {
+            // An unavailable sidecar directory must not prevent opening the turn log.
+        }
+        search = new TurnSearch(vectors);
+        search.rebuild(turns);
     }
 
     void accepted(long askedAtMs, String requestId, String typedQuestion, String notebookId,
@@ -115,6 +132,7 @@ final class TurnMemory {
         } finally {
             search.sync(store);
         }
+        vectors.retain(Collections.emptyList());
     }
 
     String pack(String question, FollowUpContext.Source source, HistoryStore.Issue anchor,
@@ -133,7 +151,7 @@ final class TurnMemory {
                     TurnStore.Turn turn = store.get(issue.id);
                     return turn == null ? notebookId.equals(issue.notebookId) : scope.test(turn);
                 },
-                () -> search.search(question, scope, TurnStore.MAX_TURNS));
+                () -> search.search(question, scope, TurnStore.MAX_TURNS), vectors.available());
     }
 
     private Set<String> ancestors(HistoryStore.Issue anchor, List<HistoryStore.Issue> issues) {
