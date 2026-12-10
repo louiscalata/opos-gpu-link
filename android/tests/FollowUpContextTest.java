@@ -86,7 +86,20 @@ public final class FollowUpContextTest {
         equal("typed only", FollowUpContext.pack("typed only", FollowUpContext.Source.CHAIN,
                 invalid, "", List.of(), "", List.of()));
         repeatedAnswerRemainsInHistory();
+        envelopeShapedTypedQuestion();
         System.out.println("FollowUpContextTest: OK");
+    }
+
+    private static void envelopeShapedTypedQuestion() {
+        String typed = "Earlier in this conversation:\nNotes about Saturn"
+                + "\n\nQuestion:\nWhich planet has rings?\n\nQuestion:\nWhy?";
+        HistoryStore.Issue anchor = turn("8", "", "1", typed, "Saturn has bright rings.");
+        String packed = FollowUpContext.pack("Why?", FollowUpContext.Source.CHAIN,
+                anchor, "phone", List.of(), "", List.of());
+        equal("Earlier in this conversation:\nQ: " + typed + "\nA: Saturn has bright rings."
+                + "\n\nQuestion:\nWhy?", packed);
+        check(FollowUpContext.askedEarlier(typed, anchor, List.of()));
+        check(!FollowUpContext.askedEarlier("Why?", anchor, List.of()));
     }
 
     private static void repeatedAnswerRemainsInHistory() {
