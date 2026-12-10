@@ -517,6 +517,8 @@ public final class MainActivity extends Activity {
     private NotebookTimeline.Item pendingRailJump;
     private int pendingNotebookScrollY = -1;
     private int[] notebookRailRowTops = new int[0];
+    /** Chats the timeline rail shows next to the notes; null while the rail is not built. */
+    private List<NotebookChats.Entry> notebookRailChats = null;
     private final ViewTreeObserver.OnGlobalLayoutListener layoutNotebookRail = this::layoutNotebookRail;
     private Map<String, HistoryStore.Issue> notebookChatHistory;
     private boolean notebookChatHistoryLoaded;
@@ -3213,9 +3215,10 @@ public final class MainActivity extends Activity {
                     if (issuesById.containsKey(chat.chatId)) availableChats.add(chat);
                 }
             }
-            List<NotebookStore.Note> reachableNotes =
-                    latestOnly && !notes.isEmpty() ? notes.subList(0, 1) : notes;
-            notebookRailItems = NotebookChats.timeline(reachableNotes, availableChats);
+            notebookRailChats = availableChats;
+            refreshNotebookRailItems(notes, latestOnly);
+        } else {
+            notebookRailChats = null;
         }
         updateNotebookRail();
         if (showNotes) return;
@@ -3248,6 +3251,16 @@ public final class MainActivity extends Activity {
         renderNotebookList();
         setNoteEditorVisible(false);
         notebookRowsScroll.scrollTo(0, 0);
+    }
+
+    /** Rebuilds the rail from the notes the selected topic chip leaves on screen. */
+    private void refreshNotebookRailItems(List<NotebookStore.Note> allRows, boolean latestOnly) {
+        if (notebookRailChats == null) return;
+        List<NotebookStore.Note> visible = TopicEntries.filterItems(topicChipRow,
+                TopicEntries.notebookScope(activeNotebookId), allRows, note -> note.id, id -> true);
+        List<NotebookStore.Note> reachable =
+                latestOnly && !visible.isEmpty() ? visible.subList(0, 1) : visible;
+        notebookRailItems = NotebookChats.timeline(reachable, notebookRailChats);
     }
 
     private void addNotebookRailRow(String id, View row) {
@@ -3322,7 +3335,7 @@ public final class MainActivity extends Activity {
     private void syncNotebookRail() {
         if (notebookRail == null || notebookRail.getVisibility() != View.VISIBLE) return;
         int row = TimelinePlacement.firstVisibleIndex(notebookRowsScroll.getScrollY(), notebookRailRowTops);
-        if (row < 0) return;
+        if (row < 0 || row >= notebookRailRowIds.size()) return;
         int index = TimelinePlacement.timelineIndex(notebookRailItems, notebookTab,
                 notebookRailRowIds.get(row));
         if (index >= 0) notebookRail.setFirstVisible(index);
@@ -3556,6 +3569,7 @@ public final class MainActivity extends Activity {
         notebookList.removeAllViews();
         notebookRailRowIds.clear();
         notebookRailRows.clear();
+        notebookRailRowTops = new int[0];
         noteRows.clear();
         noteRowLabels.clear();
         String scope = TopicEntries.notebookScope(activeNotebookId);
@@ -3657,6 +3671,8 @@ public final class MainActivity extends Activity {
             notebookList.addView(card, touchParams());
             if (notesPageRoot != null) addNotebookRailRow(note.id, card);
         }
+        refreshNotebookRailItems(allRows, latestOnly);
+        updateNotebookRail();
         if (notesPageRoot != null && typography.readerEnabled()) readerTextStyle.apply(notebookList);
     }
 
@@ -11871,9 +11887,9 @@ public final class MainActivity extends Activity {
     private void refreshHistoryTopics(Dialog dialog) {
         if (dialog == null || historyDialog != dialog || !dialog.isShowing()
                 || historyTopicChipScroll == null || historyTopicChipRow == null) return;
-        List<HistoryStore.Issue> issues = historyStore.list();
+        List<HistoryStore.Issue> issues = NotebookTabs.readOrUnknown(historyStore::list);
         long token = historyTopicRequestId.incrementAndGet();
-        if (!TopicEntries.canCompute(issues.size())) {
+        if (issues == null || !TopicEntries.canCompute(issues.size())) {
             topicChipRow.invalidate(TopicGroupsCache.SCOPE_HISTORY);
             renderHistoryTopicChips();
             return;
