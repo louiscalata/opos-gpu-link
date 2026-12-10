@@ -16,7 +16,7 @@ final class WordPieceTokenizer {
     }
 
     void forEachToken(String text, IntConsumer accept) {
-        String normalized = Normalizer.normalize(text, Normalizer.Form.NFD);
+        String normalized = fold(text);
         StringBuilder word = new StringBuilder();
         for (int offset = 0; offset < normalized.length();) {
             int codePoint = normalized.codePointAt(offset);
@@ -24,17 +24,29 @@ final class WordPieceTokenizer {
             if (codePoint == '\t' || codePoint == '\n' || codePoint == '\r'
                     || Character.isSpaceChar(codePoint)) {
                 flush(word, accept);
-            } else if (codePoint == 0xfffd || isControl(codePoint)
-                    || Character.getType(codePoint) == Character.NON_SPACING_MARK) {
+            } else if (codePoint == 0xfffd || isControl(codePoint)) {
                 continue;
             } else if (isPunctuation(codePoint) || isChinese(codePoint)) {
                 flush(word, accept);
                 emitWord(new String(Character.toChars(codePoint)), accept);
             } else {
-                word.appendCodePoint(Character.toLowerCase(codePoint));
+                word.appendCodePoint(codePoint);
             }
         }
         flush(word, accept);
+    }
+
+    static String fold(String text) {
+        String normalized = Normalizer.normalize(text, Normalizer.Form.NFD);
+        StringBuilder folded = new StringBuilder(normalized.length());
+        for (int offset = 0; offset < normalized.length();) {
+            int point = normalized.codePointAt(offset);
+            if (Character.getType(point) != Character.NON_SPACING_MARK) {
+                folded.appendCodePoint(Character.toLowerCase(point));
+            }
+            offset += Character.charCount(point);
+        }
+        return folded.toString();
     }
 
     private void flush(StringBuilder word, IntConsumer accept) {
