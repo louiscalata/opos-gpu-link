@@ -232,6 +232,11 @@ public final class MainActivity extends Activity {
     private final List<String> displayedPanes = new ArrayList<>();
     private final MenuState menuState = new MenuState();
     private final Set<String> latestRequestedPanes = new HashSet<>();
+    // Session handoff: the question in flight when the computer linked, as sent to its lanes.
+    private String handoffQuestion = "";
+    private String handoffWire = "";
+    private final Set<String> handoffPanes = new HashSet<>();
+    private boolean lastAskUnplugged;
     private final BroadcastReceiver cableReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -6248,6 +6253,7 @@ public final class MainActivity extends Activity {
         else if (latestFollowUp == null || !latestFollowUp.matches(latestQuestion)) {
             latestQuestion = FollowUpPolicy.originalQuestion(latestQuestion, lastSubmittedQuestion);
         }
+        handOffToComputer(data);
         boolean revealQuestion = false;
         if (TextUtils.isEmpty(latestQuestion)) {
             revealSubmittedQuestion = false;
@@ -7167,6 +7173,7 @@ public final class MainActivity extends Activity {
                 if ("phone".equals(pane)) namePhoneLane(article, view);
                 renderPane(article, view, PaneKeys.pc(pane)
                         ? gpu.optJSONObject("link") : null, computerConnected);
+                markHandoff(article, pane, view);
             } else if (article != null && PaneKeys.extra(pane)) {
                 setLiveSpeed(article, "");
                 if (PaneKeys.pc(pane) && !computerConnected
@@ -7357,6 +7364,69 @@ public final class MainActivity extends Activity {
      * Whether renderPane shows this answer's text (rather than "Not asked this time" or a waiting
      * state). Keep in step with the guards at the top of renderPane.
      */
+    /** Ask the computer the question the phone is still answering, once, when its lanes come up. */
+    private void handOffToComputer(JSONObject data) {
+        if (!latestQuestion.equals(handoffQuestion)) {
+            handoffPanes.clear();
+            handoffWire = "";
+        }
+        adoptHandoffAnswers(data);
+        boolean phoneOpen = false;
+        for (String pane : latestRequestedPanes) {
+            JSONObject answer = answerOf(data, pane);
+            if (!PaneKeys.pc(pane) && open(answer) && latestQuestion.equals(answer.optString("question"))) {
+                phoneOpen = true;
+            }
+        }
+        List<String> panes = ComputerHandoff.inFlightPanes(computerLinkLive(data), latestQuestion,
+                handoffQuestion, phoneOpen, latestRequestedPanes, shownPanes(), readyPanes(data));
+        if (panes.isEmpty() || !reachable || quitting || pairingPending) return;
+        List<HistoryStore.Issue> issues = historyStore.list();
+        String wire = latestFollowUp != null && latestFollowUp.matches(latestQuestion) ? latestQuestion
+                : ComputerHandoff.wire(typedQuestion(latestQuestion),
+                        ComputerHandoff.sessionAnchor(issues, System.currentTimeMillis()), issues);
+        handoffQuestion = latestQuestion;
+        handoffWire = wire;
+        handoffPanes.clear();
+        handoffPanes.addAll(panes);
+        JSONObject body = new JSONObject(AskRequestBody.build(wire, null, panes,
+                data.optInt("request_id_version", 0), data.optString("request_id_epoch", ""),
+                UUID::randomUUID));
+        network.execute(() -> {
+            try {
+                SEND_CLIENT.post(body);
+                handler.post(() -> schedule(0));
+            } catch (IOException | JSONException failure) {
+                handler.post(handoffPanes::clear); // asked once; the phone answer stays
+            }
+        });
+    }
+
+    /** Follow the computer's answers to the handed-off question on their cards. */
+    private void adoptHandoffAnswers(JSONObject data) {
+        for (String pane : handoffPanes) {
+            JSONObject answer = answerOf(data, pane);
+            String id = answer == null ? "" : answer.optString("id");
+            if (id.isEmpty() || !ComputerHandoff.handedOff(pane, answer.optString("question"),
+                    handoffPanes, handoffWire)) continue;
+            if (!latestRequestedPanes.isEmpty()) latestRequestedPanes.add(pane);
+            if (!id.equals(latestRequestIds.get(pane))) {
+                latestRequestIds.put(pane, id);
+                answerStarts.put(id, SystemClock.elapsedRealtime());
+            }
+        }
+    }
+
+    private void markHandoff(PaneViews article, String pane, JSONObject view) {
+        JSONObject answer = view == null ? null : view.optJSONObject("answer");
+        if (answer == null || !ComputerHandoff.handedOff(pane, answer.optString("question"),
+                handoffPanes, handoffWire)) return;
+        String moved = getString(R.string.moved_from_phone);
+        String state = article.state.getText().toString();
+        String labelled = ComputerHandoff.label(state, moved);
+        if (!labelled.equals(state)) article.state.setText(labelled);
+    }
+
     private boolean answerShown(String paneName, JSONObject answer) {
         if (answer == null) return false;
         if (!latestRequestedPanes.isEmpty()) {
@@ -7366,7 +7436,8 @@ public final class MainActivity extends Activity {
         }
         String answerQuestion = answer.optString("question");
         if (!TextUtils.isEmpty(latestQuestion) && !TextUtils.isEmpty(answerQuestion)
-                && !latestQuestion.equals(answerQuestion)) return false;
+                && !latestQuestion.equals(answerQuestion)
+                && !ComputerHandoff.handedOff(paneName, answerQuestion, handoffPanes, handoffWire)) return false;
         return !(latestRequestedPanes.isEmpty() && latestAskedSeconds > 0
                 && answer.optDouble("asked", 0) + 1 < latestAskedSeconds);
     }
@@ -8839,6 +8910,21 @@ public final class MainActivity extends Activity {
     }
 
     private boolean askModels(boolean compact) {
+        if (ComputerHandoff.continueSession(computerLinkLive(snapshot), lastAskUnplugged,
+                followUpAnchor != null && composeFocus.editing())) {
+            // The first question after the computer links continues the phone's session there.
+            String typed = FollowUpPolicy.resolve(prompt.getText().toString(),
+                    typedQuestion(lastSubmittedQuestion)).trim();
+            List<HistoryStore.Issue> issues = historyStore.list();
+            HistoryStore.Issue anchor = ComputerHandoff.sessionAnchor(issues, System.currentTimeMillis());
+            if (anchor != null && !typed.isEmpty()
+                    && typed.getBytes(StandardCharsets.UTF_8).length <= 4096) {
+                String wire = ComputerHandoff.wire(typed, anchor, issues);
+                if (!wire.equals(typed)) {
+                    return sendQuestion(wire, false, compact, new FollowUpSubmission(wire, typed, anchor.id));
+                }
+            }
+        }
         if (followUpAnchor == null || !composeFocus.editing()) {
             return sendQuestion(FollowUpPolicy.resolve(prompt.getText().toString(),
                     typedQuestion(lastSubmittedQuestion)), false, compact);
@@ -8949,6 +9035,7 @@ public final class MainActivity extends Activity {
         JSONObject body = new JSONObject(fields);
         boolean sent = sendAction(body, text, SystemClock.elapsedRealtime(), failedOnly, null, followUp, notebookId);
         if (sent) clearCompactValidationError();
+        if (sent && !failedOnly) lastAskUnplugged = !computerConnected;
         return sent;
     }
 
