@@ -67,6 +67,7 @@ PRESETS = tuple(
 )
 POOL_PANES = tuple(pane for pane in ai_answers.PANES if pane != "phone" and pane not in ai_answers.PC_PANES)
 LINK_ACTIONS = ("allow", "deny", "reopen", "forget", "control_check")
+REWRITE_ACTIONS = ("rewrite_enqueue", "rewrite_read", "rewrite_cancel")
 
 
 def _shown_answer(answer: dict | None) -> dict | None:
@@ -630,6 +631,17 @@ class LinkApi:
             proof_id = None
             try:
                 action = data.get("action")
+                if action in REWRITE_ACTIONS:
+                    request_id = data.get("request_id")
+                    if not ai_answers.valid_request_id(request_id):
+                        return 400, {"error": "request_id"}
+                    link = self._link()
+                    if link is None:
+                        return 200, {"request_id": request_id, "state": "unavailable"}
+                    try:
+                        return 200, link.rewrite_action(action, request_id, data)
+                    except gpu_link_proto.ProtoError as err:
+                        return (413 if err.code == "too_long" else 400), {"error": err.code}
                 if action == "ask":
                     request_id = data.get("request_id")
                     if ai_answers.valid_request_id(request_id):

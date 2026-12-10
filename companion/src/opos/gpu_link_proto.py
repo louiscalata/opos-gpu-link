@@ -29,6 +29,11 @@ MAX_QUESTION_BYTES = 4096
 MAX_ANSWER_BYTES = 12288
 MAX_WHOLE = 9007199254740991
 NONCES_PER_PC = 4096
+REWRITE_WORK = "/v1/rewrite/work?active="
+REWRITE_RESULT = "/v1/rewrite/result"
+REWRITE_TIMEOUT_MS = 8000
+REWRITE_SLOTS = 4
+REWRITE_BODY_LIMIT = 8192
 
 _LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9 -]{0,22}[A-Za-z0-9])?")
 _HEX = re.compile(r"[0-9a-f]*")
@@ -249,10 +254,14 @@ def parse_target(method: str, target: str) -> tuple:
         ("POST", "/v1/status", "status"),
         ("POST", "/v1/advertise", "advertise"),
         ("GET", "/v1/app-control", "app_control"),
+        ("POST", REWRITE_RESULT, "rewrite_result"),
     ):
         if method == verb and target == path:
             return (kind,)
     if method == "GET":
+        if target.startswith(REWRITE_WORK):
+            active = target[len(REWRITE_WORK):].split(",") if target != REWRITE_WORK else []
+            return ("rewrite_work", rewrite_leases(active))
         match = _LANE_WORK.fullmatch(target)
         if match:
             return ("lane_work", match[1], int(match[2]))
@@ -409,6 +418,70 @@ def parse_text(raw: bytes) -> dict:
     except UnicodeEncodeError as err:
         raise ProtoError("text") from err
     return {"offset": obj["offset"], "data": data, "done": obj["done"], "finish": obj["finish"]}
+
+
+def rewrite_leases(active: object) -> list[str]:
+    if (not isinstance(active, list) or len(active) > REWRITE_SLOTS
+            or any(unhex(lease, LEASE_BYTES) is None for lease in active)
+            or len(set(active)) != len(active)):
+        raise ProtoError("request")
+    return active
+
+
+def _rewrite_text(value: object, limit: int, *, blank: bool = False) -> str:
+    if not isinstance(value, str):
+        raise ProtoError("request")
+    dumps(value)  # Check controls and valid UTF-8 before trimming.
+    if len(value.encode("utf-8")) > limit:
+        raise ProtoError("too_long")
+    text = value.strip()
+    if not text and not blank:
+        raise ProtoError("text")
+    return text
+
+
+def rewrite_input(question: object, context: object) -> dict:
+    return {
+        "question": _rewrite_text(question, MAX_QUESTION_BYTES),
+        "context": _rewrite_text(context, MAX_QUESTION_BYTES, blank=True),
+    }
+
+
+def rewrite_output(value: object) -> dict:
+    if not isinstance(value, dict):
+        raise ProtoError("request")
+    _keys(value, ("question", "summary"))
+    result = {
+        "question": _rewrite_text(value["question"], 1024),
+        "summary": _rewrite_text(value["summary"], 3072, blank=True),
+    }
+    if len(dumps(result)) > MAX_QUESTION_BYTES:
+        raise ProtoError("too_long")
+    return result
+
+
+def parse_rewrite_work(value: dict) -> dict:
+    _keys(value, ("work", "cancel"))
+    rewrite_leases(value["cancel"])
+    work = value["work"]
+    if work is not None:
+        if not isinstance(work, dict):
+            raise ProtoError("request")
+        _keys(work, ("request_id", "lease", "remaining_ms", "question", "context"))
+        if (unhex(work["request_id"], LEASE_BYTES) is None or unhex(work["lease"], LEASE_BYTES) is None
+                or not _whole(work["remaining_ms"]) or not 0 < work["remaining_ms"] <= REWRITE_TIMEOUT_MS):
+            raise ProtoError("request")
+        rewrite_input(work["question"], work["context"])
+    return value
+
+
+def parse_rewrite_result(raw: bytes) -> tuple[str, str, dict | None]:
+    value = loads(raw, REWRITE_BODY_LIMIT)
+    _keys(value, ("request_id", "lease", "result"))
+    request_id, lease, result = value["request_id"], value["lease"], value["result"]
+    if unhex(request_id, LEASE_BYTES) is None or unhex(lease, LEASE_BYTES) is None:
+        raise ProtoError("request")
+    return request_id, lease, None if result is None else rewrite_output(result)
 
 
 def hello_body(label: str, epoch: bytes, *, proto_version: int = 1) -> bytes:

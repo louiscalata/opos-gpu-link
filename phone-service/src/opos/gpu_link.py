@@ -32,6 +32,7 @@ from typing import Any, BinaryIO
 from opos import ai_answers as answers_api
 from opos import app_control
 from opos import gpu_link_proto as proto
+from opos.rewrite_jobs import RewriteJobs
 from opos.store import DurabilityError, Store
 
 
@@ -263,6 +264,7 @@ class LinkService:
         self._status: dict | None = None
         self._lead_label: str | None = None
         self._last_status: float | None = None
+        self._rewrites = RewriteJobs()
         self._lease: dict | None = None  # Legacy lead lane; keep its single-lane contract.
         self._extra_leases: dict[str, dict | None] = {pane: None for pane in ("g1", "g2", "g3")}
         self._advertised: dict[str, dict] = {}
@@ -307,6 +309,7 @@ class LinkService:
         with self._lock:
             if not self._closed:
                 self._closed = True
+                self._rewrites.clear()
                 self._model_cache_fault = False
                 self._hash_stop.set()
                 try:
@@ -377,7 +380,7 @@ class LinkService:
         except proto.ProtoError:
             return 0
         return {"enrol": 1024, "status": 2048, "lane_status": 2048,
-                "advertise": 2048, "text": 8192}.get(route, 0)
+                "advertise": 2048, "text": 8192, "rewrite_result": proto.REWRITE_BODY_LIMIT}.get(route, 0)
 
     def _token(self, name: str, rate: int, period: float = 1.0) -> bool:
         now = self._clock()
@@ -493,9 +496,21 @@ class LinkService:
             return self._work(wait, pane, include_context=headers.get(proto.NOTEBOOK_CONTEXT_HEADER) == "1")
         if kind == "text":
             return self._text(route[1], body)
+        if kind == "rewrite_work":
+            return Reply(200, (), proto.dumps(self._rewrites.offer(route[1], self._clock(), self._epoch, self._rand)))
+        if kind == "rewrite_result":
+            if not self._rewrites.finish(*proto.parse_rewrite_result(body), self._clock(), self._epoch):
+                return _error(404, "lease")
+            return Reply(204)
         if kind == "app_control":
             return self._app_control()
         return self._model_reply(route[1], headers.get("Range"))
+
+    def rewrite_action(self, action: str, request_id: str, data: dict) -> dict:
+        with self._lock:
+            if self._closed:
+                return {"request_id": request_id, "state": "unavailable"}
+            return self._rewrites.action(action, request_id, data, self._clock(), self._epoch)
 
     def _app_control(self) -> Reply:
         """Hand the control key to the signed computer, at most 6 times a minute."""
@@ -571,6 +586,7 @@ class LinkService:
                 self._nonces.clear()
                 self._changed.notify_all()
             if new_pc:
+                self._rewrites.clear()
                 self._status = self._last_status = self._lead_label = None
                 self._advertised.clear()
                 self._extra_status.clear()
@@ -663,6 +679,7 @@ class LinkService:
                         lease["failed"] = True
             self._store.write_json("gpu-link-pc.json", {}, durable=True)
             self._pc = self._status = self._last_status = None
+            self._rewrites.clear()
             self._lead_label = None
             self._advertised.clear()
             self._extra_status.clear()
@@ -992,6 +1009,7 @@ class LinkService:
             if self._closed:
                 return
             self._expire()
+            self._rewrites.sweep(self._clock(), self._epoch)
             if self._ending_answer is not None or self._ending_extra:
                 try:
                     self._end_pc_answer()
