@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -14,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import gpu_link_autosetup as a
+import gpu_link_phone_setup as ps
 
 TERMUX_DIR = "files/home/models"
 SDCARD_DIR = "/sdcard/OPOS-GPU-Link/models"
@@ -106,8 +108,24 @@ def check_fit(model, gpu, free_disk_bytes, total_ram_mb=None, force=False) -> tu
     return True, ""
 
 
+def _install_root() -> Path:
+    return ps.install_dir(platform.system(), Path.home())
+
+
 def cache_dir() -> Path:
     return a.data_dir() / "phone-models"
+
+
+def runtime_args(rest: list[str]) -> list[str]:
+    """--runtime-dir for the setup run, unless the caller gave one: <OPOS_GPU_LINK_HOME>/runtime when that
+    exists (the data folder autosetup uses), else the runtime phone setup installed."""
+    if any(r == "--runtime-dir" or r.startswith("--runtime-dir=") for r in rest):
+        return []
+    home = os.environ.get("OPOS_GPU_LINK_HOME")
+    for runtime in ([Path(home) / "runtime"] if home else []) + [_install_root() / "runtime"]:
+        if runtime.is_dir():
+            return ["--runtime-dir", str(runtime)]
+    return []
 
 
 def _free_disk(path: Path) -> int:
@@ -237,7 +255,8 @@ def main(argv=None) -> int:
         if args.cmd == "serve":
             script = str(Path(__file__).resolve().parent / "gpu_link_autosetup.py")
             return _launch([sys.executable, "-B", script, "--own-server", "--adb", args.adb, "--serial", serial,
-                            "--model-path", str(path), "--models-dir", str(cache_dir()), *rest])
+                            "--model-path", str(path), "--models-dir", str(cache_dir()),
+                            *runtime_args(rest), *rest])
     except (RuntimeError, OSError, subprocess.SubprocessError) as err:
         a.say(str(err))
         return 1

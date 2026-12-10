@@ -233,8 +233,59 @@ class PullTests(unittest.TestCase):
             pm.phone_sha256("adb", "S", self.model("termux"), runner)
 
 
+class InstallRootTests(unittest.TestCase):
+    def test_install_root_is_the_phone_setup_install_dir(self):
+        with mock.patch.object(pm.platform, "system", return_value="Linux"), \
+                mock.patch.object(pm.Path, "home", return_value=Path("/h")), \
+                mock.patch.dict(pm.os.environ, {"XDG_DATA_HOME": "/xdg"}):
+            self.assertEqual(pm._install_root(), Path("/xdg/opos-gpu-link"))
+        with mock.patch.object(pm.platform, "system", return_value="Darwin"), \
+                mock.patch.object(pm.Path, "home", return_value=Path("/h")):
+            self.assertEqual(pm._install_root(), Path("/h/Library/Application Support/OPOS GPU Link"))
+
+
+class RuntimeArgsTests(unittest.TestCase):
+    def runtime(self, home_has_runtime, install_has_runtime, home_set=True):
+        with tempfile.TemporaryDirectory() as tmp:
+            home, install = Path(tmp) / "home", Path(tmp) / "install"
+            home.mkdir()
+            install.mkdir()
+            if home_has_runtime:
+                (home / "runtime").mkdir()
+            if install_has_runtime:
+                (install / "runtime").mkdir()
+            env = {"OPOS_GPU_LINK_HOME": str(home)} if home_set else {}
+            with mock.patch.object(pm, "_install_root", return_value=install), \
+                    mock.patch.dict(pm.os.environ, env):
+                if not home_set:
+                    pm.os.environ.pop("OPOS_GPU_LINK_HOME", None)
+                return pm.runtime_args([]), home, install
+
+    def test_home_runtime_preferred_when_it_exists(self):
+        args, home, _ = self.runtime(True, True)
+        self.assertEqual(args, ["--runtime-dir", str(home / "runtime")])
+
+    def test_falls_back_to_install_runtime(self):
+        args, _, install = self.runtime(False, True)
+        self.assertEqual(args, ["--runtime-dir", str(install / "runtime")])
+        args, _, install = self.runtime(True, True, home_set=False)
+        self.assertEqual(args, ["--runtime-dir", str(install / "runtime")])
+
+    def test_none_when_no_runtime_exists(self):
+        self.assertEqual(self.runtime(False, False)[0], [])
+
+
 class MainFitTests(unittest.TestCase):
     CUDA = {"backend": "cuda", "budget_mb": 99999}
+
+    def setUp(self):
+        patch = mock.patch.object(pm, "_install_root", return_value=Path("/nonexistent/install"))
+        patch.start()
+        self.addCleanup(patch.stop)
+        env = mock.patch.dict(pm.os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        pm.os.environ.pop("OPOS_GPU_LINK_HOME", None)
 
     def run_main(self, argv, gpu, free, size=1000 * MB, ram=None):
         model = pm.PhoneModel(NV, size, "sdcard", "/x", "NVIDIA")
@@ -320,6 +371,31 @@ class MainFitTests(unittest.TestCase):
             self.assertEqual(cmd[cmd.index(flag) + 1], value)
         self.assertIn("--own-server", cmd)
         self.assertEqual(cmd[-2:], ["--port", "9"])
+
+    def serve_cmd(self, extra, runtime_exists=True):
+        gpu = {"backend": "cuda", "budget_mb": 99999}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "install"
+            if runtime_exists:
+                (root / "runtime").mkdir(parents=True)
+            with mock.patch.object(pm, "_install_root", return_value=root):
+                self.run_main(["serve", NV, *extra], gpu, 10**12)
+        return pm.os.execv.call_args.args[1], root
+
+    def test_serve_defaults_to_the_installed_runtime(self):
+        cmd, root = self.serve_cmd([])
+        self.assertEqual(cmd[cmd.index("--runtime-dir") + 1], str(root / "runtime"))
+
+    def test_serve_user_runtime_dir_wins(self):
+        cmd, _ = self.serve_cmd(["--", "--runtime-dir", "/mine"])
+        self.assertEqual(cmd.count("--runtime-dir"), 1)
+        self.assertEqual(cmd[cmd.index("--runtime-dir") + 1], "/mine")
+        cmd, _ = self.serve_cmd(["--", "--runtime-dir=/mine"])
+        self.assertEqual([c for c in cmd if c.startswith("--runtime-dir")], ["--runtime-dir=/mine"])
+
+    def test_serve_without_installed_runtime_adds_none(self):
+        cmd, _ = self.serve_cmd([], runtime_exists=False)
+        self.assertNotIn("--runtime-dir", cmd)
 
     def test_serve_exec_failure_is_reported(self):
         gpu = {"backend": "cuda", "budget_mb": 99999}
