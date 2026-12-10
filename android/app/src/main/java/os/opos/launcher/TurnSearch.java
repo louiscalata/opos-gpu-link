@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
 
@@ -233,19 +234,70 @@ final class TurnSearch {
                 frequency += corpus.postings.getOrDefault(term, Collections.emptyMap()).size();
             }
             if (frequency == 0) continue;
-            double idf = Math.log1p((size - frequency + 0.5) / (frequency + 0.5));
+            double idf = inverseDocumentFrequency(size, frequency);
             for (Corpus corpus : corpora) {
                 for (Map.Entry<Document, Integer> hit :
                         corpus.postings.getOrDefault(term, Collections.emptyMap()).entrySet()) {
                     Document document = hit.getKey();
-                    double normalization = K1 * (1 - B + B * document.length / averageLength);
-                    int occurrences = hit.getValue();
-                    double score = idf * occurrences * (K1 + 1) / (occurrences + normalization);
+                    double score = termScore(idf, hit.getValue(), document.length, averageLength);
                     scores.merge(document, score, Double::sum);
                 }
             }
         }
         return scores;
+    }
+
+    static double inverseDocumentFrequency(int documentCount, int frequency) {
+        return Math.log1p((documentCount - frequency + 0.5) / (frequency + 0.5));
+    }
+
+    static double termScore(double idf, int occurrences, long length, double averageLength) {
+        double normalization = K1 * (1 - B + B * length / averageLength);
+        return idf * occurrences * (K1 + 1) / (occurrences + normalization);
+    }
+
+    /** Topic labels keep display spelling (lowercase, accents kept, CJK per character). */
+    static int countTerms(String text, Map<String, Integer> terms) {
+        String lower = text.toLowerCase(Locale.ROOT);
+        int count = 0;
+        int start = -1;
+        for (int offset = 0; offset < lower.length();) {
+            int codePoint = lower.codePointAt(offset);
+            boolean cjk = isCjk(codePoint);
+            if (Character.isLetterOrDigit(codePoint) && !cjk) {
+                if (start < 0) start = offset;
+            } else {
+                if (start >= 0) {
+                    terms.merge(lower.substring(start, offset), 1, Integer::sum);
+                    count++;
+                    start = -1;
+                }
+                if (cjk) {
+                    terms.merge(lower.substring(offset, offset + Character.charCount(codePoint)),
+                            1, Integer::sum);
+                    count++;
+                }
+            }
+            offset += Character.charCount(codePoint);
+        }
+        if (start >= 0) {
+            terms.merge(lower.substring(start), 1, Integer::sum);
+            count++;
+        }
+        return count;
+    }
+
+    private static boolean isCjk(int codePoint) {
+        if (!Character.isLetter(codePoint)) return false;
+        switch (Character.UnicodeScript.of(codePoint)) {
+            case HAN:
+            case HIRAGANA:
+            case KATAKANA:
+            case HANGUL:
+                return true;
+            default:
+                return false;
+        }
     }
 
     private static double dot(float[] left, float[] right) {
