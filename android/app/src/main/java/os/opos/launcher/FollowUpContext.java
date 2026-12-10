@@ -2,9 +2,11 @@ package os.opos.launcher;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,6 +26,8 @@ final class FollowUpContext {
         }
     }
 
+    record Packs(String recentWire, String context, List<String> earlier) {}
+
     private record Entry(String id, long time, String question, String text) {}
 
     private record Exchange(String question, String answer) {
@@ -38,20 +42,30 @@ final class FollowUpContext {
                        List<HistoryStore.Issue> issues, String notebookId,
                        List<NotebookStore.Note> notes) {
         return pack(question, source, anchor, pane, issues, notebookId, notes,
-                issue -> issue.notebookId.equals(notebookId), List::of);
+                issue -> issue.notebookId.equals(notebookId), Collections::emptyList);
     }
 
     static String pack(String question, Source source, HistoryStore.Issue anchor, String pane,
                        List<HistoryStore.Issue> issues, String notebookId, List<NotebookStore.Note> notes,
                        Predicate<HistoryStore.Issue> inNotebook, Supplier<List<TurnSearch.Match>> older) {
+        return withContext(question, prepare(question, source, anchor, pane, issues, notebookId,
+                notes, inNotebook, older).context());
+    }
+
+    static Packs prepare(String question, Source source, HistoryStore.Issue anchor, String pane,
+                         List<HistoryStore.Issue> issues, String notebookId, List<NotebookStore.Note> notes,
+                         Predicate<HistoryStore.Issue> inNotebook, Supplier<List<TurnSearch.Match>> older) {
         int budget = MAX_BYTES - bytes(question);
         if (budget < 0) throw new IllegalArgumentException("Question exceeds byte limit");
         budget -= bytes(HEADER) + bytes(QUESTION);
-        if (budget <= 0) return question;
 
         List<Entry> entries = new ArrayList<>();
         Map<String, HistoryStore.Issue> byId = index(anchor, issues);
         List<HistoryStore.Issue> chain = LoopGuard.dedupeTurns(anchor, byId);
+        Set<String> earlier = new LinkedHashSet<>();
+        for (HistoryStore.Issue turn : chain) earlier.add(turn.question);
+        if (budget <= 0) return new Packs(question, "", new ArrayList<>(earlier));
+
         Set<String> repeated = new HashSet<>();
         for (HistoryStore.Issue turn : chain) {
             if (LoopGuard.sameQuestion(question, turn.question)) repeated.add(turn.id);
@@ -84,13 +98,16 @@ final class FollowUpContext {
         Set<String> included = new HashSet<>();
         Set<Exchange> exchanges = new HashSet<>();
         for (Entry entry : entries) {
+            int length = context.length();
             budget = append(context, entry, budget);
+            if (entry.question() != null && context.length() > length) earlier.add(entry.question());
             if (budget <= 0) break;
             if (entry.question() != null) {
                 included.add(entry.id());
                 exchanges.add(new Exchange(entry));
             }
         }
+        String recentWire = withContext(question, context.toString());
         if (budget > 0) {
             for (TurnSearch.Match match : older.get()) {
                 TurnStore.Turn turn = match.turn;
@@ -99,11 +116,17 @@ final class FollowUpContext {
                 Entry entry = olderEntry(turn, pane);
                 if (entry == null || !exchanges.add(new Exchange(entry))) continue;
                 included.add(turn.id);
+                int length = context.length();
                 budget = append(context, entry, budget);
+                if (context.length() > length) earlier.add(entry.question());
                 if (budget <= 0) break;
             }
         }
-        return context.length() == 0 ? question : HEADER + context + QUESTION + question;
+        return new Packs(recentWire, context.toString(), new ArrayList<>(earlier));
+    }
+
+    static String withContext(String question, String context) {
+        return context.isEmpty() ? question : HEADER + context + QUESTION + question;
     }
 
     private static int append(StringBuilder context, Entry entry, int budget) {

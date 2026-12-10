@@ -172,12 +172,18 @@ def valid_app_control_key(value):
 def checked_reply(target, status, raw):
     """Validate the complete reply body before a caller changes state."""
     try:
+        if status == 204 and target == proto.REWRITE_RESULT:
+            if raw:
+                raise ValueError
+            return {}
         if status == 204 and (target.startswith("/v1/work?") or
                               re.fullmatch(r"/v1/lanes/g[1-3]/work\?wait=(0|[1-9]|1[0-9]|20)", target)):
             if raw:
                 raise ValueError
             return {}
         value = proto.loads(raw, proto.WORK_REPLY_LIMIT)
+        if status == 200 and target.startswith(proto.REWRITE_WORK):
+            return proto.parse_rewrite_work(value)
         if status == 200 and target == "/v1/hello":
             keys = {"proto", "label", "epoch"}
             if (

@@ -120,6 +120,13 @@ final class TurnMemory {
     String pack(String question, FollowUpContext.Source source, HistoryStore.Issue anchor,
                 String pane, List<HistoryStore.Issue> issues, String notebookId,
                 List<NotebookStore.Note> notes) {
+        return FollowUpContext.withContext(question,
+                prepare(question, source, anchor, pane, issues, notebookId, notes).context());
+    }
+
+    FollowUpContext.Packs prepare(String question, FollowUpContext.Source source, HistoryStore.Issue anchor,
+                                  String pane, List<HistoryStore.Issue> issues, String notebookId,
+                                  List<NotebookStore.Note> notes) {
         Predicate<TurnStore.Turn> scope = switch (source) {
             case CHAIN -> {
                 Set<String> ids = ancestors(anchor, issues);
@@ -128,7 +135,7 @@ final class TurnMemory {
             case HISTORY -> turn -> true;
             case NOTEBOOK -> turn -> !notebookId.isEmpty() && notebookId.equals(turn.notebookId);
         };
-        return FollowUpContext.pack(question, source, anchor, pane, issues, notebookId, notes,
+        return FollowUpContext.prepare(question, source, anchor, pane, issues, notebookId, notes,
                 issue -> {
                     TurnStore.Turn turn = store.get(issue.id);
                     return turn == null ? notebookId.equals(issue.notebookId) : scope.test(turn);
