@@ -1,6 +1,7 @@
 package os.opos.launcher;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -8,10 +9,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
 
-/** In-memory BM25 index, rebuilt from TurnStore and owned by the same executor. */
+/** BM25 and optional turn vectors, owned by the TurnStore executor. */
 final class TurnSearch {
     private static final double K1 = 1.2;
     private static final double B = 0.75;
+    // KEXP hybrid retrieval: 0.5 * (BM25 / in-scope max BM25) + 0.5 * signed cosine.
+    private static final double BM25_WEIGHT = 0.5;
 
     static final class Match {
         final TurnStore.Turn turn;
@@ -27,9 +30,11 @@ final class TurnSearch {
         final TurnStore.Turn turn;
         final Map<String, Integer> frequencies = new HashMap<>();
         final int length;
+        final float[] vector;
 
-        Document(TurnStore.Turn turn) {
+        Document(TurnStore.Turn turn, float[] vector) {
             this.turn = turn;
+            this.vector = vector;
             int terms = countTerms(turn.question, frequencies);
             for (TurnStore.Lane lane : turn.lanes.values()) {
                 terms += countTerms(lane.text, frequencies);
@@ -40,7 +45,16 @@ final class TurnSearch {
 
     private final Map<String, Document> documents = new HashMap<>();
     private final Map<String, Map<Document, Integer>> postings = new HashMap<>();
+    private final TurnVectorIndex vectors;
     private long totalLength;
+
+    TurnSearch() {
+        this(null);
+    }
+
+    TurnSearch(TurnVectorIndex vectors) {
+        this.vectors = vectors;
+    }
 
     void rebuild(Iterable<TurnStore.Turn> turns) {
         clear();
@@ -55,7 +69,10 @@ final class TurnSearch {
         }
         if (documents.size() != turns.size()) {
             for (String id : new ArrayList<>(documents.keySet())) {
-                if (store.get(id) == null) remove(id);
+                if (store.get(id) == null) {
+                    remove(id);
+                    if (vectors != null) vectors.remove(id);
+                }
             }
         }
     }
@@ -67,7 +84,7 @@ final class TurnSearch {
     }
 
     void upsert(TurnStore.Turn turn) {
-        Document document = new Document(turn);
+        Document document = new Document(turn, vectors == null ? null : vectors.vector(turn));
         remove(turn.id);
         documents.put(turn.id, document);
         totalLength += document.length;
@@ -89,7 +106,37 @@ final class TurnSearch {
     }
 
     List<Match> search(String query, Predicate<TurnStore.Turn> scope, int limit) {
-        if (limit <= 0 || totalLength == 0) return new ArrayList<>();
+        if (limit <= 0 || documents.isEmpty()) return new ArrayList<>();
+        Map<Document, Double> scores = bm25(query);
+        float[] queryVector = vectors == null ? null : vectors.query(query);
+        List<Match> matches = new ArrayList<>();
+        if (queryVector == null) {
+            for (Map.Entry<Document, Double> entry : scores.entrySet()) {
+                TurnStore.Turn turn = entry.getKey().turn;
+                if (scope.test(turn)) matches.add(new Match(turn, entry.getValue()));
+            }
+        } else {
+            List<Document> inScope = new ArrayList<>();
+            double maximum = 0;
+            for (Document document : documents.values()) {
+                if (!scope.test(document.turn)) continue;
+                inScope.add(document);
+                maximum = Math.max(maximum, scores.getOrDefault(document, 0.0));
+            }
+            for (Document document : inScope) {
+                double lexical = maximum == 0 ? 0 : scores.getOrDefault(document, 0.0) / maximum;
+                double cosine = dot(queryVector, document.vector);
+                matches.add(new Match(document.turn, BM25_WEIGHT * lexical + (1 - BM25_WEIGHT) * cosine));
+            }
+        }
+        matches.sort(Comparator.comparingDouble((Match match) -> match.score).reversed()
+                .thenComparing(Comparator.comparingLong((Match match) -> match.turn.askedAtMs).reversed())
+                .thenComparing(match -> match.turn.id));
+        return new ArrayList<>(matches.subList(0, Math.min(limit, matches.size())));
+    }
+
+    private Map<Document, Double> bm25(String query) {
+        if (totalLength == 0) return Collections.emptyMap();
         Map<String, Integer> queryTerms = new java.util.TreeMap<>();
         countTerms(query, queryTerms);
         int size = documents.size();
@@ -108,15 +155,13 @@ final class TurnSearch {
                 scores.merge(document, score, Double::sum);
             }
         }
-        List<Match> matches = new ArrayList<>();
-        for (Map.Entry<Document, Double> entry : scores.entrySet()) {
-            TurnStore.Turn turn = entry.getKey().turn;
-            if (scope.test(turn)) matches.add(new Match(turn, entry.getValue()));
-        }
-        matches.sort(Comparator.comparingDouble((Match match) -> match.score).reversed()
-                .thenComparing(Comparator.comparingLong((Match match) -> match.turn.askedAtMs).reversed())
-                .thenComparing(match -> match.turn.id));
-        return new ArrayList<>(matches.subList(0, Math.min(limit, matches.size())));
+        return scores;
+    }
+
+    private static double dot(float[] left, float[] right) {
+        double sum = 0;
+        for (int i = 0; i < left.length; i++) sum += (double) left[i] * right[i];
+        return sum;
     }
 
     private static int countTerms(String text, Map<String, Integer> terms) {

@@ -7,6 +7,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -25,12 +28,15 @@ final class StaticEmbedder {
     private final int dimensions;
     private final float[] scales;
     private final byte[] weights;
+    private final byte[] modelVersion;
 
-    private StaticEmbedder(WordPieceTokenizer tokenizer, int dimensions, float[] scales, byte[] weights) {
+    private StaticEmbedder(WordPieceTokenizer tokenizer, int dimensions, float[] scales,
+                           byte[] weights, byte[] modelVersion) {
         this.tokenizer = tokenizer;
         this.dimensions = dimensions;
         this.scales = scales;
         this.weights = weights;
+        this.modelVersion = modelVersion;
     }
 
     // Call on the background worker at first use. A null result leaves keyword search available.
@@ -39,10 +45,13 @@ final class StaticEmbedder {
     }
 
     static StaticEmbedder load(AssetSource assets, int rows, int dimensions) {
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(assets.open(MODEL_ASSET)))) {
+        MessageDigest modelDigest = sha256();
+        MessageDigest vocabDigest = sha256();
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(
+                new DigestInputStream(assets.open(MODEL_ASSET), modelDigest)))) {
             if (Integer.reverseBytes(in.readInt()) != rows
                     || Integer.reverseBytes(in.readInt()) != dimensions) return null;
-            Map<String, Integer> vocabulary = readVocabulary(assets, rows);
+            Map<String, Integer> vocabulary = readVocabulary(assets, rows, vocabDigest);
             if (vocabulary == null) return null;
 
             float[] scales = new float[rows];
@@ -54,22 +63,42 @@ final class StaticEmbedder {
             byte[] weights = new byte[rows * dimensions];
             in.readFully(weights);
             if (in.read() != -1) return null;
-            return new StaticEmbedder(new WordPieceTokenizer(vocabulary), dimensions, scales, weights);
+            MessageDigest version = sha256();
+            version.update(modelDigest.digest());
+            return new StaticEmbedder(new WordPieceTokenizer(vocabulary), dimensions, scales,
+                    weights, version.digest(vocabDigest.digest()));
         } catch (IOException e) {
             return null;
         }
     }
 
-    private static Map<String, Integer> readVocabulary(AssetSource assets, int rows) throws IOException {
+    private static Map<String, Integer> readVocabulary(AssetSource assets, int rows, MessageDigest digest)
+            throws IOException {
         Map<String, Integer> vocabulary = new HashMap<>();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                assets.open(VOCAB_ASSET), StandardCharsets.UTF_8.newDecoder()))) {
+                new DigestInputStream(assets.open(VOCAB_ASSET), digest), StandardCharsets.UTF_8.newDecoder()))) {
             for (int id = 0; id < rows; id++) {
                 String token = reader.readLine();
                 if (token == null || token.isEmpty() || vocabulary.putIfAbsent(token, id) != null) return null;
             }
             return reader.readLine() == null && vocabulary.containsKey("[UNK]") ? vocabulary : null;
         }
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    byte[] modelVersion() {
+        return modelVersion.clone();
+    }
+
+    int dimensions() {
+        return dimensions;
     }
 
     float[] embed(String text) {
