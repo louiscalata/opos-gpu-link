@@ -129,7 +129,6 @@
     "source": "FINALPASS-brief.md:14",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
-      "README.md": "{value}",
       "site/changelog.html": "<code>{value}</code>",
       "site/getting-started.html": "{value}",
       "site/faq.html": "{value}",
@@ -148,7 +147,6 @@
     "source": "FINALPASS-brief.md:14",
     "checks": {
       "docs/studio/gpu-link-page-draft.md": "{value}",
-      "README.md": "{value}",
       "site/compatibility.html": "{value}",
       "site/changelog.html": "{value}",
       "FINALPASS-release-body.md": "{value}"
@@ -407,7 +405,6 @@
     "value": "26e7f8552e161482bf133557e5aa529043116b41f0d6662cc688699645938f15",
     "source": "histfix-20261206/install-fold-751eb7d.sh:8; histfix-20261206/fold-install.out:5; histfix-20261206/flip-install.out:5; demo-final PROGRESS.md:39",
     "checks": {
-      "README.md": "APK SHA-256 of build {build}: `{value}`\\.",
       "docs/demo-day-sheet.md": "APK SHA-256: `{value}`\\.",
       "docs/demo-runbook.md": "- APK SHA-256: `{value}`"
     }
@@ -566,8 +563,7 @@
     "value": "751eb7d",
     "source": "histfix-20261206/src HEAD; demo-final PROGRESS.md:39,40",
     "checks": {
-      "README.md": "Build {value} is the demo build\\.",
-      "site/changelog.html": "<h2>Earlier demo build {value}</h2>",
+      "site/changelog.html": "<h2>{value}</h2>",
       "docs/demo-day-sheet.md": "Demo build: `{value}`\\.",
       "docs/demo-runbook.md": "- Demo build: `{value}`"
     }

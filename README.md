@@ -15,9 +15,7 @@ The Android app shows each answer in its own row.
 
 ## Demo build and measured speeds
 
-Build 751eb7d is the demo build. It is built from the branch polish/band-rows, the open draft pull requests #339, #340 and #326, and further commits that exist only in the local build tree; as of 6 December 2026, GitHub main does not contain it. Compared with 68352ae it adds the redesign (#361, #364, #400), the layouts decided by window size, posture and folding features (#409, #413, #417) and the cleanup #330, which are merged into polish/band-rows but not into main, and the fixes #339 and #340 and the cleanup #326, which are open drafts against polish/band-rows. It also makes the redesign's Ledger look (option C) the default, shows the OPOS logo beside the title and the state of each unfinished row, includes fixes to the main screen and to the Info, History, Settings and Model Selection screens, and shortens the launcher label to GPU Link. The build's code has no wireless connection path (a code search at 751eb7d, not a phone measurement); the demo runs over USB-C only. On 6 December 2026 build 751eb7d passed a one-phone and a two-phone mirror rehearsal, each with a live question, and the preflight check reported READY with 0 failures and 7 warnings. Its commit was not pushed to GitHub as of 6 December 2026, so it is not linked here.
-
-Build 751eb7d was built and signed with the official certificate below on 6 December 2026. That day it was installed on the Galaxy Z Flip6 and the Galaxy Z Fold 8, and each installed hash matched the APK SHA-256 below. On each phone, a run of 10 questions was recorded as 10 of 10. On the Fold 8, 39 of the 40 answers held the expected number; the Flip6 answer text was not measured.
+v0.9.0 pre-release (build 8a1b89d).
 
 Measured on build 68352ae: Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries. The speeds below were measured on 68352ae and were not re-measured on 751eb7d.
 
@@ -33,8 +31,6 @@ Cool means Android thermal status 0 at Send; hot means status 2 at Send. Bolt’
 
 Source: Flip6 USB-C decode measurements, logs, and install and rehearsal receipt for 68352ae. [Facts and source references](docs/facts/gpu-link-facts.json).
 
-APK SHA-256 of build 751eb7d: `26e7f8552e161482bf133557e5aa529043116b41f0d6662cc688699645938f15`.
-
 APK SHA-256 of build 68352ae, measured above: `c5e49d4e497316f4ee2bfe490b59d3f561aea2e9ea0f144c89e53fd3c55fa701`.
 
 Official signing certificate SHA-256, both builds: `341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb`.
@@ -43,7 +39,7 @@ Physical cable disconnect, cover rendering and TalkBack speech were not verified
 
 ## Status
 
-The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug-signed prerelease for sideloading. The scoreboard is available in a [debug APK built from source](#quick-start). See the [draft notes for the next release](docs/RELEASE-NOTES-NEXT.md).
+v0.9.0 pre-release (build 8a1b89d): [v0.9.0 pre-release](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.9.0). The scoreboard is available in a [debug APK built from source](#quick-start). See the [draft notes for the next release](docs/RELEASE-NOTES-NEXT.md).
 
 ## How it works
 
