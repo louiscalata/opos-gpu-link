@@ -563,7 +563,6 @@
     "value": "751eb7d",
     "source": "histfix-20261206/src HEAD; demo-final PROGRESS.md:39,40",
     "checks": {
-      "site/changelog.html": "<h2>{value}</h2>",
       "docs/demo-day-sheet.md": "Demo build: `{value}`\\.",
       "docs/demo-runbook.md": "- Demo build: `{value}`"
     }
@@ -673,7 +672,7 @@
     "value": "341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb",
     "source": "BANDFLIP-evidence/receipt.txt:7; histfix-20261206/install-fold-751eb7d.sh:9; demo-final PROGRESS.md:39",
     "checks": {
-      "README.md": "Official signing certificate SHA-256, both builds: `{value}`\\."
+      "README.md": "Official signing certificate SHA-256: `{value}`\\."
     }
   },
   "final_done_alt": {

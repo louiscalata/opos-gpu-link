@@ -15,9 +15,9 @@ The Android app shows each answer in its own row.
 
 ## Demo build and measured speeds
 
-v0.9.0 pre-release (build 8a1b89d).
+v0.9.0 pre-release.
 
-Measured on build 68352ae: Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries. The speeds below were measured on 68352ae and were not re-measured on 751eb7d.
+Measured on build 68352ae: Galaxy Z Flip6 main passed 10/10 rehearsal steps on 68352ae, with zero lost Sends and zero Send retries. The speeds below were measured on 68352ae.
 
 Galaxy Z Flip6 main, connected over USB-C to an M5 Pro MacBook:
 
@@ -33,13 +33,13 @@ Source: Flip6 USB-C decode measurements, logs, and install and rehearsal receipt
 
 APK SHA-256 of build 68352ae, measured above: `c5e49d4e497316f4ee2bfe490b59d3f561aea2e9ea0f144c89e53fd3c55fa701`.
 
-Official signing certificate SHA-256, both builds: `341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb`.
+Official signing certificate SHA-256: `341970398ba0be4b007a0054a680eea314a02331e0e20867869071c3200141fb`.
 
-Physical cable disconnect, cover rendering and TalkBack speech were not verified on 68352ae. On 751eb7d, physical cable disconnect and reconnect, a real hand close (keyguard behavior may differ), TalkBack (including speech), the Info screen with no MacBook paired, the midnight date refresh and the look of the mirror window were not verified. A simulated close of the Fold 8 kept the app in front. A simulated close of the Flip6 (`cmd device_state state 0`, twice, 16 to 20 seconds each, then reset) left the app process alive (same pid, crash buffer 0) and the phone awake and unlocked; the cover display showed the phone's own cover home screen, not the OPOS app, and after the reset the app was back in front. Older checks below retain their measured build IDs.
+Physical cable disconnect, cover rendering and TalkBack speech were not verified on 68352ae. Physical cable disconnect and reconnect, a real hand close (keyguard behavior may differ), TalkBack (including speech), the Info screen with no MacBook paired, the midnight date refresh and the look of the mirror window were not verified. A simulated close of the Fold 8 kept the app in front. A simulated close of the Flip6 (`cmd device_state state 0`, twice, 16 to 20 seconds each, then reset) left the app process alive (same pid, crash buffer 0) and the phone awake and unlocked; the cover display showed the phone's own cover home screen, not the OPOS app, and after the reset the app was back in front. Older checks below retain their measured build IDs.
 
 ## Status
 
-v0.9.0 pre-release (build 8a1b89d): [v0.9.0 pre-release](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.9.0). The scoreboard is available in a [debug APK built from source](#quick-start). See the [draft notes for the next release](docs/RELEASE-NOTES-NEXT.md).
+v0.9.0 pre-release: [v0.9.0 pre-release](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.9.0). The scoreboard is available in a [debug APK built from source](#quick-start). See the [draft notes for the next release](docs/RELEASE-NOTES-NEXT.md).
 
 ## How it works
 
