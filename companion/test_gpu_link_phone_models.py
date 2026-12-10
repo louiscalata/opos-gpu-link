@@ -1,0 +1,347 @@
+import hashlib
+import json
+import shlex
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import gpu_link_autosetup as a
+import gpu_link_phone_models as pm
+
+MB = 1048576
+NV = "nemotron-nano-9b.gguf"
+NV_BIG = "NVIDIA-Nemotron-70b.gguf"
+OTHER = "qwen3-4b.gguf"
+
+
+def done(out="", code=0):
+    return subprocess.CompletedProcess([], code, stdout=out, stderr="")
+
+
+def fake(termux="", sdcard="", code_termux=0, hashes=None, pulled=None, calls=None):
+    """Runner that answers listing, hashing and copy commands."""
+    def run(cmd, **kw):
+        if calls is not None:
+            calls.append(cmd)
+        text = " ".join(cmd)
+        if "sha256sum" in text:
+            return done((hashes or "0" * 64) + "  file\n")
+        if "pull" in cmd:
+            Path(cmd[-1]).write_bytes(pulled)
+            return done()
+        if "exec-out" in cmd:
+            kw["stdout"].write(pulled)
+            return done()
+        if "run-as" in cmd:
+            return done(termux, code_termux)
+        return done(sdcard)
+    return run
+
+
+class ListTests(unittest.TestCase):
+    def test_parse_both_sources_and_ignore_junk(self):
+        runner = fake(f"100 {NV}\nrun-as: error\n5 notes.txt\n", f"200 /sdcard/OPOS-GPU-Link/models/{OTHER.upper().replace('GGUF', 'GGUF')}\n")
+        got = pm.list_phone_models("adb", "S", runner, nvidia_only=False)
+        self.assertEqual({(m.name, m.source) for m in got}, {(NV, "termux"), (OTHER.upper(), "sdcard")})
+        termux = next(m for m in got if m.source == "termux")
+        self.assertEqual(termux.phone_path, f"files/home/models/{NV}")
+        self.assertEqual(termux.maker, "NVIDIA")
+
+    def test_run_as_failure_means_no_files(self):
+        runner = fake("run-as: package not debuggable", "", code_termux=1)
+        self.assertEqual(pm.list_phone_models("adb", "S", runner, nvidia_only=False), [])
+
+    def test_nvidia_filter_and_sort(self):
+        runner = fake(f"10 {NV}\n900 {OTHER}\n", f"50 /sdcard/OPOS-GPU-Link/models/{NV_BIG}\n")
+        self.assertEqual([m.name for m in pm.list_phone_models("adb", "S", runner)], [NV_BIG, NV])
+        names = [m.name for m in pm.list_phone_models("adb", "S", runner, nvidia_only=False)]
+        self.assertEqual(names, [NV_BIG, NV, OTHER])
+
+    def test_listing_script_matches_any_case_and_guards_dash_names(self):
+        calls = []
+        pm.list_phone_models("adb", "S", fake(calls=calls))
+        scripts = [shlex.split(c[-1])[0] for c in calls]
+        self.assertEqual(len(scripts), 2)
+        for script in scripts:
+            self.assertIn("*.[gG][gG][uU][fF]", script)
+            self.assertIn("stat -c '%s %n' --", script)
+            self.assertTrue(script.endswith("true"))
+
+    def test_dedup_keeps_sdcard(self):
+        runner = fake(f"10 {NV}\n", f"10 /sdcard/OPOS-GPU-Link/models/{NV}\n")
+        got = pm.list_phone_models("adb", "S", runner)
+        self.assertEqual([(m.name, m.source) for m in got], [(NV, "sdcard")])
+
+
+class FitTests(unittest.TestCase):
+    def model(self, mb):
+        return pm.PhoneModel(NV, mb * MB, "sdcard", "/x", "NVIDIA")
+
+    def test_disk(self):
+        ok, note = pm.check_fit(self.model(100), {"backend": "cuda", "budget_mb": 99999}, 100 * MB)
+        self.assertFalse(ok)
+        self.assertIn("not enough disk space", note)
+
+    def test_gpu_too_small_falls_back_to_cpu(self):
+        ok, note = pm.check_fit(self.model(4000), {"backend": "cuda", "budget_mb": 1000}, 10**12)
+        self.assertTrue(ok)
+        self.assertIn("CPU", note)
+
+    def test_gpu_fits(self):
+        self.assertEqual(pm.check_fit(self.model(1000), {"backend": "metal", "budget_mb": 99999}, 10**12), (True, ""))
+
+    def test_cpu_ram(self):
+        cpu = {"backend": "cpu", "budget_mb": 0}
+        self.assertFalse(pm.check_fit(self.model(4000), cpu, 10**12, total_ram_mb=8000)[0])
+        self.assertTrue(pm.check_fit(self.model(4000), cpu, 10**12, total_ram_mb=64000)[0])
+        self.assertTrue(pm.check_fit(self.model(4000), cpu, 10**12)[0])
+
+    def test_gpu_too_small_and_cpu_fallback_exceeds_ram_is_refused(self):
+        gpu = {"backend": "cuda", "budget_mb": 1000}
+        ok, note = pm.check_fit(self.model(4000), gpu, 10**12, total_ram_mb=8000)
+        self.assertFalse(ok)
+        self.assertIn("memory", note)
+        self.assertTrue(pm.check_fit(self.model(4000), gpu, 10**12, total_ram_mb=8000, force=True)[0])
+
+    def test_gpu_too_small_but_ram_ok_runs_on_cpu(self):
+        gpu = {"backend": "cuda", "budget_mb": 1000}
+        ok, note = pm.check_fit(self.model(4000), gpu, 10**12, total_ram_mb=64000)
+        self.assertTrue(ok)
+        self.assertIn("CPU", note)
+
+
+class HostTests(unittest.TestCase):
+    def test_free_disk_uses_nearest_existing_parent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(pm.shutil, "disk_usage", return_value=mock.Mock(free=7)) as usage:
+                self.assertEqual(pm._free_disk(Path(tmp) / "a" / "b"), 7)
+            usage.assert_called_once_with(Path(tmp))
+
+    def test_total_ram_mb(self):
+        values = {"SC_PAGE_SIZE": 4096, "SC_PHYS_PAGES": 262144}
+        with mock.patch.object(pm.os, "sysconf", side_effect=values.__getitem__, create=True):
+            self.assertEqual(pm._total_ram_mb(), 1024)
+
+    def test_total_ram_mb_unknown_is_none(self):
+        for effect in (AttributeError, ValueError, OSError):
+            with mock.patch.object(pm.os, "sysconf", side_effect=effect, create=True):
+                self.assertIsNone(pm._total_ram_mb())
+        with mock.patch.object(pm.os, "sysconf", return_value=-1, create=True):
+            self.assertIsNone(pm._total_ram_mb())
+
+    def test_launch_waits_on_windows(self):
+        with mock.patch.object(pm.os, "name", "nt"), \
+                mock.patch.object(pm.subprocess, "call", return_value=3) as call, \
+                mock.patch.object(pm.os, "execv") as execv:
+            self.assertEqual(pm._launch(["py", "x"]), 3)
+        call.assert_called_once_with(["py", "x"])
+        execv.assert_not_called()
+
+
+class PullTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dest = Path(tmp.name)
+        patch = mock.patch.object(a, "data_dir", return_value=self.dest)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.data = b"gguf-bytes"
+        self.sha = hashlib.sha256(self.data).hexdigest()
+
+    def model(self, source):
+        path = "/sdcard/OPOS-GPU-Link/models/m.gguf" if source == "sdcard" else "files/home/models/m.gguf"
+        return pm.PhoneModel("m.gguf", len(self.data), source, path, "NVIDIA")
+
+    def test_cache_dir(self):
+        self.assertEqual(pm.cache_dir(), self.dest / "phone-models")
+
+    def test_cache_hit_does_not_transfer(self):
+        (self.dest / f"{self.sha}.gguf").write_bytes(self.data)
+        calls = []
+        path = pm.pull_model("adb", "S", self.model("sdcard"), fake(hashes=self.sha, calls=calls), self.dest)
+        self.assertEqual(path, self.dest / f"{self.sha}.gguf")
+        self.assertFalse(any("pull" in c or "exec-out" in c for c in calls))
+
+    def test_pull_sdcard_writes_index(self):
+        runner = fake(hashes=self.sha, pulled=self.data)
+        path = pm.pull_model("adb", "S", self.model("sdcard"), runner, self.dest)
+        self.assertEqual(path.read_bytes(), self.data)
+        index = json.loads((self.dest / "index.json").read_text())
+        self.assertEqual(index[self.sha], {"name": "m.gguf", "size": len(self.data), "source": "sdcard"})
+        self.assertEqual([p.name for p in self.dest.iterdir() if p.suffix == ".part"], [])
+
+    def test_pull_termux_streams_to_file(self):
+        runner = fake(hashes=self.sha, pulled=self.data)
+        path = pm.pull_model("adb", "S", self.model("termux"), runner, self.dest)
+        self.assertEqual(path.name, f"{self.sha}.gguf")
+
+    def test_sha_mismatch_removes_tmp(self):
+        runner = fake(hashes="f" * 64, pulled=self.data)
+        with self.assertRaises(RuntimeError):
+            pm.pull_model("adb", "S", self.model("sdcard"), runner, self.dest)
+        self.assertEqual(list(self.dest.iterdir()), [])
+
+    def test_concurrent_pulls_use_separate_temp_files(self):
+        seen = []
+
+        def runner(cmd, **kw):
+            if "pull" in cmd:
+                seen.append(cmd[-1])
+            return fake(hashes=self.sha, pulled=self.data)(cmd, **kw)
+        pm.pull_model("adb", "S", self.model("sdcard"), runner, self.dest)
+        (self.dest / f"{self.sha}.gguf").unlink()
+        pm.pull_model("adb", "S", self.model("sdcard"), runner, self.dest)
+        self.assertEqual(len(set(seen)), 2)
+        self.assertTrue(all(Path(p).parent == self.dest for p in seen))
+
+    def test_transfer_failure_removes_tmp(self):
+        def runner(cmd, **kw):
+            if "sha256sum" in " ".join(cmd):
+                return done(self.sha + "  f\n")
+            return done("", 1)
+        with self.assertRaisesRegex(RuntimeError, "failed"):
+            pm.pull_model("adb", "S", self.model("sdcard"), runner, self.dest)
+        self.assertEqual(list(self.dest.iterdir()), [])
+
+    def test_wrong_size_removes_tmp(self):
+        runner = fake(hashes=self.sha, pulled=self.data + b"x")
+        with self.assertRaisesRegex(RuntimeError, "wrong size"):
+            pm.pull_model("adb", "S", self.model("sdcard"), runner, self.dest)
+        self.assertEqual(list(self.dest.iterdir()), [])
+
+    def test_index_survives_non_object_json_and_adds_entries(self):
+        (self.dest / "index.json").write_text("[]")
+        pm._update_index(self.dest, "a" * 64, self.model("sdcard"))
+        pm._update_index(self.dest, "b" * 64, self.model("sdcard"))
+        self.assertEqual(set(json.loads((self.dest / "index.json").read_text())), {"a" * 64, "b" * 64})
+        self.assertEqual([p.name for p in self.dest.iterdir()], ["index.json"])
+
+    def test_index_failed_write_keeps_old_file(self):
+        (self.dest / "index.json").write_text('{"keep": 1}')
+        with mock.patch.object(pm.json, "dump", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                pm._update_index(self.dest, "a" * 64, self.model("sdcard"))
+        self.assertEqual(json.loads((self.dest / "index.json").read_text()), {"keep": 1})
+        self.assertEqual([p.name for p in self.dest.iterdir()], ["index.json"])
+
+    def test_hash_failure_raises(self):
+        runner = fake(hashes="not-a-digest")
+        with self.assertRaises(RuntimeError):
+            pm.phone_sha256("adb", "S", self.model("termux"), runner)
+
+
+class MainFitTests(unittest.TestCase):
+    CUDA = {"backend": "cuda", "budget_mb": 99999}
+
+    def run_main(self, argv, gpu, free, size=1000 * MB, ram=None):
+        model = pm.PhoneModel(NV, size, "sdcard", "/x", "NVIDIA")
+        said = []
+        patches = [
+            mock.patch.object(pm, "pick_serial", return_value="S"),
+            mock.patch.object(pm, "list_phone_models", return_value=[model]),
+            mock.patch.object(pm, "cache_dir", return_value=Path("/nonexistent/cache")),
+            mock.patch.object(pm, "_total_ram_mb", return_value=ram),
+            mock.patch.object(pm.shutil, "disk_usage", return_value=mock.Mock(free=free)),
+            mock.patch.object(a, "detect_gpu", return_value=gpu),
+            mock.patch.object(a, "say", side_effect=said.append),
+            mock.patch.object(pm.os, "execv"),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        pulled = mock.patch.object(pm, "pull_model", return_value=Path("/c/x.gguf"))
+        self.pull = pulled.start()
+        self.addCleanup(pulled.stop)
+        return pm.main(argv), said
+
+    def test_disk_refusal_pulls_nothing(self):
+        code, said = self.run_main(["pull", NV], self.CUDA, 10 * MB)
+        self.assertEqual(code, 2)
+        self.assertEqual(said, ["not enough disk space"])
+        self.pull.assert_not_called()
+
+    def test_force_fit_never_skips_disk(self):
+        code, _ = self.run_main(["serve", NV, "--force-fit"], self.CUDA, 10 * MB)
+        self.assertEqual(code, 2)
+        self.pull.assert_not_called()
+        pm.os.execv.assert_not_called()
+
+    def test_disk_check_uses_cache_dir(self):
+        with mock.patch.object(pm, "_free_disk", return_value=10**12) as free:
+            self.run_main(["pull", NV], self.CUDA, 0)
+        free.assert_called_once_with(Path("/nonexistent/cache"))
+
+    def test_list_filters_to_nvidia_unless_all(self):
+        for argv, nvidia_only in ((["list"], True), (["list", "--all"], False)):
+            code, _ = self.run_main(argv, self.CUDA, 10**12)
+            self.assertEqual(code, 0)
+            self.assertEqual(pm.list_phone_models.call_args.kwargs["nvidia_only"], nvidia_only)
+        self.pull.assert_not_called()
+
+    def test_gpu_fallback_over_ram_is_refused_in_main(self):
+        gpu = {"backend": "cuda", "budget_mb": 100}
+        code, said = self.run_main(["pull", NV], gpu, 10**12, size=4000 * MB, ram=1000)
+        self.assertEqual(code, 2)
+        self.assertIn("memory", said[0])
+        self.pull.assert_not_called()
+
+    def test_cpu_ram_refusal_and_force_fit(self):
+        cpu = {"backend": "cpu", "budget_mb": 0}
+        code, said = self.run_main(["pull", NV], cpu, 10**12, ram=1000)
+        self.assertEqual(code, 2)
+        self.assertIn("memory", said[0])
+        self.pull.assert_not_called()
+        code, said = self.run_main(["pull", NV, "--force-fit"], cpu, 10**12, ram=1000)
+        self.assertEqual(code, 0)
+        self.assertEqual(said, [])
+        self.pull.assert_called_once()
+
+    def test_small_gpu_says_note_and_still_pulls(self):
+        gpu = {"backend": "cuda", "budget_mb": 100}
+        code, said = self.run_main(["pull", NV], gpu, 10**12)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(said), 1)
+        self.assertIn("CPU", said[0])
+        self.pull.assert_called_once()
+
+    def test_serve_says_note_then_execs(self):
+        gpu = {"backend": "cuda", "budget_mb": 100}
+        code, said = self.run_main(["--adb", "myadb", "serve", NV, "--", "--port", "9"], gpu, 10**12)
+        self.assertIn("CPU", said[0])
+        self.pull.assert_called_once()
+        pm.os.execv.assert_called_once()
+        exe, cmd = pm.os.execv.call_args.args
+        self.assertEqual(exe, cmd[0])
+        for flag, value in (("--model-path", "/c/x.gguf"), ("--models-dir", "/nonexistent/cache"),
+                            ("--serial", "S"), ("--adb", "myadb")):
+            self.assertEqual(cmd[cmd.index(flag) + 1], value)
+        self.assertIn("--own-server", cmd)
+        self.assertEqual(cmd[-2:], ["--port", "9"])
+
+    def test_serve_exec_failure_is_reported(self):
+        gpu = {"backend": "cuda", "budget_mb": 99999}
+        with mock.patch.object(pm, "_launch", side_effect=OSError("no exec")):
+            code, said = self.run_main(["serve", NV], gpu, 10**12)
+        self.assertEqual(code, 1)
+        self.assertIn("no exec", said)
+
+
+class SerialTests(unittest.TestCase):
+    def pick(self, out):
+        return pm.pick_serial("adb", lambda *_a, **_k: done(out))
+
+    def test_single_device(self):
+        self.assertEqual(self.pick("List of devices attached\nABC\tdevice\nXYZ\tunauthorized\n\n"), "ABC")
+
+    def test_none_or_many(self):
+        with self.assertRaises(RuntimeError):
+            self.pick("List of devices attached\n\n")
+        with self.assertRaises(RuntimeError):
+            self.pick("List of devices attached\nA\tdevice\nB\tdevice\n")
+
+
+if __name__ == "__main__":
+    unittest.main()
