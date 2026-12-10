@@ -2,6 +2,7 @@ package os.opos.launcher;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -153,6 +154,42 @@ final class TurnMemory {
 
     void removeNotebook(String notebookId) {
         search.removeNotebook(notebookId);
+    }
+
+    boolean hasEmbeddings() {
+        return vectors.available();
+    }
+
+    List<TopicGroupsCache.Entry> historyTopicEntries(List<HistoryStore.Issue> issues) {
+        if (!vectors.available() || issues == null || issues.isEmpty()) return Collections.emptyList();
+        List<TopicGroupsCache.Entry> entries = new ArrayList<>(issues.size());
+        for (HistoryStore.Issue issue : issues) {
+            if (issue == null) continue;
+            String text = TopicEntries.issueText(issue);
+            float[] vector = search.historyVector(issue.id);
+            if (vector == null) {
+                TurnStore.Turn turn = store.get(issue.id);
+                vector = turn != null ? vectors.vector(turn) : vectors.query(text);
+            }
+            entries.add(new TopicGroupsCache.Entry(issue.id, text, vector));
+        }
+        return entries;
+    }
+
+    List<TopicGroupsCache.Entry> noteTopicEntries(NotebookStore.Notebook notebook,
+                                                  List<NotebookStore.Note> notes) {
+        if (!vectors.available() || notes == null || notes.isEmpty()) return Collections.emptyList();
+        List<TopicGroupsCache.Entry> entries = new ArrayList<>(notes.size());
+        for (NotebookStore.Note note : notes) {
+            if (note == null) continue;
+            String text = TopicEntries.noteText(note);
+            float[] vector = search.noteVector(note.id);
+            if (vector == null) {
+                vector = vectors.query(TopicEntries.noteEmbedText(notebook, note));
+            }
+            entries.add(new TopicGroupsCache.Entry(note.id, text, vector));
+        }
+        return entries;
     }
 
     String pack(String question, FollowUpContext.Source source, HistoryStore.Issue anchor,
