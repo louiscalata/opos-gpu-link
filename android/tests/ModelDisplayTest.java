@@ -10,6 +10,13 @@ public final class ModelDisplayTest {
         equal("Nemotron 3.5 Bolt", ModelDisplay.label("NVIDIA Nemotron 3.5 Bolt E4B 4GB"));
         equal("Nemotron 3.5 Bolt", ModelDisplay.label("Nemotron-3.5-Bolt-E4B"));
         equal("Nemotron 3.5 Bolt", ModelDisplay.label("NVIDIA_Nemotron-3.5-Bolt-E4B"));
+        equal("Nemotron 3.5 Bolt E2B", ModelDisplay.label("NVIDIA Nemotron 3.5 Bolt E2B 2GB"));
+        equal("Nemotron 3.5 Bolt E2B", ModelDisplay.label("Nemotron-3.5-Bolt-E2B-Q4_K_M.gguf"));
+        equal("Nemotron 3 Nano 4B", ModelDisplay.label("NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf"));
+        equal("Nemotron 3 Nano 4B", ModelDisplay.label("nemotron-3-nano-4b-q4km.gguf"));
+        equal("Nemotron 3 Nano 4B", ModelDisplay.label("NVIDIA Nemotron 3 Nano 4B"));
+        equal("NVIDIA Nemotron 3 Nano 30B A3B", ModelDisplay.label("NVIDIA Nemotron 3 Nano 30B A3B"));
+        equal("Llama 3.1 Nemotron Nano 4B", ModelDisplay.label("Llama 3.1 Nemotron Nano 4B"));
         equal("LFM2 1.2B (baseline)", ModelDisplay.label("Liquid AI LFM2-1.2B"));
         equal("LFM2 1.2B (baseline)", ModelDisplay.label("LFM2 1.2B (baseline)"));
         equal("LFM2 (baseline)", ModelDisplay.label("LFM2"));

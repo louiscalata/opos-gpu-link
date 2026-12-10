@@ -107,6 +107,9 @@ def serving_model_name(name: str) -> str:
     return name.strip().partition(" (fallback for ")[0]
 
 
+NVIDIA_NAMES = frozenset({"Nemotron 3.5 Bolt", "Nemotron 3.5 Bolt E2B", "Nemotron 3 Nano 4B"})
+
+
 def display_model_name(name: object) -> object:
     """Screen-only names for models identified by their existing label or file name."""
     if not isinstance(name, str):
@@ -119,7 +122,11 @@ def display_model_name(name: object) -> object:
             return shown
         return f"{shown} (fallback for {display_model_name(failed[:-1])})"
     shown = candidate
-    if re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt(?![a-z0-9])", candidate):
+    if re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt[-_. ]*e2b(?![a-z0-9])", candidate):
+        shown = "Nemotron 3.5 Bolt E2B"
+    elif re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[-_. ]*nano[-_. ]*4b(?![a-z0-9])", candidate):
+        shown = "Nemotron 3 Nano 4B"
+    elif re.search(r"(?i)(?<![a-z0-9])nemotron[-_. ]*3[._ ]5[-_. ]*bolt(?![a-z0-9])", candidate):
         shown = "Nemotron 3.5 Bolt"
     elif lfm := _LFM2_DISPLAY.search(candidate):
         size = lfm.group(1)
@@ -134,7 +141,7 @@ def display_model_name(name: object) -> object:
 def display_model_maker(name: object, maker: object) -> object:
     primary = serving_model_name(name) if isinstance(name, str) else name
     shown = display_model_name(primary)
-    if shown == "Nemotron 3.5 Bolt":
+    if shown in NVIDIA_NAMES:
         return "NVIDIA"
     if isinstance(primary, str) and _LFM2_DISPLAY.search(primary):
         return "Liquid AI"
@@ -158,7 +165,7 @@ def display_pool_model(label: str, maker: str, filename: str) -> tuple[str, str]
     """Prefer a known file identity; leave an unknown pool entry's label alone."""
     from_file = display_model_name(filename)
     source = filename if from_file in {
-        "Nemotron 3.5 Bolt", "Qwen3.5-2B", "Granite 4.1 3B",
+        *NVIDIA_NAMES, "Qwen3.5-2B", "Granite 4.1 3B",
     } or _LFM2_DISPLAY.search(serving_model_name(filename)) else label
     return display_model_name(source), display_model_maker(source, maker)
 

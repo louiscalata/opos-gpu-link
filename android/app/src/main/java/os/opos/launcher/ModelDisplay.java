@@ -6,8 +6,12 @@ import java.util.regex.Pattern;
 
 /** Names only model identities that the shipped sources establish. Other names stay as reported. */
 final class ModelDisplay {
+    private static final Pattern BOLT_E2B = Pattern.compile(
+            "(?i)(?<![a-z0-9])nemotron[-_ ]3\\.5[-_ ]bolt[-_ ]e2b(?=$|[^a-z0-9])");
     private static final Pattern BOLT = Pattern.compile(
             "(?i)(?<![a-z0-9])nemotron[-_ ]3\\.5[-_ ]bolt(?=$|[^a-z0-9])");
+    private static final Pattern NANO_4B = Pattern.compile(
+            "(?i)(?<![a-z0-9])nemotron[-_ ]?3[-_ ]nano[-_ ]4b(?=$|[^a-z0-9])");
     private static final Pattern LFM2 = Pattern.compile(
             "(?i)(?<![a-z0-9])lfm2(?:[-_ ](\\d+(?:\\.\\d+)?[bm]))?(?=$|[^a-z0-9.])");
     private static final Pattern QWEN = Pattern.compile(
@@ -28,7 +32,9 @@ final class ModelDisplay {
             return shown + FALLBACK
                     + label(name.substring(suffix + FALLBACK.length(), name.length() - 1)) + ")";
         }
+        if (BOLT_E2B.matcher(name).find()) return "Nemotron 3.5 Bolt E2B";
         if (BOLT.matcher(name).find()) return "Nemotron 3.5 Bolt";
+        if (NANO_4B.matcher(name).find()) return "Nemotron 3 Nano 4B";
         Matcher lfm = LFM2.matcher(name);
         if (lfm.find()) {
             String size = lfm.group(1);

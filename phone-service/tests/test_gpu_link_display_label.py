@@ -29,6 +29,9 @@ class DisplayLabelTest(unittest.TestCase):
     def test_known_model_file_names_map_only_on_screen(self):
         cases = (
             ("Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf", "Nemotron 3.5 Bolt", "NVIDIA"),
+            ("Nemotron-3.5-Bolt-E2B-Q4_K_M.gguf", "Nemotron 3.5 Bolt E2B", "NVIDIA"),
+            ("NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf", "Nemotron 3 Nano 4B", "NVIDIA"),
+            ("nemotron-3-nano-4b-q4km.gguf", "Nemotron 3 Nano 4B", "NVIDIA"),
             ("LFM2-1.2B-Q4_K_M.gguf", "LFM2 1.2B (baseline)", "Liquid AI"),
             ("Qwen3.5-2B-Q4_K_M.gguf", "Qwen3.5-2B", "Qwen (Alibaba)"),
             ("Granite-4.1-3B-Q4_K_M.gguf", "Granite 4.1 3B", "IBM"),

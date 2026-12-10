@@ -4,6 +4,8 @@ public final class ModelMakerTest {
     public static void main(String[] args) {
         equal("NVIDIA", ModelMaker.maker("", "Nemotron-3.5-Bolt-E4B"));
         equal("NVIDIA", ModelMaker.maker(null, "NVIDIA AceInstruct 1.5B"));
+        equal("NVIDIA", ModelMaker.maker("", "Nemotron 3.5 Bolt E2B"));
+        equal("NVIDIA", ModelMaker.maker("", "NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf"));
         equal("NVIDIA", ModelMaker.maker("", "NVIDIA"));
         equal("Liquid AI", ModelMaker.maker("Liquid AI", "LFM2 1.2B (baseline)"));
         equal("Liquid AI", ModelMaker.maker("", "LFM2 1.2B"));
