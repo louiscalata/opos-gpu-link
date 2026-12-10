@@ -161,6 +161,16 @@ final class TurnSearch {
         for (NoteDocument document : documents) upsertNote(document.notebook, document.note);
     }
 
+    float[] historyVector(String id) {
+        Document document = history.documents.get(id);
+        return document == null ? null : document.vector;
+    }
+
+    float[] noteVector(String id) {
+        Document document = notes.documents.get(id);
+        return document == null ? null : document.vector;
+    }
+
     /** Follow-up retrieval ranks by the original hybrid score across the history corpus. */
     List<Match> search(String query, Predicate<TurnStore.Turn> scope, int limit) {
         return rank(SearchQuery.keywords(query), Collections.singletonList(history),

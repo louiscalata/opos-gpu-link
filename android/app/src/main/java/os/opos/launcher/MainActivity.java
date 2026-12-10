@@ -121,6 +121,7 @@ import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 import os.opos.launcher.SettingsPcState.Connection;
@@ -537,7 +538,19 @@ public final class MainActivity extends Activity {
     private boolean legacyMigrationComplete;
     private LinearLayout modelRows;
     private LinearLayout historyRows;
+    private ScrollView historyScroll;
     private EditText historySearchInput;
+    private HorizontalScrollView historyTopicChipScroll;
+    private LinearLayout historyTopicChipRow;
+    private List<SearchPresenter.HistoryRow> lastHistorySearchRows;
+    private HorizontalScrollView notebookTopicChipScroll;
+    private LinearLayout notebookTopicChipRow;
+    private List<NotebookStore.Note> latestNotebookRows = Collections.emptyList();
+    private String renderedNotebookScope = "";
+    private final TopicChipRow topicChipRow = new TopicChipRow();
+    private final TopicGroupsCache topicGroupsCache = new TopicGroupsCache();
+    private final AtomicLong historyTopicRequestId = new AtomicLong();
+    private final AtomicLong notebookTopicRequestId = new AtomicLong();
     private final DebouncedSearch<List<SearchPresenter.HistoryRow>> historySearch =
             new DebouncedSearch<>(searchScheduler(), TURN_MEMORY_IO, handler::post);
     private final DebouncedSearch<SearchPresenter.NotebookSearchResult> notebookSearch =
@@ -2025,8 +2038,20 @@ public final class MainActivity extends Activity {
         notebookTimelineStrip.addView(notebookTimelineTicks);
         notebookToolbarRow.addView(notebookTimelineStrip, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        notebookTopicChipRow = new LinearLayout(this);
+        notebookTopicChipRow.setOrientation(LinearLayout.HORIZONTAL);
+        notebookTopicChipRow.setGravity(Gravity.CENTER_VERTICAL);
+        notebookTopicChipScroll = new HorizontalScrollView(this);
+        notebookTopicChipScroll.setHorizontalScrollBarEnabled(false);
+        notebookTopicChipScroll.setFillViewport(false);
+        notebookTopicChipScroll.setVisibility(View.GONE);
+        notebookTopicChipScroll.addView(notebookTopicChipRow, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        notebookTopicChipScroll.addOnLayoutChangeListener((view, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> resizeNotesList());
         notebookControls.addView(notebookToolbarRow, touchParams());
         notebookControls.addView(notebookHeaderRow, touchParams());
+        notebookControls.addView(notebookTopicChipScroll, touchParams());
         notebookControls.addView(notebookRowsScroll);
         addNotebookButton = outlineButton(getString(R.string.notes_new_notebook));
         addNotebookButton.setId(R.id.notes_new_notebook);
@@ -3081,6 +3106,12 @@ public final class MainActivity extends Activity {
             activeNotebookId = active.id;
         }
         if (active != null) {
+            String scope = TopicEntries.notebookScope(active.id);
+            if (!scope.equals(renderedNotebookScope)) {
+                if (!renderedNotebookScope.isEmpty()) topicChipRow.resetSelection(renderedNotebookScope);
+                topicChipRow.resetSelection(scope);
+                renderedNotebookScope = scope;
+            }
             notebookPickerButton = outlineButton(active.title);
             notebookPickerButton.setId(R.id.notes_notebook_picker);
             notebookPickerButton.setContentDescription(getString(R.string.notes_choose_notebook,
@@ -3091,6 +3122,7 @@ public final class MainActivity extends Activity {
             notebookHeaderRow.addView(notebookPickerButton, touchParams());
             List<NotebookStore.Note> rows = NotesListRows.visible(
                     notebookStore.notes(activeNotebookId), noteUndoQueue.value());
+            latestNotebookRows = rows;
             noteCache.clear();
             for (NotebookStore.Note note : rows) noteCache.put(note.id, note);
             if (activeNoteId.isEmpty() && !rows.isEmpty()) {
@@ -3106,99 +3138,8 @@ public final class MainActivity extends Activity {
             boolean showNotes = NotebookTabs.showNotes(notebookTabRow != null, notesPageEditor, notebookTab);
             boolean latestOnly = notesPageRoot != null && NotesPageLayout.latestOnly(panel);
             renderNotebookTabs(active.id, rows, showNotes, latestOnly);
-            if (showNotes && rows.isEmpty() && notesPageRoot != null) {
-                notebookList.addView(bodyText(getString(R.string.notes_timeline_empty)), touchParams());
-            }
-            for (int index = 0; showNotes && index < rows.size() && (!latestOnly || index == 0); index++) {
-                NotebookStore.Note note = rows.get(index);
-                LinearLayout row = new LinearLayout(this);
-                row.setId(index == 0 ? R.id.notes_note_first : View.generateViewId());
-                row.setOrientation(LinearLayout.VERTICAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(12), dp(8), dp(12), dp(8));
-                row.setMinimumHeight(dp(72));
-                row.setFocusable(true);
-                row.setClickable(true);
-                row.setContentDescription(getString(R.string.notes_open_note,
-                        index + 1, noteRowLabel(note)));
-                row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-                    @Override public void onInitializeAccessibilityNodeInfo(View host,
-                            android.view.accessibility.AccessibilityNodeInfo info) {
-                        super.onInitializeAccessibilityNodeInfo(host, info);
-                        info.setClassName(Button.class.getName());
-                        info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
-                                R.id.notes_undo_delete, getString(R.string.notes_menu_delete)));
-                    }
-
-                    @Override public boolean performAccessibilityAction(View host, int action,
-                            android.os.Bundle args) {
-                        if (action == R.id.notes_undo_delete) {
-                            queueNoteDelete(note);
-                            return true;
-                        }
-                        return super.performAccessibilityAction(host, action, args);
-                    }
-                });
-                TextView title = headingText(noteTitle(note));
-                title.setSingleLine(true);
-                title.setEllipsize(TextUtils.TruncateAt.END);
-                row.addView(title);
-                TextView preview = bodyText(notePreview(note));
-                if (latestOnly) {
-                    setMarkdownText(preview, note.text, false);
-                    preview.setMaxLines(5);
-                } else {
-                    preview.setSingleLine(true);
-                }
-                preview.setEllipsize(TextUtils.TruncateAt.END);
-                row.addView(preview);
-                TextView date = stateText(android.text.format.DateFormat
-                        .getMediumDateFormat(this).format(new Date(note.createdAtMs)));
-                typography.tabular(date);
-                row.addView(date);
-                row.setOnClickListener(view -> navigateNotes(() -> openNote(note)));
-                float[] swipeStart = new float[2];
-                row.setOnTouchListener((view, event) -> {
-                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                        swipeStart[0] = event.getRawX();
-                        swipeStart[1] = event.getRawY();
-                        return false;
-                    }
-                    if (event.getActionMasked() == MotionEvent.ACTION_UP
-                            && NotesSwipePolicy.shouldDelete(swipeStart[0], event.getRawX(),
-                                    event.getRawY() - swipeStart[1],
-                                    Math.max(dp(NotesSwipePolicy.THRESHOLD_DP),
-                                            row.getWidth() / 2f))) {
-                        queueNoteDelete(note);
-                        swipeStart[0] = -1f;
-                        return true;
-                    }
-                    if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) swipeStart[0] = -1f;
-                    return false;
-                });
-                noteRows.put(note.id, row);
-                noteRowLabels.put(note.id, new TextView[]{title, preview});
-                LinearLayout card = new LinearLayout(this);
-                card.setGravity(Gravity.CENTER_VERTICAL);
-                card.setBackground(panelDrawable(palette.stroke()));
-                card.addView(row, new LinearLayout.LayoutParams(0, -2, 1f));
-                if (notesPageRoot == null) {
-                    Button delete = outlineButton(getString(R.string.notes_row_delete));
-                    delete.setContentDescription(getString(R.string.notes_row_delete_description,
-                            noteTitle(note)));
-                    delete.setOnClickListener(view -> queueNoteDelete(note));
-                    card.addView(delete, new LinearLayout.LayoutParams(-2, -2));
-                } else {
-                    row.setOnLongClickListener(view -> {
-                        showAlert(new AlertDialog.Builder(this).setTitle(noteTitle(note))
-                                .setItems(new String[]{getString(R.string.notes_menu_delete)},
-                                        (dialog, which) -> queueNoteDelete(note)));
-                        return true;
-                    });
-                }
-                notebookList.addView(card, touchParams());
-                if (notesPageRoot != null) addNotebookRailRow(note.id, card);
-            }
+            if (showNotes) renderNotebookNoteRows(rows);
+            refreshNotebookTopics(active, rows);
             if (!notesPageEditor && !activeNoteId.isEmpty()) {
                 for (NotebookStore.Note note : rows) {
                     if (note.id.equals(activeNoteId)) {
@@ -3211,6 +3152,8 @@ public final class MainActivity extends Activity {
             }
         } else {
             updateNotebookRail();
+            latestNotebookRows = Collections.emptyList();
+            if (notebookTopicChipScroll != null) notebookTopicChipScroll.setVisibility(View.GONE);
         }
         applyCoverNotesControls();
         if (notesPageRoot != null) {
@@ -3605,6 +3548,116 @@ public final class MainActivity extends Activity {
         field.setText(value);
         typography.body(field, typography.bodySp());
         return field;
+    }
+
+    private void renderNotebookNoteRows(List<NotebookStore.Note> allRows) {
+        if (notebookList == null
+                || !NotebookTabs.showNotes(notebookTabRow != null, notesPageEditor, notebookTab)) return;
+        notebookList.removeAllViews();
+        notebookRailRowIds.clear();
+        notebookRailRows.clear();
+        noteRows.clear();
+        noteRowLabels.clear();
+        String scope = TopicEntries.notebookScope(activeNotebookId);
+        List<NotebookStore.Note> rows = TopicEntries.filterItems(
+                topicChipRow, scope, allRows, note -> note.id, id -> true);
+        boolean latestOnly = notesPageRoot != null && NotesPageLayout.latestOnly(panel);
+        if (allRows.isEmpty() && notesPageRoot != null) {
+            notebookList.addView(bodyText(getString(R.string.notes_timeline_empty)), touchParams());
+        } else if (rows.isEmpty() && notesPageRoot != null) {
+            notebookList.addView(bodyText(getString(R.string.search_no_matches)), touchParams());
+        }
+        for (int index = 0; index < rows.size() && (!latestOnly || index == 0); index++) {
+            NotebookStore.Note note = rows.get(index);
+            LinearLayout row = new LinearLayout(this);
+            row.setId(index == 0 ? R.id.notes_note_first : View.generateViewId());
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), dp(8), dp(12), dp(8));
+            row.setMinimumHeight(dp(72));
+            row.setFocusable(true);
+            row.setClickable(true);
+            row.setContentDescription(getString(R.string.notes_open_note,
+                    index + 1, noteRowLabel(note)));
+            row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View host,
+                        android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.setClassName(Button.class.getName());
+                    info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                            R.id.notes_undo_delete, getString(R.string.notes_menu_delete)));
+                }
+
+                @Override public boolean performAccessibilityAction(View host, int action,
+                        android.os.Bundle args) {
+                    if (action == R.id.notes_undo_delete) {
+                        queueNoteDelete(note);
+                        return true;
+                    }
+                    return super.performAccessibilityAction(host, action, args);
+                }
+            });
+            TextView title = headingText(noteTitle(note));
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(title);
+            TextView preview = bodyText(notePreview(note));
+            if (latestOnly) {
+                setMarkdownText(preview, note.text, false);
+                preview.setMaxLines(5);
+            } else {
+                preview.setSingleLine(true);
+            }
+            preview.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(preview);
+            TextView date = stateText(android.text.format.DateFormat
+                    .getMediumDateFormat(this).format(new Date(note.createdAtMs)));
+            typography.tabular(date);
+            row.addView(date);
+            row.setOnClickListener(view -> navigateNotes(() -> openNote(note)));
+            float[] swipeStart = new float[2];
+            row.setOnTouchListener((view, event) -> {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    swipeStart[0] = event.getRawX();
+                    swipeStart[1] = event.getRawY();
+                    return false;
+                }
+                if (event.getActionMasked() == MotionEvent.ACTION_UP
+                        && NotesSwipePolicy.shouldDelete(swipeStart[0], event.getRawX(),
+                                event.getRawY() - swipeStart[1],
+                                Math.max(dp(NotesSwipePolicy.THRESHOLD_DP),
+                                        row.getWidth() / 2f))) {
+                    queueNoteDelete(note);
+                    swipeStart[0] = -1f;
+                    return true;
+                }
+                if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) swipeStart[0] = -1f;
+                return false;
+            });
+            noteRows.put(note.id, row);
+            noteRowLabels.put(note.id, new TextView[]{title, preview});
+            LinearLayout card = new LinearLayout(this);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setBackground(panelDrawable(palette.stroke()));
+            card.addView(row, new LinearLayout.LayoutParams(0, -2, 1f));
+            if (notesPageRoot == null) {
+                Button delete = outlineButton(getString(R.string.notes_row_delete));
+                delete.setContentDescription(getString(R.string.notes_row_delete_description,
+                        noteTitle(note)));
+                delete.setOnClickListener(view -> queueNoteDelete(note));
+                card.addView(delete, new LinearLayout.LayoutParams(-2, -2));
+            } else {
+                row.setOnLongClickListener(view -> {
+                    showAlert(new AlertDialog.Builder(this).setTitle(noteTitle(note))
+                            .setItems(new String[]{getString(R.string.notes_menu_delete)},
+                                    (dialog, which) -> queueNoteDelete(note)));
+                    return true;
+                });
+            }
+            notebookList.addView(card, touchParams());
+            if (notesPageRoot != null) addNotebookRailRow(note.id, card);
+        }
+        if (notesPageRoot != null && typography.readerEnabled()) readerTextStyle.apply(notebookList);
     }
 
     private void setNoteTextFromStore(String text) {
@@ -4765,6 +4818,7 @@ public final class MainActivity extends Activity {
                     NotebookCleanup.clearOwnedRecords(notebookChats, notebookMemory,
                             notebookCorrections, active.id);
                     notebookStore.deleteNotebook(active.id);
+                    invalidateTopicScope(TopicEntries.notebookScope(active.id));
                     writeTurnMemory(memory -> {
                         memory.detachNotebook(active.id);
                         memory.removeNotebook(active.id);
@@ -5016,6 +5070,7 @@ public final class MainActivity extends Activity {
             return;
         }
         try {
+            String previousNotebookId = activeNotebookId;
             NotebookStore.Note prior = activeNote();
             NotebookStore.Note saved = new NotebookStore.Note(activeNoteId, notebookId,
                     prior == null ? System.currentTimeMillis() : prior.createdAtMs, title, body,
@@ -5023,6 +5078,9 @@ public final class MainActivity extends Activity {
                     prior == null ? java.util.Collections.emptyList() : prior.linkIds);
             notebookStore.upsert(saved);
             indexNoteInTurnMemory(saved);
+            if (!previousNotebookId.equals(notebookId)) {
+                invalidateTopicScope(TopicEntries.notebookScope(previousNotebookId));
+            }
             activeNotebookId = notebookId;
             leaveNoteEditor();
             if (notesPageHeader != null) {
@@ -5107,7 +5165,14 @@ public final class MainActivity extends Activity {
         try {
             // The preference store applies the index and record together; disk I/O is async.
             notebookStore.upsert(note);
-            indexNoteInTurnMemory(note);
+            NotebookStore.Notebook book = indexNoteInTurnMemory(note, false);
+            if (note.notebookId.equals(activeNotebookId)) {
+                latestNotebookRows = TopicEntries.replaceById(
+                        latestNotebookRows, note, item -> item.id);
+                if (notebookTopicChipScroll != null) {
+                    refreshNotebookTopics(book, latestNotebookRows);
+                }
+            }
         } catch (IllegalArgumentException failure) {
             if (error != null) error.setText(R.string.notes_note_too_long);
         }
@@ -5974,6 +6039,12 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(poll);
         historySearch.cancel();
         notebookSearch.cancel();
+        historyTopicRequestId.incrementAndGet();
+        notebookTopicRequestId.incrementAndGet();
+        if (isFinishing()) {
+            topicChipRow.clearAll();
+            topicGroupsCache.clearAll();
+        }
         if (quitting) network.shutdown();
         else network.shutdownNow();
         cancelRewrite();
@@ -7044,13 +7115,26 @@ public final class MainActivity extends Activity {
     }
 
     private void indexNoteInTurnMemory(NotebookStore.Note note) {
-        if (note == null) return;
+        indexNoteInTurnMemory(note, true);
+    }
+
+    private NotebookStore.Notebook indexNoteInTurnMemory(NotebookStore.Note note,
+                                                         boolean invalidateChipRow) {
+        if (note == null) return null;
+        String scope = TopicEntries.notebookScope(note.notebookId);
+        if (invalidateChipRow) {
+            invalidateTopicScope(scope);
+        } else {
+            invalidateTopicGroupsCache(scope);
+        }
         NotebookStore.Notebook book = notebookById(note.notebookId);
         if (book != null) writeTurnMemory(memory -> memory.upsertNote(book, note));
+        return book;
     }
 
     private void indexNotebookNotesInTurnMemory(NotebookStore.Notebook book) {
         if (book == null || notebookStore == null) return;
+        invalidateTopicScope(TopicEntries.notebookScope(book.id));
         List<NotebookStore.Note> notesInBook = NotesListRows.visible(
                 notebookStore.notes(book.id), noteUndoQueue.value());
         writeTurnMemory(memory -> {
@@ -8039,6 +8123,10 @@ public final class MainActivity extends Activity {
             if (!historyStore.archive(new HistoryStore.Issue(issueId, latestRequestAtWallMs,
                     typedQuestion(lastSubmittedQuestion), historyTiming, historyElapsed, lanes,
                     anyInterrupted, sourceId, latestNotebookId, latestParentId()), complete, replacing)) return;
+            invalidateTopicScope(TopicGroupsCache.SCOPE_HISTORY);
+            if (historyDialog != null && historyDialog.isShowing()) {
+                refreshHistoryTopics(historyDialog);
+            }
             if (historySearchInput != null
                     && !SearchQuery.parse(historySearchInput.getText().toString()).isEmpty()) {
                 runHistorySearch(historySearchInput.getText().toString(), null);
@@ -11610,10 +11698,15 @@ public final class MainActivity extends Activity {
         historyDialog = dialog;
         dialog.setOnDismissListener(ignored -> {
             historySearch.cancel();
+            historyTopicRequestId.incrementAndGet();
             if (historyDialog == dialog) {
                 historyDialog = null;
                 historyRows = null;
+                historyScroll = null;
                 historySearchInput = null;
+                historyTopicChipScroll = null;
+                historyTopicChipRow = null;
+                lastHistorySearchRows = null;
             }
         });
         LinearLayout root = pageRoot();
@@ -11646,8 +11739,23 @@ public final class MainActivity extends Activity {
         searchParams.bottomMargin = dp(coverMode ? Space.XS : Space.S);
         root.addView(search, searchParams);
         historySearchInput = search;
+        historyTopicChipRow = new LinearLayout(this);
+        historyTopicChipRow.setOrientation(LinearLayout.HORIZONTAL);
+        historyTopicChipRow.setGravity(Gravity.CENTER_VERTICAL);
+        historyTopicChipScroll = new HorizontalScrollView(this);
+        historyTopicChipScroll.setHorizontalScrollBarEnabled(false);
+        historyTopicChipScroll.setFillViewport(false);
+        historyTopicChipScroll.setVisibility(View.GONE);
+        historyTopicChipScroll.addView(historyTopicChipRow, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams chipScrollParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        chipScrollParams.bottomMargin = dp(coverMode ? Space.XS : Space.S);
+        root.addView(historyTopicChipScroll, chipScrollParams);
         root.addView(horizontalRule(), ruleLayoutParams());
         ScrollView scroll = new ScrollView(this);
+        historyScroll = scroll;
+        lastHistorySearchRows = null;
         historyRows = new LinearLayout(this);
         historyRows.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(historyRows);
@@ -11664,6 +11772,8 @@ public final class MainActivity extends Activity {
                     try {
                         String suppressed = historyStore.contains(currentId) ? currentId : "";
                         historyStore.clear(suppressed);
+                        lastHistorySearchRows = null;
+                        invalidateTopicScope(TopicGroupsCache.SCOPE_HISTORY);
                         writeTurnMemory(TurnMemory::clear);
                         suppressedIssueId = suppressed;
                     } catch (ClassCastException unreadable) {
@@ -11674,6 +11784,7 @@ public final class MainActivity extends Activity {
                     } else {
                         fillHistoryRows();
                     }
+                    renderHistoryTopicChips();
                     fillFoldHistory();
                 })));
         clear.setMinHeight(dp(48));
@@ -11695,11 +11806,14 @@ public final class MainActivity extends Activity {
                     | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
         root.requestFocus();
+        topicChipRow.resetSelection(TopicGroupsCache.SCOPE_HISTORY);
         fillHistoryRows();
+        refreshHistoryTopics(dialog);
     }
 
     private void runHistorySearch(String text, ScrollView scroll) {
         historySearch.submit(text, () -> {
+            lastHistorySearchRows = null;
             fillHistoryRows();
             if (scroll != null) scroll.scrollTo(0, 0);
         }, query -> {
@@ -11710,9 +11824,261 @@ public final class MainActivity extends Activity {
             return SearchPresenter.historyRows(matches, historyStore::read, query);
         }, (query, rows) -> {
             if (historyDialog == null || !historyDialog.isShowing() || historyRows == null) return;
-            renderHistorySearchRows(rows);
+            lastHistorySearchRows = rows;
+            renderHistorySearchRows(filterHistorySearchRows(rows));
             if (scroll != null) scroll.scrollTo(0, 0);
         });
+    }
+
+    private boolean hasActiveHistorySearch() {
+        return historySearchInput != null
+                && !SearchQuery.parse(historySearchInput.getText().toString()).isEmpty();
+    }
+
+    private List<SearchPresenter.HistoryRow> filterHistorySearchRows(
+            List<SearchPresenter.HistoryRow> rows) {
+        return TopicEntries.filterItems(topicChipRow, TopicGroupsCache.SCOPE_HISTORY,
+                rows, row -> row.turn().id, id -> true);
+    }
+
+    private void rerenderHistoryList(boolean scrollTop) {
+        if (historyRows == null) return;
+        if (hasActiveHistorySearch()) {
+            if (lastHistorySearchRows != null) {
+                renderHistorySearchRows(filterHistorySearchRows(lastHistorySearchRows));
+            }
+        } else {
+            fillHistoryRows();
+        }
+        if (scrollTop && historyScroll != null) historyScroll.scrollTo(0, 0);
+    }
+
+    private void invalidateTopicGroupsCache(String scope) {
+        topicGroupsCache.invalidate(scope);
+        TURN_MEMORY_IO.execute(() -> topicGroupsCache.invalidate(scope));
+    }
+
+    private void invalidateTopicScope(String scope) {
+        if (TopicGroupsCache.SCOPE_HISTORY.equals(scope)) {
+            historyTopicRequestId.incrementAndGet();
+        } else if (scope.equals(TopicEntries.notebookScope(activeNotebookId))) {
+            notebookTopicRequestId.incrementAndGet();
+        }
+        topicChipRow.invalidate(scope);
+        invalidateTopicGroupsCache(scope);
+    }
+
+    private void refreshHistoryTopics(Dialog dialog) {
+        if (dialog == null || historyDialog != dialog || !dialog.isShowing()
+                || historyTopicChipScroll == null || historyTopicChipRow == null) return;
+        List<HistoryStore.Issue> issues = historyStore.list();
+        long token = historyTopicRequestId.incrementAndGet();
+        if (!TopicEntries.canCompute(issues.size())) {
+            topicChipRow.invalidate(TopicGroupsCache.SCOPE_HISTORY);
+            renderHistoryTopicChips();
+            return;
+        }
+        renderHistoryTopicChips();
+        TURN_MEMORY_IO.execute(() -> {
+            if (historyTopicRequestId.get() != token) return;
+            TurnMemory memory = openTurnMemory();
+            List<TopicGroupsCache.Entry> entries = memory == null
+                    ? Collections.emptyList()
+                    : memory.historyTopicEntries(issues);
+            if (historyTopicRequestId.get() != token) return;
+            TopicGroupsCache.Request request =
+                    topicChipRow.startRequest(TopicGroupsCache.SCOPE_HISTORY, entries);
+            List<TopicClusters.Cluster> groups =
+                    topicGroupsCache.getOrCompute(TopicGroupsCache.SCOPE_HISTORY, entries);
+            if (historyTopicRequestId.get() != token) return;
+            handler.post(() -> {
+                if (isDestroyed() || historyTopicRequestId.get() != token
+                        || historyDialog != dialog || !dialog.isShowing()
+                        || historyTopicChipScroll == null || historyTopicChipRow == null) return;
+                int previousSelection = topicChipRow.selectedIndex(TopicGroupsCache.SCOPE_HISTORY);
+                if (!topicChipRow.applyResult(request, groups)) return;
+                renderHistoryTopicChips();
+                if (topicChipRow.selectedIndex(TopicGroupsCache.SCOPE_HISTORY) != previousSelection) {
+                    rerenderHistoryList(false);
+                }
+            });
+        });
+    }
+
+    private void renderHistoryTopicChips() {
+        populateTopicChipRow(historyTopicChipScroll, historyTopicChipRow,
+                TopicGroupsCache.SCOPE_HISTORY,
+                historyDialog != null && historyDialog.isShowing(),
+                chipIndex -> {
+                    topicChipRow.select(TopicGroupsCache.SCOPE_HISTORY, chipIndex);
+                    renderHistoryTopicChips();
+                    rerenderHistoryList(true);
+                });
+    }
+
+    private void refreshNotebookTopics(NotebookStore.Notebook notebook,
+                                       List<NotebookStore.Note> rows) {
+        if (notebook == null || notebookTopicChipScroll == null || notebookTopicChipRow == null) return;
+        String notebookId = notebook.id;
+        String scope = TopicEntries.notebookScope(notebookId);
+        long token = notebookTopicRequestId.incrementAndGet();
+        if (!TopicEntries.canCompute(rows.size())) {
+            topicChipRow.invalidate(scope);
+            renderNotebookTopicChips(scope);
+            return;
+        }
+        renderNotebookTopicChips(scope);
+        List<NotebookStore.Note> snapshotRows = new ArrayList<>(rows);
+        TURN_MEMORY_IO.execute(() -> {
+            if (notebookTopicRequestId.get() != token) return;
+            TurnMemory memory = openTurnMemory();
+            List<TopicGroupsCache.Entry> entries = memory == null
+                    ? Collections.emptyList()
+                    : memory.noteTopicEntries(notebook, snapshotRows);
+            if (notebookTopicRequestId.get() != token) return;
+            TopicGroupsCache.Request request = topicChipRow.startRequest(scope, entries);
+            List<TopicClusters.Cluster> groups = topicGroupsCache.getOrCompute(scope, entries);
+            if (notebookTopicRequestId.get() != token) return;
+            handler.post(() -> {
+                if (isDestroyed() || notebookTopicRequestId.get() != token
+                        || !notebookId.equals(activeNotebookId)
+                        || notebookTopicChipScroll == null || notebookTopicChipRow == null) return;
+                int previousSelection = topicChipRow.selectedIndex(scope);
+                if (!topicChipRow.applyResult(request, groups)) return;
+                renderNotebookTopicChips(scope);
+                int appliedSelection = topicChipRow.selectedIndex(scope);
+                // Entry-set hashes cover ids only, so a text edit can move notes between
+                // clusters while the same non-All chip stays selected; rebuild the rows then too.
+                if (appliedSelection != previousSelection || appliedSelection != TopicFilter.ALL) {
+                    renderNotebookNoteRows(latestNotebookRows);
+                }
+            });
+        });
+    }
+
+    private void renderNotebookTopicChips(String scope) {
+        if (notebookTopicChipScroll == null || notebookTopicChipRow == null) return;
+        boolean split = notesPanes != null && NotesPageLayout.split(panel, formFactor.layout);
+        boolean allowedVisible = (!notesPageEditor || split)
+                && NotebookTabs.showNotes(notebookTabRow != null, notesPageEditor, notebookTab)
+                && scope.equals(TopicEntries.notebookScope(activeNotebookId));
+        populateTopicChipRow(notebookTopicChipScroll, notebookTopicChipRow, scope, allowedVisible,
+                chipIndex -> {
+                    String currentScope = TopicEntries.notebookScope(activeNotebookId);
+                    if (!scope.equals(currentScope)) return;
+                    topicChipRow.select(currentScope, chipIndex);
+                    renderNotebookTopicChips(currentScope);
+                    renderNotebookNoteRows(latestNotebookRows);
+                    if (notebookRowsScroll != null) notebookRowsScroll.scrollTo(0, 0);
+                });
+    }
+
+    private void populateTopicChipRow(HorizontalScrollView scroll, LinearLayout row, String scope,
+                                      boolean allowedVisible, Consumer<Integer> onSelect) {
+        if (scroll == null || row == null) return;
+        List<TopicFilter.Chip> chips = topicChipRow.chips(scope);
+        if (!TopicEntries.shouldShowChips(chips)) {
+            row.removeAllViews();
+            scroll.setVisibility(View.GONE);
+            return;
+        }
+        if (!allowedVisible) {
+            scroll.setVisibility(View.GONE);
+            return;
+        }
+        String allLabel = getString(R.string.topic_filter_all);
+        boolean reuse = row.getChildCount() == chips.size();
+        for (int i = 0; reuse && i < chips.size(); i++) {
+            View child = row.getChildAt(i);
+            if (!(child instanceof TextView)
+                    || !TopicEntries.chipLabel(chips.get(i), allLabel)
+                            .contentEquals(((TextView) child).getText())) {
+                reuse = false;
+            }
+        }
+        if (reuse) {
+            for (int i = 0; i < chips.size(); i++) {
+                TextView chipView = (TextView) row.getChildAt(i);
+                boolean selected = TopicEntries.isChipSelected(topicChipRow, scope, chips.get(i));
+                chipView.setSelected(selected);
+                styleTopicChip(chipView, selected);
+                final int chipIndex = i;
+                chipView.setOnClickListener(v -> onSelect.accept(chipIndex));
+            }
+            scroll.setVisibility(View.VISIBLE);
+            return;
+        }
+        row.removeAllViews();
+        for (int i = 0; i < chips.size(); i++) {
+            TopicFilter.Chip chip = chips.get(i);
+            boolean selected = TopicEntries.isChipSelected(topicChipRow, scope, chip);
+            TextView view = topicChipView(TopicEntries.chipLabel(chip, allLabel), selected);
+            final int chipIndex = i;
+            view.setOnClickListener(v -> onSelect.accept(chipIndex));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i < chips.size() - 1) params.setMarginEnd(dp(Space.S));
+            row.addView(view, params);
+        }
+        scroll.setVisibility(View.VISIBLE);
+        scroll.scrollTo(0, 0);
+        if (typography.readerEnabled()) readerTextStyle.apply(row);
+    }
+
+    private TextView topicChipView(String label, boolean selected) {
+        TextView chip = new TextView(this);
+        chip.setText(label);
+        typography.retry(chip);
+        keepColor(chip);
+        chip.setGravity(Gravity.CENTER);
+        chip.setSingleLine(true);
+        chip.setEllipsize(TextUtils.TruncateAt.END);
+        chip.setMinHeight(dp(48));
+        chip.setMinimumHeight(dp(48));
+        chip.setMinWidth(dp(48));
+        chip.setMinimumWidth(dp(48));
+        chip.setPadding(dp(Space.M), dp(Space.S), dp(Space.M), dp(Space.S));
+        chip.setFocusable(true);
+        chip.setClickable(true);
+        chip.setSelected(selected);
+        chip.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host,
+                    AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(Button.class.getName());
+                info.setSelected(host.isSelected());
+            }
+        });
+        styleTopicChip(chip, selected);
+        return chip;
+    }
+
+    private void styleTopicChip(TextView chip, boolean selected) {
+        GradientDrawable background = new GradientDrawable();
+        DesignTokens look = DesignTokens.active;
+        if (selected) {
+            background.setColor(parseHex(palette.selectionFill(true)));
+            background.setStroke(cardStrokePx(), parseHex(palette.ink()));
+            chip.setTextColor(parseHex(palette.selectionText(true)));
+        } else {
+            background.setColor(look != null ? parseHex(look.surface)
+                    : parseHex(palette.selectionFill(false)));
+            background.setStroke(cardStrokePx(),
+                    parseHex(look != null ? look.hairline : palette.stroke()));
+            chip.setTextColor(parseHex(palette.selectionText(false)));
+        }
+        if (look != null) {
+            background.setCornerRadius(look.radiusDp * getResources().getDisplayMetrics().density);
+        }
+        chip.setBackground(background);
+    }
+
+    private void restyleTopicChipRowTypography(LinearLayout row) {
+        if (row == null) return;
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            if (child instanceof TextView) typography.retry((TextView) child);
+        }
     }
 
     private void renderHistorySearchRows(List<SearchPresenter.HistoryRow> rows) {
@@ -11898,9 +12264,19 @@ public final class MainActivity extends Activity {
                     ? R.string.notebook_not_measured : R.string.history_empty));
             empty.setPadding(0, dp(24), 0, 0);
             historyRows.addView(empty);
+            if (typography.readerEnabled()) readerTextStyle.apply(historyRows);
             return;
         }
-        for (HistoryStore.Issue issue : issues) {
+        List<HistoryStore.Issue> filtered = TopicEntries.filterItems(
+                topicChipRow, TopicGroupsCache.SCOPE_HISTORY, issues, issue -> issue.id, id -> true);
+        if (filtered.isEmpty()) {
+            TextView empty = bodyText(getString(R.string.search_no_matches));
+            empty.setPadding(0, dp(24), 0, 0);
+            historyRows.addView(empty);
+            if (typography.readerEnabled()) readerTextStyle.apply(historyRows);
+            return;
+        }
+        for (HistoryStore.Issue issue : filtered) {
             BackIssue mapped = BackIssue.from(issue);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
@@ -11932,6 +12308,7 @@ public final class MainActivity extends Activity {
             historyRows.addView(row);
             historyRows.addView(horizontalRule(), ruleLayoutParams());
         }
+        if (typography.readerEnabled()) readerTextStyle.apply(historyRows);
     }
 
     private LinearLayout savedBox() {
@@ -13267,6 +13644,11 @@ public final class MainActivity extends Activity {
         if (settingsDialog != null && settingsDialog.isShowing()) applyPaletteToDialog(settingsDialog);
         if (infoDialog != null && infoDialog.isShowing()) applyPaletteToDialog(infoDialog);
         if (articleDialog != null && articleDialog.isShowing()) applyPaletteToDialog(articleDialog);
+        if (historyDialog != null && historyDialog.isShowing()) {
+            applyPaletteToDialog(historyDialog);
+            renderHistoryTopicChips();
+        }
+        renderNotebookTopicChips(TopicEntries.notebookScope(activeNotebookId));
     }
 
     private void stylePrimaryButton(Button button) {
@@ -13478,6 +13860,8 @@ public final class MainActivity extends Activity {
         if (settingsDialog != null && settingsDialog.isShowing()) {
             typography.defaults(settingsDialog.getWindow().getDecorView());
         }
+        restyleTopicChipRowTypography(historyTopicChipRow);
+        restyleTopicChipRowTypography(notebookTopicChipRow);
     }
 
     private void showSettings() {
@@ -13872,6 +14256,7 @@ public final class MainActivity extends Activity {
             notesPageRoot.requestApplyInsets();
             notesPageRoot.getViewTreeObserver().addOnGlobalLayoutListener(layoutNotebookRail);
             notebookRowsScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> syncNotebookRail());
+            topicChipRow.resetSelection(TopicEntries.notebookScope(activeNotebookId));
             renderNotebookList();
         }
         applyCoverNotesControls();
@@ -13897,6 +14282,7 @@ public final class MainActivity extends Activity {
         if (note.id.equals(activeNoteId)) flushActiveNote();
         notebookStore.queueDelete(note.id, System.currentTimeMillis() + NoteUndoQueue.WINDOW_MS);
         noteUndoQueue.enqueue(note);
+        invalidateTopicScope(TopicEntries.notebookScope(note.notebookId));
         writeTurnMemory(memory -> memory.removeNote(note.id));
         if (note.id.equals(activeNoteId)) {
             noteCache.remove(note.id);
@@ -13948,6 +14334,7 @@ public final class MainActivity extends Activity {
         NotebookStore.Note note = noteUndoQueue.expire();
         if (note != null && notebookStore != null) {
             notebookStore.deleteNote(note.id);
+            invalidateTopicScope(TopicEntries.notebookScope(note.notebookId));
             writeTurnMemory(memory -> memory.removeNote(note.id));
         }
         if (noteUndoBar != null) noteUndoBar.setVisibility(View.GONE);
@@ -14018,6 +14405,7 @@ public final class MainActivity extends Activity {
         }
         if (notebookToolbarRow != null) notebookToolbarRow.setVisibility(View.GONE);
         if (notebookRowsScroll != null) notebookRowsScroll.setVisibility(editor && !split ? View.GONE : View.VISIBLE);
+        renderNotebookTopicChips(TopicEntries.notebookScope(activeNotebookId));
         if (notebookHeaderRow != null) notebookHeaderRow.setVisibility(
                 editor || notesPageRoot != null ? View.GONE : View.VISIBLE);
         if (notes != null) notes.setVisibility(editor ? View.VISIBLE : View.GONE);
@@ -14391,7 +14779,10 @@ public final class MainActivity extends Activity {
                 || notebookList == null || notebookTimeline == null) return;
         int body = Math.max(0, notesFullH() - notesCollapsedH());
         int chrome = notebookHeaderRow.getMeasuredHeight()
-                + notebookToolbarRow.getMeasuredHeight();
+                + notebookToolbarRow.getMeasuredHeight()
+                + (notebookTopicChipScroll != null
+                        && notebookTopicChipScroll.getVisibility() == View.VISIBLE
+                        ? notebookTopicChipScroll.getMeasuredHeight() : 0);
         int firstRow = notebookList.getChildCount() == 0 ? 0
                 : notebookList.getChildAt(0).getMeasuredHeight();
         int height = NotesSheet.coverListHeightPx(body, chrome,
@@ -14412,7 +14803,10 @@ public final class MainActivity extends Activity {
         if (notesSheetState == NotesSheet.State.COLLAPSED || notebookRowsScroll == null
                 || notebookList == null || notes == null) return;
         int body = Math.max(0, currentNotesSheetHeight() - notesCollapsedH());
-        int chrome = notebookToolbarRow.getMeasuredHeight() + notebookHeaderRow.getMeasuredHeight();
+        int chrome = notebookToolbarRow.getMeasuredHeight() + notebookHeaderRow.getMeasuredHeight()
+                + (notebookTopicChipScroll != null
+                        && notebookTopicChipScroll.getVisibility() == View.VISIBLE
+                        ? notebookTopicChipScroll.getMeasuredHeight() : 0);
         int row = notebookList.getChildCount() == 0 ? 0
                 : notebookList.getChildAt(0).getMeasuredHeight();
         int list = NotesSheet.innerListHeightPx(body, chrome, notebookList.getMeasuredHeight(), row);
