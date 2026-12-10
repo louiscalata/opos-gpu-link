@@ -55,6 +55,41 @@ final class ComputerHandoffTest {
                 ComputerHandoff.label("Answering · Moved from phone", "Moved from phone")));
         check("Moved from phone".equals(ComputerHandoff.label("", "Moved from phone")));
 
+        List<ComputerHandoff.Answer> mine = List.of(
+                new ComputerHandoff.Answer("gpu", "a1", wire, "answering", ""),
+                new ComputerHandoff.Answer("g1", "a2", wire, "waiting", "  "),
+                new ComputerHandoff.Answer("g2", "a3", wire, "answering", "Started"),
+                new ComputerHandoff.Answer("phone", "a4", wire, "answering", ""),
+                new ComputerHandoff.Answer("gpu", "a5", "Other", "answering", ""));
+        Set<String> sent = Set.of("gpu", "g1", "g2");
+        check(stopIds(false, true, mine, sent, wire, Set.of()).equals(List.of("a1", "a2")));
+        check(stopIds(false, false, mine, sent, wire, Set.of()).isEmpty());
+        // Another phone lane still answering: the dispatched computer answers stay.
+        check(stopIds(true, true, mine, sent, wire, Set.of()).isEmpty());
+        // A lane stopped once is not stopped again, even under a new answer id (the person's Retry).
+        check(stopIds(false, true, mine, sent, wire, Set.of("gpu")).equals(List.of("a2")));
+        check(stopIds(false, true, List.of(new ComputerHandoff.Answer("gpu", "a9", wire, "waiting", "")),
+                sent, wire, Set.of("gpu")).isEmpty());
+        check(stopIds(false, true, List.of(
+                new ComputerHandoff.Answer("gpu", "a6", wire, "done", ""),
+                new ComputerHandoff.Answer("g1", "", wire, "answering", "")), sent, wire, Set.of()).isEmpty());
+        check(stopIds(false, true, mine, Set.of(), wire, Set.of()).isEmpty());
+        for (String open : List.of("queued", "waiting", "loading", "answering", "paused")) {
+            check(stopIds(false, true, List.of(new ComputerHandoff.Answer("gpu", "x", wire, open, null)),
+                    sent, wire, Set.of()).equals(List.of("x")));
+        }
+        for (String closed : List.of("done", "failed", "cancelled", "")) {
+            check(stopIds(false, true, List.of(new ComputerHandoff.Answer("gpu", "x", wire, closed, "")),
+                    sent, wire, Set.of()).isEmpty());
+        }
+        List<ComputerHandoff.Answer> withNull = new java.util.ArrayList<>();
+        withNull.add(null);
+        withNull.add(new ComputerHandoff.Answer("gpu", "n1", wire, "answering", null));
+        check(stopIds(false, true, withNull, sent, wire, Set.of()).equals(List.of("n1")));
+        check("Q".equals(ComputerHandoff.carried("Q", "Q")));
+        check("".equals(ComputerHandoff.carried("R", "Q")));
+        check("".equals(ComputerHandoff.carried(null, "Q")));
+
         String source = Files.readString(Path.of("app/src/main/java/os/opos/launcher/MainActivity.java"));
         require(source, "handOffToComputer(data);");
         require(source, "markHandoff(article, pane, view);");
@@ -68,6 +103,14 @@ final class ComputerHandoffTest {
 
     private static void require(String source, String needle) {
         if (!source.contains(needle)) throw new AssertionError("missing: " + needle);
+    }
+
+    private static List<String> stopIds(boolean phoneOpen, boolean phoneDone,
+            List<ComputerHandoff.Answer> answers, Set<String> sent, String wire, Set<String> stopped) {
+        List<String> ids = new java.util.ArrayList<>();
+        for (ComputerHandoff.Answer answer : ComputerHandoff.duplicatesToStop(phoneOpen, phoneDone, answers,
+                sent, wire, stopped)) ids.add(answer.id);
+        return ids;
     }
 
     private static void check(boolean condition) {

@@ -40,6 +40,55 @@ final class ComputerHandoff {
         return panes;
     }
 
+    /** One computer lane's answer, as the service reports it. */
+    static final class Answer {
+        final String pane;
+        final String id;
+        final String question;
+        final String state;
+        final String text;
+
+        Answer(String pane, String id, String question, String state, String text) {
+            this.pane = pane;
+            this.id = id;
+            this.question = question;
+            this.state = state;
+            this.text = text;
+        }
+    }
+
+    /**
+     * The handed-off computer answers to stop because the phone already finished this question:
+     * every phone lane is done, the answer is still open with no text yet, and its lane was not
+     * stopped before (a Retry on a stopped lane is the person's own and stays). A computer answer
+     * that started writing stays.
+     */
+    static List<Answer> duplicatesToStop(boolean phoneOpen, boolean phoneDone, Collection<Answer> answers,
+                                         Collection<String> handoffPanes, String wire,
+                                         Collection<String> stoppedPanes) {
+        List<Answer> stop = new ArrayList<>();
+        if (!phoneDone || phoneOpen) return stop;
+        for (Answer answer : answers) {
+            if (answer == null || answer.id == null || answer.id.isEmpty()
+                    || stoppedPanes.contains(answer.pane)
+                    || !handedOff(answer.pane, answer.question, handoffPanes, wire)
+                    || !isOpen(answer.state)
+                    || (answer.text != null && !answer.text.trim().isEmpty())) continue;
+            stop.add(answer);
+        }
+        return stop;
+    }
+
+    private static boolean isOpen(String state) {
+        return "queued".equals(state) || "waiting".equals(state) || "loading".equals(state)
+                || "answering".equals(state) || "paused".equals(state);
+    }
+
+    /** The handed-off question carried over to this question; a different question starts fresh. */
+    static String carried(String latestQuestion, String handedOffQuestion) {
+        return latestQuestion != null && latestQuestion.equals(handedOffQuestion) ? handedOffQuestion : "";
+    }
+
     /** The newest saved turn of this session, or null when the last turn is older than SESSION_MS. */
     static HistoryStore.Issue sessionAnchor(List<HistoryStore.Issue> issues, long nowWallMs) {
         HistoryStore.Issue newest = null;

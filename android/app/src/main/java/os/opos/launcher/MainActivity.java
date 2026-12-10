@@ -236,6 +236,7 @@ public final class MainActivity extends Activity {
     private String handoffQuestion = "";
     private String handoffWire = "";
     private final Set<String> handoffPanes = new HashSet<>();
+    private final Set<String> handoffStopped = new HashSet<>();
     private boolean lastAskUnplugged;
     private final BroadcastReceiver cableReceiver = new BroadcastReceiver() {
         @Override
@@ -7367,17 +7368,22 @@ public final class MainActivity extends Activity {
     /** Ask the computer the question the phone is still answering, once, when its lanes come up. */
     private void handOffToComputer(JSONObject data) {
         if (!latestQuestion.equals(handoffQuestion)) {
+            handoffQuestion = ComputerHandoff.carried(latestQuestion, handoffQuestion);
             handoffPanes.clear();
+            handoffStopped.clear();
             handoffWire = "";
         }
         adoptHandoffAnswers(data);
         boolean phoneOpen = false;
+        boolean phoneDone = false;
         for (String pane : latestRequestedPanes) {
             JSONObject answer = answerOf(data, pane);
-            if (!PaneKeys.pc(pane) && open(answer) && latestQuestion.equals(answer.optString("question"))) {
-                phoneOpen = true;
-            }
+            if (PaneKeys.pc(pane) || answer == null
+                    || !latestQuestion.equals(answer.optString("question"))) continue;
+            if (open(answer)) phoneOpen = true;
+            if ("done".equals(answer.optString("state"))) phoneDone = true;
         }
+        stopDuplicateHandoff(data, phoneOpen, phoneDone);
         List<String> panes = ComputerHandoff.inFlightPanes(computerLinkLive(data), latestQuestion,
                 handoffQuestion, phoneOpen, latestRequestedPanes, shownPanes(), readyPanes(data));
         if (panes.isEmpty() || !reachable || quitting || pairingPending) return;
@@ -7392,12 +7398,44 @@ public final class MainActivity extends Activity {
         JSONObject body = new JSONObject(AskRequestBody.build(wire, null, panes,
                 data.optInt("request_id_version", 0), data.optString("request_id_epoch", ""),
                 UUID::randomUUID));
-        network.execute(() -> {
+        ANSWER_NETWORK.execute(() -> {
             try {
                 SEND_CLIENT.post(body);
                 handler.post(() -> schedule(0));
             } catch (IOException | JSONException failure) {
                 handler.post(handoffPanes::clear); // asked once; the phone answer stays
+            }
+        });
+    }
+
+    /** The phone finished first: stop the handed-off computer answers that have written nothing. */
+    private void stopDuplicateHandoff(JSONObject data, boolean phoneOpen, boolean phoneDone) {
+        if (!phoneDone || phoneOpen || handoffPanes.isEmpty() || !reachable || quitting) return;
+        List<ComputerHandoff.Answer> answers = new ArrayList<>();
+        Map<String, String> states = new HashMap<>();
+        for (String pane : handoffPanes) {
+            JSONObject answer = answerOf(data, pane);
+            if (answer == null) continue;
+            answers.add(new ComputerHandoff.Answer(pane, answer.optString("id"),
+                    answer.optString("question"), answer.optString("state"), answer.optString("text")));
+            states.put(answer.optString("id"), answer.optString("state"));
+        }
+        List<ComputerHandoff.Answer> stop = ComputerHandoff.duplicatesToStop(false, true, answers,
+                handoffPanes, handoffWire, handoffStopped);
+        if (stop.isEmpty()) return;
+        List<String> ids = new ArrayList<>();
+        List<String> stopPanes = new ArrayList<>();
+        for (ComputerHandoff.Answer answer : stop) {
+            ids.add(answer.id);
+            stopPanes.add(answer.pane);
+        }
+        handoffStopped.addAll(stopPanes);
+        ANSWER_NETWORK.execute(() -> {
+            try {
+                cancelOpenAnswers(SEND_CLIENT, ids, states);
+                handler.post(() -> schedule(0));
+            } catch (IOException | JSONException failure) {
+                handler.post(() -> handoffStopped.removeAll(stopPanes)); // try again on the next poll
             }
         });
     }
@@ -10171,6 +10209,10 @@ public final class MainActivity extends Activity {
             revealCoverRun = true;
             revealSubmittedQuestion = visible && !quitting;
             laneHealth.reset();
+            handoffQuestion = "";
+            handoffWire = "";
+            handoffPanes.clear();
+            handoffStopped.clear();
             retriedPreviousIds.clear();
             laneRetryRebind.clear();
             laneRetryStarts.clear();
