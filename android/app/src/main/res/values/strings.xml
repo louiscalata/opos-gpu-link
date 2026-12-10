@@ -418,6 +418,8 @@
     <string name="history_refresh">Refresh</string>
     <string name="history_refresh_description">Ask this original question again on the current models</string>
     <string name="history_title">History</string>
+    <string name="history_search">Search history</string>
+    <string name="search_no_matches">No matches</string>
     <string name="history_empty">No past questions yet.</string>
     <string name="history_answered_by">Answered by: %1$s</string>
     <string name="history_answer_shortened">This saved answer was shortened.</string>

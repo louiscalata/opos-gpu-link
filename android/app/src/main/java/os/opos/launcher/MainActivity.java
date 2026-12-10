@@ -46,6 +46,7 @@ import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.style.BackgroundColorSpan;
 import android.text.style.CharacterStyle;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.AbsoluteSizeSpan;
@@ -532,9 +533,15 @@ public final class MainActivity extends Activity {
     private final Runnable noteSaveFlush = this::flushPendingNoteSave;
     private final Map<String, TextView[]> noteRowLabels = new HashMap<>();
 
+    private static final int SEARCH_RESULT_LIMIT = 50;
     private boolean legacyMigrationComplete;
     private LinearLayout modelRows;
     private LinearLayout historyRows;
+    private EditText historySearchInput;
+    private final DebouncedSearch<List<SearchPresenter.HistoryRow>> historySearch =
+            new DebouncedSearch<>(searchScheduler(), TURN_MEMORY_IO, handler::post);
+    private final DebouncedSearch<SearchPresenter.NotebookSearchResult> notebookSearch =
+            new DebouncedSearch<>(searchScheduler(), TURN_MEMORY_IO, handler::post);
     private TextView modelSelectionNotice;
     private final List<String> modelRowPanes = new ArrayList<>();
     private final Map<String, TextView> modelReadyHints = new HashMap<>();
@@ -971,6 +978,7 @@ public final class MainActivity extends Activity {
                 correctNotebookMemory(correction);
             }
         }
+        syncNotesToTurnMemory();
         foldingWindow.observe(this, observation -> {
             if (observation.equals(foldingState)) return;
             foldingState = observation;
@@ -1779,9 +1787,16 @@ public final class MainActivity extends Activity {
     }
 
     private AlertDialog showAlert(AlertDialog.Builder builder) {
+        return showAlert(builder, null);
+    }
+
+    private AlertDialog showAlert(AlertDialog.Builder builder, Runnable onDismiss) {
         AlertDialog dialog = builder.create();
         openAlerts.add(dialog);
-        dialog.setOnDismissListener(ignored -> openAlerts.remove(dialog));
+        dialog.setOnDismissListener(ignored -> {
+            openAlerts.remove(dialog);
+            if (onDismiss != null) onDismiss.run();
+        });
         dialog.show();
         typography.defaults(dialog.getWindow().getDecorView());
         applyPaletteToAlert(dialog);
@@ -4498,16 +4513,39 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseNotebook() {
-        List<NotebookStore.Notebook> books = notebookStore.notebooks();
+        flushPendingNoteSave();
+        NotebookStore store = notebookStore;
+        List<NotebookStore.Notebook> books = store.notebooks();
         books.sort((left, right) -> left.title.compareToIgnoreCase(right.title));
+        NotebookStore.Notebook currentBook = null;
+        for (NotebookStore.Notebook book : books) {
+            if (book.id.equals(activeNotebookId)) {
+                currentBook = book;
+                break;
+            }
+        }
+        NotebookStore.Notebook active = currentBook;
+        String pendingDeleteId = noteUndoQueue.value() == null ? "" : noteUndoQueue.value().id;
+        String emptyNoteLabel = getString(R.string.notes_empty_note);
+        AtomicReference<List<TurnSearch.NoteDocument>> fallbackDocs = new AtomicReference<>();
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(16), dp(8), dp(16), dp(8));
         content.setFocusableInTouchMode(true);
         EditText search = new EditText(this);
+        search.setInputType(EditorInfo.TYPE_CLASS_TEXT);
         search.setSingleLine(true);
+        search.setMinHeight(dp(48));
         search.setMinimumHeight(dp(48));
         search.setHint(R.string.notes_search_notebooks);
+        search.setHintTextColor(themeColor(R.color.you_asked_label));
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        search.setOnEditorActionListener((view, actionId, event) -> {
+            if (actionId != EditorInfo.IME_ACTION_SEARCH) return false;
+            InputMethodManager keyboard = getSystemService(InputMethodManager.class);
+            if (keyboard != null) keyboard.hideSoftInputFromWindow(view.getWindowToken(), 0);
+            return true;
+        });
         typography.body(search, typography.bodySp());
         content.addView(search, touchParams());
         LinearLayout rows = new LinearLayout(this);
@@ -4523,61 +4561,100 @@ public final class MainActivity extends Activity {
             builder.setNeutralButton(R.string.notes_new_notebook, (ignored, which) -> createNotebook())
                     .setPositiveButton(R.string.notes_manage_notebook, (ignored, which) -> manageNotebook());
         }
-        AlertDialog dialog = showAlert(builder);
-        Runnable filter = () -> {
+        AlertDialog dialog = showAlert(builder, notebookSearch::cancel);
+        Runnable renderDefault = () -> {
             rows.removeAllViews();
-            String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
             boolean hasResults = false;
-            if (query.isEmpty()) {
-                NotebookStore.Notebook active = activeNotebook();
-                if (active != null) {
-                    rows.addView(labelText(getString(R.string.notes_current_notebook)));
-                    addNotebookDirectoryRow(rows, active, dialog);
-                    hasResults = true;
-                }
-                if (books.size() > 1) {
-                    rows.addView(labelText(getString(R.string.notes_other_notebooks)));
-                }
+            if (active != null) {
+                rows.addView(labelText(getString(R.string.notes_current_notebook)));
+                addNotebookDirectoryRow(rows, active, dialog, null);
+                hasResults = true;
+            }
+            if (books.size() > 1) {
+                rows.addView(labelText(getString(R.string.notes_other_notebooks)));
             }
             for (NotebookStore.Notebook book : books) {
-                if (query.isEmpty() && book.id.equals(activeNotebookId)) continue;
-                if (!book.title.toLowerCase(Locale.ROOT).contains(query)) continue;
-                addNotebookDirectoryRow(rows, book, dialog);
+                if (book.id.equals(activeNotebookId)) continue;
+                addNotebookDirectoryRow(rows, book, dialog, null);
                 hasResults = true;
             }
             if (!hasResults) rows.addView(bodyText(getString(R.string.notes_no_matching_notebooks)));
-            if (coverMode) {
-                Button add = outlineButton(getString(R.string.notes_new_notebook));
-                add.setOnClickListener(view -> {
-                    dialog.dismiss();
-                    createNotebook();
-                });
-                rows.addView(add, touchParams());
-                Button manage = outlineButton(getString(R.string.notes_manage_notebook));
-                manage.setOnClickListener(view -> {
-                    dialog.dismiss();
-                    manageNotebook();
-                });
-                rows.addView(manage, touchParams());
-            }
+            if (coverMode) addCoverNotebookActions(rows, dialog);
+            if (typography.readerEnabled()) readerTextStyle.apply(rows);
             scroll.scrollTo(0, 0);
         };
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
-                filter.run();
+                notebookSearch.submit(value.toString(), () -> {
+                    if (dialog.isShowing()) renderDefault.run();
+                }, query -> {
+                    List<NotebookStore.Notebook> matchedBooks =
+                            SearchPresenter.matchingNotebooks(query, books);
+                    TurnMemory memory = openTurnMemory();
+                    List<TurnSearch.Match> matches;
+                    if (memory != null) {
+                        matches = memory.search(query, TurnSearch.Scope.NOTEBOOKS, SEARCH_RESULT_LIMIT);
+                    } else {
+                        List<TurnSearch.NoteDocument> docs = fallbackDocs.get();
+                        if (docs == null) {
+                            docs = SearchPresenter.visibleNoteDocuments(store, pendingDeleteId);
+                            fallbackDocs.set(docs);
+                        }
+                        matches = fallbackNoteSearch(query, docs, SEARCH_RESULT_LIMIT);
+                    }
+                    List<SearchPresenter.NoteRow> noteResults = new ArrayList<>();
+                    for (TurnSearch.Match match : matches) {
+                        if (match.note == null || match.note.note().id.equals(pendingDeleteId)) continue;
+                        noteResults.add(SearchPresenter.noteRow(match, query, emptyNoteLabel));
+                    }
+                    return new SearchPresenter.NotebookSearchResult(matchedBooks, noteResults);
+                }, (query, result) -> {
+                    if (!dialog.isShowing()) return;
+                    rows.removeAllViews();
+                    for (NotebookStore.Notebook book : result.notebooks()) {
+                        addNotebookDirectoryRow(rows, book, dialog, query);
+                    }
+                    for (SearchPresenter.NoteRow item : result.notes()) {
+                        addNoteSearchRow(rows, item, dialog);
+                    }
+                    if (result.notebooks().isEmpty() && result.notes().isEmpty()) {
+                        TextView empty = bodyText(getString(R.string.search_no_matches));
+                        empty.setPadding(0, dp(Space.S), 0, dp(Space.S));
+                        rows.addView(empty);
+                    }
+                    if (coverMode) addCoverNotebookActions(rows, dialog);
+                    if (typography.readerEnabled()) readerTextStyle.apply(rows);
+                    scroll.scrollTo(0, 0);
+                });
             }
             @Override public void afterTextChanged(Editable value) {}
         });
         content.requestFocus();
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
                 | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        filter.run();
+        renderDefault.run();
+    }
+
+    private void addCoverNotebookActions(LinearLayout rows, AlertDialog dialog) {
+        Button add = outlineButton(getString(R.string.notes_new_notebook));
+        add.setOnClickListener(view -> {
+            dialog.dismiss();
+            createNotebook();
+        });
+        rows.addView(add, touchParams());
+        Button manage = outlineButton(getString(R.string.notes_manage_notebook));
+        manage.setOnClickListener(view -> {
+            dialog.dismiss();
+            manageNotebook();
+        });
+        rows.addView(manage, touchParams());
     }
 
     private void addNotebookDirectoryRow(LinearLayout rows, NotebookStore.Notebook book,
-                                         AlertDialog dialog) {
-        Button row = outlineButton(book.title);
+                                         AlertDialog dialog, SearchQuery query) {
+        Button row = outlineButton(query == null ? book.title : "");
+        if (query != null) row.setText(highlighted(SearchPresenter.highlight(query, book.title)));
         row.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         typography.body(row, typography.bodySp());
         if (book.id.equals(activeNotebookId)) {
@@ -4594,6 +4671,63 @@ public final class MainActivity extends Activity {
             renderNotebookList();
         });
         rows.addView(row, touchParams());
+    }
+
+    private void addNoteSearchRow(LinearLayout rows, SearchPresenter.NoteRow item, AlertDialog dialog) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(8), dp(12), dp(8));
+        row.setMinimumHeight(dp(48));
+        row.setFocusable(true);
+        row.setClickable(true);
+        row.setBackground(panelDrawable(palette.stroke()));
+        TextView notebookView = stateText("");
+        notebookView.setText(highlighted(item.notebookTitle()));
+        notebookView.setSingleLine(true);
+        notebookView.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(notebookView);
+        TextView titleView = headingText("");
+        titleView.setText(highlighted(item.noteTitle()));
+        titleView.setSingleLine(true);
+        titleView.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(titleView);
+        if (!item.snippet().text().isEmpty()) {
+            TextView snippetView = bodyText("");
+            snippetView.setText(highlighted(item.snippet()));
+            snippetView.setMaxLines(coverMode ? 2 : 3);
+            snippetView.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(snippetView);
+        }
+        String description = item.notebookTitle().text() + ". " + item.noteTitle().text()
+                + (item.snippet().text().isEmpty() ? "" : ". " + item.snippet().text());
+        row.setContentDescription(description);
+        row.setOnClickListener(view -> {
+            dialog.dismiss();
+            openSearchNote(item.notebook().id, item.note().id);
+        });
+        rows.addView(row, touchParams());
+    }
+
+    private void openSearchNote(String notebookId, String noteId) {
+        if (!legacyMigrationComplete || notebookStore == null) return;
+        NotebookStore.Note target = null;
+        NotebookStore.Note pending = noteUndoQueue.value();
+        for (NotebookStore.Note note : NotesListRows.visible(notebookStore.notes(notebookId), pending)) {
+            if (note.id.equals(noteId)) {
+                target = note;
+                break;
+            }
+        }
+        if (target == null) return;
+        if (notesPageEditor) leaveNoteEditor();
+        flushActiveNote();
+        NotesPageState.InlineSelection selected = NotesPageState.selectNote(target);
+        activeNotebookId = selected.notebookId();
+        activeNoteId = selected.noteId();
+        setNoteTextFromStore(selected.editorText());
+        renderNotebookList();
+        openNote(target);
     }
 
     private void manageNotebook() {
@@ -4631,7 +4765,10 @@ public final class MainActivity extends Activity {
                     NotebookCleanup.clearOwnedRecords(notebookChats, notebookMemory,
                             notebookCorrections, active.id);
                     notebookStore.deleteNotebook(active.id);
-                    writeTurnMemory(memory -> memory.detachNotebook(active.id));
+                    writeTurnMemory(memory -> {
+                        memory.detachNotebook(active.id);
+                        memory.removeNotebook(active.id);
+                    });
                     if (active.id.equals(askNotebookId)) askNotebookId = "";
                     if (pendingAsk != null && active.id.equals(pendingAsk.notebookId)) {
                         pendingAsk.notebookId = "";
@@ -4693,7 +4830,9 @@ public final class MainActivity extends Activity {
                 title.setError(getString(message));
                 return;
             }
-            notebookStore.upsert(new NotebookStore.Notebook(id, createdAt, clean));
+            NotebookStore.Notebook saved = new NotebookStore.Notebook(id, createdAt, clean);
+            notebookStore.upsert(saved);
+            indexNotebookNotesInTurnMemory(saved);
             onSaved.run();
             renderNotebookList();
             dialog.dismiss();
@@ -4878,10 +5017,12 @@ public final class MainActivity extends Activity {
         }
         try {
             NotebookStore.Note prior = activeNote();
-            notebookStore.upsert(new NotebookStore.Note(activeNoteId, notebookId,
+            NotebookStore.Note saved = new NotebookStore.Note(activeNoteId, notebookId,
                     prior == null ? System.currentTimeMillis() : prior.createdAtMs, title, body,
                     prior == null ? java.util.Collections.emptyList() : prior.tags,
-                    prior == null ? java.util.Collections.emptyList() : prior.linkIds));
+                    prior == null ? java.util.Collections.emptyList() : prior.linkIds);
+            notebookStore.upsert(saved);
+            indexNoteInTurnMemory(saved);
             activeNotebookId = notebookId;
             leaveNoteEditor();
             if (notesPageHeader != null) {
@@ -4932,6 +5073,10 @@ public final class MainActivity extends Activity {
         try {
             NotebookStore.Note prior = noteCache.get(noteId);
             if (!NotesPageState.canRestoreInline(notebookId, prior)) return;
+            if (!NotesPageState.shouldSaveInline(notebookId, prior, text)) {
+                if (immediate) flushPendingNoteSave();
+                return;
+            }
             NotebookStore.Note updated = new NotebookStore.Note(noteId, notebookId,
                     prior.createdAtMs, prior.title, text, prior.tags, prior.linkIds);
             noteCache.put(updated.id, updated);
@@ -4962,6 +5107,7 @@ public final class MainActivity extends Activity {
         try {
             // The preference store applies the index and record together; disk I/O is async.
             notebookStore.upsert(note);
+            indexNoteInTurnMemory(note);
         } catch (IllegalArgumentException failure) {
             if (error != null) error.setText(R.string.notes_note_too_long);
         }
@@ -5826,6 +5972,8 @@ public final class MainActivity extends Activity {
         if (focusMotion != null) focusMotion.cancel();
         unregisterFocusBack();
         handler.removeCallbacks(poll);
+        historySearch.cancel();
+        notebookSearch.cancel();
         if (quitting) network.shutdown();
         else network.shutdownNow();
         cancelRewrite();
@@ -6868,6 +7016,88 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private DebouncedSearch.Scheduler searchScheduler() {
+        return new DebouncedSearch.Scheduler() {
+            @Override public void schedule(Runnable task, long delayMs) {
+                handler.postDelayed(task, delayMs);
+            }
+            @Override public void cancel(Runnable task) {
+                handler.removeCallbacks(task);
+            }
+        };
+    }
+
+    private void syncNotesToTurnMemory() {
+        NotebookStore store = notebookStore;
+        if (store == null) return;
+        String pendingDeleteId = noteUndoQueue.value() == null ? "" : noteUndoQueue.value().id;
+        writeTurnMemory(memory -> memory.rebuildNotes(
+                SearchPresenter.visibleNoteDocuments(store, pendingDeleteId)));
+    }
+
+    private NotebookStore.Notebook notebookById(String id) {
+        if (notebookStore == null || id == null || id.isEmpty()) return null;
+        for (NotebookStore.Notebook book : notebookStore.notebooks()) {
+            if (book.id.equals(id)) return book;
+        }
+        return null;
+    }
+
+    private void indexNoteInTurnMemory(NotebookStore.Note note) {
+        if (note == null) return;
+        NotebookStore.Notebook book = notebookById(note.notebookId);
+        if (book != null) writeTurnMemory(memory -> memory.upsertNote(book, note));
+    }
+
+    private void indexNotebookNotesInTurnMemory(NotebookStore.Notebook book) {
+        if (book == null || notebookStore == null) return;
+        List<NotebookStore.Note> notesInBook = NotesListRows.visible(
+                notebookStore.notes(book.id), noteUndoQueue.value());
+        writeTurnMemory(memory -> {
+            for (NotebookStore.Note note : notesInBook) memory.upsertNote(book, note);
+        });
+    }
+
+    private static List<TurnSearch.Match> fallbackHistorySearch(SearchQuery query,
+                                                                List<HistoryStore.Issue> issues,
+                                                                int limit) {
+        TurnSearch fallback = new TurnSearch();
+        List<TurnStore.Turn> turns = new ArrayList<>(issues.size());
+        for (HistoryStore.Issue issue : issues) {
+            Map<String, TurnStore.Lane> lanes = new LinkedHashMap<>();
+            for (HistoryStore.Lane lane : issue.lanes) {
+                lanes.put(lane.pane, new TurnStore.Lane(lane.state, lane.text));
+            }
+            turns.add(new TurnStore.Turn(issue.id, "", issue.askedAtMs, issue.question,
+                    issue.notebookId, issue.parentId, lanes));
+        }
+        fallback.rebuild(turns);
+        return fallback.search(query, TurnSearch.Scope.HISTORY, limit);
+    }
+
+    private static List<TurnSearch.Match> fallbackNoteSearch(SearchQuery query,
+                                                             List<TurnSearch.NoteDocument> documents,
+                                                             int limit) {
+        TurnSearch fallback = new TurnSearch();
+        fallback.rebuildNotes(documents);
+        return fallback.search(query, TurnSearch.Scope.NOTEBOOKS, limit);
+    }
+
+    private CharSequence highlighted(SearchPresenter.HighlightedText content) {
+        if (content == null) return "";
+        if (content.highlights().isEmpty()) return content.text();
+        SpannableString styled = new SpannableString(content.text());
+        int background = parseHex(palette.ink());
+        int foreground = parseHex(palette.paper());
+        for (SearchPresenter.HighlightRange range : content.highlights()) {
+            styled.setSpan(new BackgroundColorSpan(background),
+                    range.start(), range.end(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            styled.setSpan(new ForegroundColorSpan(foreground),
+                    range.start(), range.end(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return styled;
+    }
+
     private void bindTurnAnswers(Map<String, String> ids) {
         long askedAtMs = latestRequestAtWallMs;
         if (askedAtMs <= 0 || ids.isEmpty()) return;
@@ -7809,7 +8039,12 @@ public final class MainActivity extends Activity {
             if (!historyStore.archive(new HistoryStore.Issue(issueId, latestRequestAtWallMs,
                     typedQuestion(lastSubmittedQuestion), historyTiming, historyElapsed, lanes,
                     anyInterrupted, sourceId, latestNotebookId, latestParentId()), complete, replacing)) return;
-            fillHistoryRows();
+            if (historySearchInput != null
+                    && !SearchQuery.parse(historySearchInput.getText().toString()).isEmpty()) {
+                runHistorySearch(historySearchInput.getText().toString(), null);
+            } else {
+                fillHistoryRows();
+            }
             fillFoldHistory();
             if (NotebookChatMembership.recordIfOwned(notebookChats, notebookStore,
                     askNotebookId, issueId, latestRequestAtWallMs) && notesPageRoot != null) {
@@ -11374,18 +11609,43 @@ public final class MainActivity extends Activity {
         Dialog dialog = new Dialog(this, R.style.NewspaperDialogTheme);
         historyDialog = dialog;
         dialog.setOnDismissListener(ignored -> {
+            historySearch.cancel();
             if (historyDialog == dialog) {
                 historyDialog = null;
                 historyRows = null;
+                historySearchInput = null;
             }
         });
         LinearLayout root = pageRoot();
+        root.setFocusableInTouchMode(true);
         root.addView(pageBar(getString(R.string.history_title), getString(R.string.close),
                 view -> dialog.dismiss()));
         // Palette and typography follow the current theme.
         TextView note = bodyText(getString(R.string.history_subtitle));
-        note.setPadding(0, dp(Space.M), 0, dp(Space.M));
+        note.setPadding(0, dp(coverMode ? Space.XS : Space.M), 0, dp(coverMode ? Space.XS : Space.S));
         root.addView(note);
+        EditText search = new EditText(this);
+        search.setSaveEnabled(false);
+        search.setInputType(EditorInfo.TYPE_CLASS_TEXT);
+        search.setSingleLine(true);
+        search.setMinHeight(dp(48));
+        search.setMinimumHeight(dp(48));
+        search.setHint(R.string.history_search);
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        search.setOnEditorActionListener((view, actionId, event) -> {
+            if (actionId != EditorInfo.IME_ACTION_SEARCH) return false;
+            InputMethodManager keyboard = getSystemService(InputMethodManager.class);
+            if (keyboard != null) keyboard.hideSoftInputFromWindow(view.getWindowToken(), 0);
+            return true;
+        });
+        search.setPadding(dp(12), dp(Space.S), dp(12), dp(Space.S));
+        search.setBackground(panelDrawable(palette.stroke()));
+        typography.body(search, typography.bodySp());
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        searchParams.bottomMargin = dp(coverMode ? Space.XS : Space.S);
+        root.addView(search, searchParams);
+        historySearchInput = search;
         root.addView(horizontalRule(), ruleLayoutParams());
         ScrollView scroll = new ScrollView(this);
         historyRows = new LinearLayout(this);
@@ -11409,16 +11669,165 @@ public final class MainActivity extends Activity {
                     } catch (ClassCastException unreadable) {
                         // The history panel reports the unreadable store when it refreshes.
                     }
-                    fillHistoryRows();
+                    if (historySearchInput != null && historySearchInput.length() > 0) {
+                        historySearchInput.setText("");
+                    } else {
+                        fillHistoryRows();
+                    }
                     fillFoldHistory();
                 })));
         clear.setMinHeight(dp(48));
         LinearLayout.LayoutParams clearParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        clearParams.topMargin = dp(Space.M);
+        clearParams.topMargin = dp(coverMode ? Space.XS : Space.M);
         root.addView(clear, clearParams);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                runHistorySearch(value.toString(), scroll);
+            }
+            @Override public void afterTextChanged(Editable value) {}
+        });
         showFullPage(dialog, root);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        root.requestFocus();
         fillHistoryRows();
+    }
+
+    private void runHistorySearch(String text, ScrollView scroll) {
+        historySearch.submit(text, () -> {
+            fillHistoryRows();
+            if (scroll != null) scroll.scrollTo(0, 0);
+        }, query -> {
+            TurnMemory memory = openTurnMemory();
+            List<TurnSearch.Match> matches = memory != null
+                    ? memory.search(query, TurnSearch.Scope.HISTORY, SEARCH_RESULT_LIMIT)
+                    : fallbackHistorySearch(query, historyStore.list(), SEARCH_RESULT_LIMIT);
+            return SearchPresenter.historyRows(matches, historyStore::read, query);
+        }, (query, rows) -> {
+            if (historyDialog == null || !historyDialog.isShowing() || historyRows == null) return;
+            renderHistorySearchRows(rows);
+            if (scroll != null) scroll.scrollTo(0, 0);
+        });
+    }
+
+    private void renderHistorySearchRows(List<SearchPresenter.HistoryRow> rows) {
+        if (historyRows == null) return;
+        historyRows.removeAllViews();
+        if (rows.isEmpty()) {
+            TextView empty = bodyText(getString(R.string.search_no_matches));
+            empty.setPadding(0, dp(24), 0, 0);
+            historyRows.addView(empty);
+            if (typography.readerEnabled()) readerTextStyle.apply(historyRows);
+            return;
+        }
+        for (SearchPresenter.HistoryRow item : rows) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(dp(8), dp(coverMode ? 12 : 16), dp(8), dp(coverMode ? 12 : 16));
+            row.setMinimumHeight(dp(48));
+            row.setFocusable(true);
+            row.setClickable(true);
+            String spokenQuestion = item.question().text().trim();
+            row.setContentDescription(spokenQuestion.isEmpty()
+                    ? getString(R.string.history_open_untitled_description,
+                            issueDate(item.turn().askedAtMs))
+                    : getString(R.string.history_open_description,
+                            spokenQuestion, issueDate(item.turn().askedAtMs)));
+            TextView date = stateText(issueDate(item.turn().askedAtMs));
+            typography.tabular(date);
+            row.addView(date);
+            TextView headline = headingText("");
+            headline.setText(highlighted(item.question()));
+            headline.setMaxLines(2);
+            headline.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(headline);
+            if (!item.snippet().text().isEmpty()) {
+                TextView snippetView = bodyText("");
+                snippetView.setText(highlighted(item.snippet()));
+                snippetView.setMaxLines(coverMode ? 2 : 3);
+                snippetView.setEllipsize(TextUtils.TruncateAt.END);
+                snippetView.setPadding(0, dp(Space.XS), 0, 0);
+                row.addView(snippetView);
+            }
+            if (!item.answeredBy().isEmpty()) {
+                row.addView(stateText(getString(R.string.history_answered_by, item.answeredBy())));
+            }
+            row.setOnClickListener(view -> {
+                if (historyDialog != null) historyDialog.dismiss();
+                HistoryStore.Issue current = historyStore.read(item.turn().id);
+                if (current != null) showBackIssue(current);
+                else showTurnDetail(item.turn());
+            });
+            historyRows.addView(row);
+            historyRows.addView(horizontalRule(), ruleLayoutParams());
+        }
+        if (typography.readerEnabled()) readerTextStyle.apply(historyRows);
+    }
+
+    private void showTurnDetail(TurnStore.Turn turn) {
+        Dialog dialog = new Dialog(this, R.style.NewspaperDialogTheme);
+        backIssueDialog = dialog;
+        dialog.setOnDismissListener(ignored -> {
+            if (backIssueDialog == dialog) backIssueDialog = null;
+        });
+        LinearLayout root = pageRoot();
+        root.addView(pageBar(getString(R.string.app_name), getString(R.string.close),
+                view -> dialog.dismiss()));
+        LinearLayout.LayoutParams lineParams = ruleLayoutParams();
+        lineParams.topMargin = dp(Space.M);
+        root.addView(horizontalRule(), lineParams);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        TextView date = stateText(getString(readerCopy(
+                R.string.history_back_issue_date, R.string.reader_back_issue_date),
+                issueDate(turn.askedAtMs)));
+        typography.tabular(date);
+        date.setPadding(0, dp(Space.M), 0, 0);
+        page.addView(date);
+        TextView headline = historyQuestionHeadline(getString(R.string.you_asked, turn.question));
+        headline.setPadding(0, dp(Space.S), 0, dp(Space.M));
+        page.addView(headline);
+        for (SearchPresenter.TurnLaneDetail lane : SearchPresenter.turnLanes(turn)) {
+            LinearLayout card = savedBox();
+            card.addView(labelText(paneKicker(lane.pane(), ComputerWords.COMPUTER)));
+            card.addView(headingText(lane.label()));
+            TextView stateView = stateText(turnLaneStateLabel(lane));
+            typography.tabular(stateView);
+            applyTone(stateView);
+            keepColor(stateView);
+            card.addView(stateView);
+            if (!lane.text().isEmpty()) {
+                TextView answer = bodyText("");
+                answer.setTextIsSelectable(true);
+                setMarkdownAnswer(answer, lane.text());
+                LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                bodyParams.topMargin = dp(Space.S);
+                card.addView(answer, bodyParams);
+            }
+            putWrapCard(page, card, LaneCardLayout.MIN_LANE_DP, LaneCardLayout.CARD_GAP_DP);
+        }
+        scroll.addView(page);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        showFullPage(dialog, root);
+    }
+
+    private String turnLaneStateLabel(SearchPresenter.TurnLaneDetail lane) {
+        String state = lane.state() == null ? "" : lane.state().trim();
+        return switch (state.toLowerCase(Locale.ROOT)) {
+            case "done" -> getString(R.string.answer_done);
+            case "failed" -> getString(R.string.ledger_state_failed);
+            case "cancelled" -> getString(R.string.answer_stopped);
+            case "pending", "" -> getString(R.string.answer_waiting);
+            default -> state;
+        };
     }
 
     private TextView columnHeading(int kicker) {
@@ -13488,6 +13897,7 @@ public final class MainActivity extends Activity {
         if (note.id.equals(activeNoteId)) flushActiveNote();
         notebookStore.queueDelete(note.id, System.currentTimeMillis() + NoteUndoQueue.WINDOW_MS);
         noteUndoQueue.enqueue(note);
+        writeTurnMemory(memory -> memory.removeNote(note.id));
         if (note.id.equals(activeNoteId)) {
             noteCache.remove(note.id);
             if (notesPageEditor) leaveNoteEditor();
@@ -13527,6 +13937,7 @@ public final class MainActivity extends Activity {
             NotebookStore.Note note = noteUndoQueue.undo();
             if (note != null) {
                 notebookStore.undoDelete();
+                indexNoteInTurnMemory(note);
                 renderNotebookList();
             }
             noteUndoBar.setVisibility(View.GONE);
@@ -13537,6 +13948,7 @@ public final class MainActivity extends Activity {
         NotebookStore.Note note = noteUndoQueue.expire();
         if (note != null && notebookStore != null) {
             notebookStore.deleteNote(note.id);
+            writeTurnMemory(memory -> memory.removeNote(note.id));
         }
         if (noteUndoBar != null) noteUndoBar.setVisibility(View.GONE);
         renderNotebookList();
@@ -14463,9 +14875,11 @@ public final class MainActivity extends Activity {
 
     private void saveAnswerInNotebook(String notebookId, String text) {
         try {
-            notebookStore.upsert(new NotebookStore.Note(nextNoteId(), notebookId,
+            NotebookStore.Note saved = new NotebookStore.Note(nextNoteId(), notebookId,
                     System.currentTimeMillis(), text, java.util.Collections.emptyList(),
-                    java.util.Collections.emptyList()));
+                    java.util.Collections.emptyList());
+            notebookStore.upsert(saved);
+            indexNoteInTurnMemory(saved);
             renderNotebookList();
             showNotesConfirmation();
             if (articleDialog != null) {
