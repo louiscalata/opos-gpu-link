@@ -2184,6 +2184,56 @@ class ServedLeadLabelTests(unittest.TestCase):
         extra.stop.assert_called_once_with(quiet=True)
         fallback.stop.assert_called_once_with(quiet=True)
 
+    def test_lead_that_cannot_load_on_a_busy_gpu_restarts_on_the_cpu(self):
+        args = a.arguments(["--own-server", "--no-download", "--port", "18090"])
+        model = {"choice": "local", "size_mb": 1000, "maker": "Local", "name": "model.gguf"}
+        info = {
+            "gpu": {"name": "Test GPU", "vendor": "NVIDIA", "backend": "cuda", "budget_mb": 8000},
+            "runtime": {"type": "llama-server"},
+            "model": model,
+            "extras": [],
+        }
+        gpu_server, cpu_server = [
+            SimpleNamespace(base_url="http://127.0.0.1:18090", log_path=Path("/unused/server.log"),
+                            port=18090, process=object(), stop=unittest.mock.Mock())
+            for _ in range(2)
+        ]
+        with contextlib.ExitStack() as stack:
+            launch = stack.enter_context(patch.object(a, "launch_llama_server",
+                                                      side_effect=[gpu_server, cpu_server]))
+            for name, options in {
+                "ensure_llama_server": {"return_value": Path("/unused/server")},
+                "runtime_env": {"return_value": {"PATH": "/bin"}},
+                "probe_binary": {"return_value": (True, "fake")},
+                "list_devices": {"return_value": ""},
+                "classify_devices": {"return_value": ["CUDA0: Test GPU"]},
+                "vram_used_mb": {"return_value": 7900},
+                "ensure_model": {"return_value": (Path("/unused/model"), "Model")},
+                "wait_healthy": {"side_effect": [False, True]},
+                "verify_gpu": {"return_value": (False, ["cpu"])},
+                "choose_port": {"return_value": 18090},
+                "new_key": {"return_value": "fixture"},
+                "write_key_file": {"return_value": Path("/unused/key")},
+                "say": {},
+                "banner": {},
+            }.items():
+                stack.enter_context(patch.object(a, name, **options))
+            stack.enter_context(patch.object(a.Runtime, "start_guards"))
+            stack.enter_context(patch.object(a.Runtime, "drop_key_file"))
+            stack.enter_context(patch.dict(a.os.environ))
+            rt = a.start_runtime(args, info)
+        gpu_call, cpu_call = launch.call_args_list
+        self.assertEqual(gpu_call.args[5], "cuda")
+        self.assertEqual(cpu_call.args[5], "cpu")
+        self.assertEqual(cpu_call.args[2], gpu_call.args[2])
+        self.assertNotIn("CUDA_VISIBLE_DEVICES", gpu_call.args[3])
+        self.assertEqual(cpu_call.args[3]["CUDA_VISIBLE_DEVICES"], "")
+        self.assertEqual(cpu_call.args[3]["GGML_VK_VISIBLE_DEVICES"], "")
+        gpu_server.stop.assert_called_once_with(quiet=True)
+        cpu_server.stop.assert_not_called()
+        self.assertEqual(rt.servers, [cpu_server])
+        self.assertEqual(len(rt.lanes), 1)
+
     def test_managed_runtime_uses_file_name_when_selected_label_is_blank(self):
         args = a.arguments(["--own-server", "--no-download", "--port", "18090"])
         args.log_dir = Path("/unused/logs")

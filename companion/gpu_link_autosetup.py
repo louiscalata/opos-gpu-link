@@ -1197,14 +1197,17 @@ def verified_file(path: Path, sha256: str) -> bool:
 
 
 def download(url: str, dest: Path, label: str, sha256: str, size=None, mark_model_copy=False) -> Path:
-    """Fetch url to dest and refuse anything that does not match the pinned SHA-256."""
-    if is_offline():
-        raise RuntimeError(f"{label}: downloads are disabled (--offline)")
+    """Fetch url to dest and refuse anything that does not match the pinned SHA-256.
+
+    A file already at dest that matches the pin is used even offline: that is how the files
+    copied from the phone's OPOS-GPU-Link folder (or a --prefetch) are picked up."""
     if not sha256 or not re.fullmatch(r"[0-9a-f]{64}", sha256):
         raise RuntimeError(f"{label}: refusing an unpinned download")
-    dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists() and verified_file(dest, sha256):
         return dest
+    if is_offline():
+        raise RuntimeError(f"{label}: downloads are disabled (--offline)")
+    dest.parent.mkdir(parents=True, exist_ok=True)
     dest.unlink(missing_ok=True)
     part = dest.with_name(dest.name + ".part")
     say(f"Downloading {label} (one time) ...")
@@ -1671,14 +1674,18 @@ def ensure_llama_server(runtime_dir: Path, gpu, system=None, machine=None, allow
     bundled = ensure_bundled_llama_archives(runtime_dir, gpu, system, machine)
     if bundled is not None:
         return bundled
-    if not allow_download:
+    names = llama_archive_names(system, machine, gpu)
+    # Archives already beside the runtime (copied from the phone's OPOS-GPU-Link folder) need no download;
+    # download() checks each one against its pin.
+    staged = all((runtime_dir / name).is_file() for name in names)
+    if not allow_download and not staged:
         raise RuntimeError("llama-server not found and downloads are disabled")
     suffix = llama_asset(system, machine, gpu)[0]
     variant = re.sub(r"[.](tar[.]gz|zip)$", "", suffix)
     target = runtime_dir / f"llama-{LLAMA_TAG}-{variant}"
 
     def archives():
-        for name in llama_archive_names(system, machine, gpu):
+        for name in names:
             pin = pins.LLAMA.get(name)
             if not pin:
                 raise RuntimeError(f"{name}: no pinned checksum for this platform; use OPOS_LLAMA_SERVER")
@@ -3414,7 +3421,19 @@ def start_runtime(args, info, runner=subprocess.run):
             server = launch_llama_server(binary, model_path, port, env, args.log_dir, gpu["backend"],
                                          rt.key_file, alias, profile=profile, device=device)
             rt.servers.append(server)
-            if not wait_healthy(server):
+            healthy = wait_healthy(server)
+            if not healthy and index == 0 and gpu["backend"] != "cpu":
+                # Usually the GPU's memory is taken by another program. Answer on the CPU rather than not at all.
+                say(f"{gpu['name']} could not load {label} (GPU memory busy?); using the CPU for it instead.")
+                server.stop(quiet=True)
+                rt.servers.pop()
+                # Hide the GPUs: with the card's memory full even CUDA/Vulkan start-up fails, CPU-only or not.
+                cpu_env = dict(env, CUDA_VISIBLE_DEVICES="", GGML_VK_VISIBLE_DEVICES="")
+                server = launch_llama_server(binary, model_path, port, cpu_env, args.log_dir, "cpu",
+                                             rt.key_file, alias, profile=profile)
+                rt.servers.append(server)
+                healthy = wait_healthy(server)
+            if not healthy:
                 if index == 0:
                     raise RuntimeError(f"llama-server did not become ready; see {server.log_path}")
                 say(f"Extra model {label} did not start; continuing without it.")

@@ -250,8 +250,12 @@ class LlamaCppBackend(ModelBackend):
         quirks = ["-fa", "off", "--no-kv-offload"] if profile == "rx580-old-mac" else []
         if device and backend != "cpu" and re.fullmatch(r"[A-Za-z]+\d+", device):
             quirks += ["--device", device]
+        # The pinned llama.cpp cannot parse the Jinja template inside Llama-3.1-Nemotron-Nano GGUFs ("Unable to
+        # generate parser for this template"), so those use llama.cpp's built-in Llama 3 template instead.
+        template = (["--chat-template", "llama3"] if re.search(r"(?i)llama-3[._]1-nemotron", Path(model_path).name)
+                    else ["--jinja"])
         return [str(binary), "-m", str(model_path), "--host", "127.0.0.1", "--port", str(port),
-                "-ngl", ngl, "-c", str(ctx), "--alias", alias, "-np", "2", "--jinja",
+                "-ngl", ngl, "-c", str(ctx), "--alias", alias, "-np", "2", *template,
                 LlamaCppBackend.key_file_flag, str(key_file), "--cors-origins", "localhost",
                 "--no-webui", "--no-slots", "-lv", "4", *quirks,
                 *generation_flags(model_path, profile, generation_overrides, environ)]  # -lv 4 does not log prompts
