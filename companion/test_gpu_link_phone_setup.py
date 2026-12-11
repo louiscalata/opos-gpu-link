@@ -190,6 +190,42 @@ class Foreground(unittest.TestCase):
         call.assert_not_called()
 
 
+@unittest.skipIf(os.name == "nt", "the shell launcher runs on Linux")
+class LinuxLauncher(unittest.TestCase):
+    SCRIPT = Path(__file__).resolve().parent.parent / "phone-folder" / "start-linux.sh"
+
+    @staticmethod
+    def shim(path: Path, version_ok: bool):
+        path.write_text("#!/bin/sh\n"
+                        f'if [ "$1" = "-c" ]; then exit {0 if version_ok else 1}; fi\n'
+                        f'echo "ran {path.name} $*"\n')
+        path.chmod(0o755)
+
+    def launch(self, **pythons):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "bin").mkdir()
+            (root / "phone").mkdir()
+            script = root / "phone" / "start-linux.sh"
+            script.write_text(self.SCRIPT.read_text())
+            for name, version_ok in pythons.items():
+                self.shim(root / "bin" / name, version_ok)
+            return subprocess.run(["/bin/sh", str(script), "--dry-run"], capture_output=True, text=True,
+                                  env={"PATH": f"{root / 'bin'}:/usr/bin:/bin"})
+
+    def test_skips_an_interpreter_older_than_3_10(self):
+        done = self.launch(python3=False, **{"python3.12": True})
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("ran python3.12 -B companion/gpu_link_phone_setup.py --dry-run", done.stdout)
+        self.assertNotIn("ran python3 ", done.stdout)
+
+    def test_reports_when_only_old_interpreters_exist(self):
+        done = self.launch(python3=False)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("Python 3.10 or newer", done.stdout)
+        self.assertNotIn("ran", done.stdout)
+
+
 class OfflineStaged(unittest.TestCase):
     def test_download_uses_staged_file_offline(self):
         with tempfile.TemporaryDirectory() as d:
