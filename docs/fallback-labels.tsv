@@ -18,5 +18,10 @@ Small (fallback for Nemotron-3.5-Bolt (fallback for Original))	Small (fallback f
 Small (fallback for Nemotron-3.5-Bolt-E4B	Small	Small
 Granite-4.1-3B (fallback for Original	Granite 4.1 3B	Granite-4.1-3B
 Qwen3.5-2B	Qwen3.5-2B	Qwen3.5-2B
+Nemotron-3.5-Bolt-E2B-Q4_K_M.gguf	Nemotron 3.5 Bolt E2B	Nemotron-3.5-Bolt-E2B-Q4_K_M.gguf
+NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf (fallback for Nemotron-3.5-Bolt-E2B)	Nemotron 3 Nano 4B (fallback for Nemotron 3.5 Bolt E2B)	NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf
+Nemotron 3 Nano 4B	Nemotron 3 Nano 4B	Nemotron 3 Nano 4B
+OpenReasoning-Nemotron-1.5B-Q4_K_M.gguf	OpenReasoning Nemotron 1.5B	OpenReasoning-Nemotron-1.5B-Q4_K_M.gguf
+Llama 3.1 Nemotron Nano 4B (fallback for OpenReasoning-Nemotron-1.5B)	Llama 3.1 Nemotron Nano 4B (fallback for OpenReasoning Nemotron 1.5B)	Llama 3.1 Nemotron Nano 4B
  Small (fallback for Original) 	Small (fallback for Original)	Small
  Small (fallback for Original 	Small	Small

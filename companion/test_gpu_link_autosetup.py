@@ -1532,6 +1532,16 @@ class DataDirAndBundle(unittest.TestCase):
         self.assertEqual(a.display_model_label("Qwen3.5-2B_Q4_K_M.gguf"), "Qwen3.5-2B")
         self.assertEqual(a.display_model_label("Granite-4.1-3B_Q4_K_M.gguf"), "Granite 4.1 3B")
         self.assertEqual(a.display_model_label("Nemotron-3.5-Bolt_Q4_K_M.gguf"), "Nemotron 3.5 Bolt")
+        self.assertEqual(a.display_model_label("Nemotron-3.5-Bolt-E2B-Q4_K_M.gguf"), "Nemotron 3.5 Bolt E2B")
+        self.assertEqual(a.display_model_label("NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf"), "Nemotron 3 Nano 4B")
+        self.assertEqual(a.display_model_label("NVIDIA-Nemotron-3-Nano-30B-A3B-Q4_K_M.gguf"),
+                         "NVIDIA-Nemotron-3-Nano-30B-A3B-Q4_K_M.gguf")
+        self.assertEqual(a.display_model_label("OpenReasoning-Nemotron-1.5B-Q4_K_M.gguf"), "OpenReasoning Nemotron 1.5B")
+        self.assertEqual(a.display_maker("OpenReasoning-Nemotron-1.5B-Q4_K_M.gguf", "Local"), "NVIDIA")
+        self.assertEqual(a.display_model_label("NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0"),
+                         "NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0")
+        self.assertEqual(a.display_maker("Nemotron-3.5-Bolt-E2B-Q4_K_M.gguf", "Local"), "NVIDIA")
+        self.assertEqual(a.display_maker("NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf", "Local"), "NVIDIA")
         self.assertEqual(a.display_model_label("LFM2_1.2B.gguf"), "LFM2 1.2B (baseline)")
         self.assertEqual(a.display_model_label("LFM2"), "LFM2 (baseline)")
         self.assertEqual(a.display_model_label("LFM2 2.6B"), "LFM2 2.6B (baseline)")
