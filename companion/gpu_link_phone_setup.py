@@ -147,6 +147,11 @@ def run(cmd, check=False):
     return subprocess.run(cmd, check=check, capture_output=True, text=True)
 
 
+def startup_entry(home: Path, environ=os.environ) -> Path:
+    roaming = Path(environ.get("APPDATA") or home / "AppData" / "Roaming")
+    return roaming / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "OPOS GPU Link.cmd"
+
+
 def started(what: str, done) -> tuple[bool, str]:
     if done.returncode == 0:
         return True, f"{what} started"
@@ -181,8 +186,7 @@ def install_autostart(system: str, home: Path, dest: Path, cmd, dry: bool) -> tu
         done = run(["launchctl", "bootstrap", domain, str(plist)])
         return started(f"LaunchAgent {MAC_LABEL}", done)
     if system == "Windows":
-        startup = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming")) / "Microsoft" / "Windows" / \
-            "Start Menu" / "Programs" / "Startup" / "OPOS GPU Link.cmd"
+        startup = startup_entry(home)
         if dry:
             return True, f"would write {startup}"
         startup.parent.mkdir(parents=True, exist_ok=True)
@@ -209,8 +213,7 @@ def uninstall(system: str, home: Path) -> str:
         run(["launchctl", "bootout", f"gui/{os.getuid()}", str(plist)])
         plist.unlink(missing_ok=True)
     elif system == "Windows":
-        (Path(os.environ.get("APPDATA", home / "AppData" / "Roaming")) / "Microsoft" / "Windows" / "Start Menu" /
-         "Programs" / "Startup" / "OPOS GPU Link.cmd").unlink(missing_ok=True)
+        startup_entry(home).unlink(missing_ok=True)
     return "autostart removed; files stay in " + str(install_dir(system, home))
 
 

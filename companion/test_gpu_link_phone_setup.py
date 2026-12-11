@@ -79,6 +79,12 @@ def phone_folder(root: Path, system: str) -> Path:
 
 
 class WindowsStartupEntry(unittest.TestCase):
+    def test_empty_appdata_falls_back_to_the_home_folder(self):
+        home = Path("/h")
+        self.assertEqual(s.startup_entry(home, {"APPDATA": ""}), s.startup_entry(home, {}))
+        self.assertEqual(s.startup_entry(home, {"APPDATA": "C:/R"}).parts[:2], ("C:", "R"))
+        self.assertEqual(s.startup_entry(home, {}).parts[:4], ("/", "h", "AppData", "Roaming"))
+
     def test_startup_file_has_only_crlf_line_endings(self):
         def windows_write_text(path, text, *args, **kwargs):  # text mode on Windows turns each \n into \r\n
             return Path.write_bytes(path, text.replace("\n", "\r\n").encode())
