@@ -147,42 +147,50 @@ def run(cmd, check=False):
     return subprocess.run(cmd, check=check, capture_output=True, text=True)
 
 
-def install_autostart(system: str, home: Path, dest: Path, cmd, dry: bool) -> str:
+def started(what: str, done) -> tuple[bool, str]:
+    if done.returncode == 0:
+        return True, f"{what} started"
+    return False, f"{what} failed: {done.stderr.strip()}"
+
+
+def install_autostart(system: str, home: Path, dest: Path, cmd, dry: bool) -> tuple[bool, str]:
+    """Returns (worked, message); worked is False when the companion was not set up to start."""
     if system == "Linux":
         if not shutil.which("systemctl"):
-            return "no systemd: run start-linux.sh again after each login"
+            return False, "no systemd: run start-linux.sh again after each login"
         unit = home / ".config" / "systemd" / "user" / SYSTEMD_UNIT
         if dry:
-            return f"would write {unit}"
+            return True, f"would write {unit}"
         unit.parent.mkdir(parents=True, exist_ok=True)
         unit.write_text(systemd_unit(cmd))
         run(["systemctl", "--user", "daemon-reload"])
-        run(["systemctl", "--user", "enable", SYSTEMD_UNIT])
-        done = run(["systemctl", "--user", "restart", SYSTEMD_UNIT])
-        return f"systemd user unit {SYSTEMD_UNIT} " + ("started" if done.returncode == 0 else "failed: " + done.stderr.strip())
+        done = run(["systemctl", "--user", "enable", SYSTEMD_UNIT])
+        if done.returncode == 0:
+            done = run(["systemctl", "--user", "restart", SYSTEMD_UNIT])
+        return started(f"systemd user unit {SYSTEMD_UNIT}", done)
     if system == "Darwin":
         if run(["launchctl", "list", MAC_EXISTING_LABEL]).returncode == 0:
-            return f"{MAC_EXISTING_LABEL} already runs GPU Link on this Mac; left it alone"
+            return True, f"{MAC_EXISTING_LABEL} already runs GPU Link on this Mac; left it alone"
         plist = home / "Library" / "LaunchAgents" / f"{MAC_LABEL}.plist"
         if dry:
-            return f"would write {plist}"
+            return True, f"would write {plist}"
         plist.parent.mkdir(parents=True, exist_ok=True)
         plist.write_bytes(mac_plist(cmd, dest))
         domain = f"gui/{os.getuid()}"
         run(["launchctl", "bootout", domain, str(plist)])
         done = run(["launchctl", "bootstrap", domain, str(plist)])
-        return f"LaunchAgent {MAC_LABEL} " + ("started" if done.returncode == 0 else "failed: " + done.stderr.strip())
+        return started(f"LaunchAgent {MAC_LABEL}", done)
     if system == "Windows":
         startup = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming")) / "Microsoft" / "Windows" / \
             "Start Menu" / "Programs" / "Startup" / "OPOS GPU Link.cmd"
         if dry:
-            return f"would write {startup}"
+            return True, f"would write {startup}"
         startup.parent.mkdir(parents=True, exist_ok=True)
         with startup.open("w", newline="") as f:  # the text already has \r\n; default newline handling would double it
             f.write(windows_startup_cmd(cmd))
         subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
-        return "Startup entry added and companion started"
-    return f"no autostart for {system}"
+        return True, "Startup entry added and companion started"
+    return False, f"no autostart for {system}"
 
 
 def run_foreground(cmd, system: str):
@@ -204,6 +212,28 @@ def uninstall(system: str, home: Path) -> str:
         (Path(os.environ.get("APPDATA", home / "AppData" / "Roaming")) / "Microsoft" / "Windows" / "Start Menu" /
          "Programs" / "Startup" / "OPOS GPU Link.cmd").unlink(missing_ok=True)
     return "autostart removed; files stay in " + str(install_dir(system, home))
+
+
+def stage_files(src: Path, dest: Path, system: str, archives, models, tools: Path):
+    for sub in ("runtime", "models", "data", "logs"):
+        (dest / sub).mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src / "companion", dest / "companion", dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("__pycache__", "test_*", "*.pyc", "bundles", "runtime"))
+    for name in archives:
+        if copy_file(src / "runtime" / name, dest / "runtime" / name):
+            print(f"GPU Link: copied {name}")
+    adb = dest / "runtime" / "platform-tools" / ("adb.exe" if system == "Windows" else "adb")
+    if not adb.is_file():
+        with zipfile.ZipFile(tools) as z:
+            z.extractall(dest / "runtime")
+        if system != "Windows":
+            for tool in (dest / "runtime" / "platform-tools").iterdir():
+                if tool.is_file():
+                    tool.chmod(tool.stat().st_mode | 0o755)
+    print(f"GPU Link: USB tools ready at {adb}")
+    for m in models:
+        if copy_file(m, dest / "models" / m.name):
+            print(f"GPU Link: copied model {m.name}")
 
 
 def main(argv=None) -> int:
@@ -238,30 +268,15 @@ def main(argv=None) -> int:
     cmd = companion_command(sys.executable, dest, system, dest / "models" / model.name if model else None)
     if args.dry_run:
         print("GPU Link: would run " + " ".join(shlex.quote(c) for c in cmd))
-        print("GPU Link: " + install_autostart(system, home, dest, cmd, True))
+        print("GPU Link: " + install_autostart(system, home, dest, cmd, True)[1])
         return 0
-    for sub in ("runtime", "models", "data", "logs"):
-        (dest / sub).mkdir(parents=True, exist_ok=True)
-    shutil.copytree(src / "companion", dest / "companion", dirs_exist_ok=True,
-                    ignore=shutil.ignore_patterns("__pycache__", "test_*", "*.pyc", "bundles", "runtime"))
-    for name in archives:
-        if copy_file(src / "runtime" / name, dest / "runtime" / name):
-            print(f"GPU Link: copied {name}")
-    adb = dest / "runtime" / "platform-tools" / ("adb.exe" if system == "Windows" else "adb")
-    if not adb.is_file():
-        with zipfile.ZipFile(tools) as z:
-            z.extractall(dest / "runtime")
-        if system != "Windows":
-            for tool in (dest / "runtime" / "platform-tools").iterdir():
-                if tool.is_file():
-                    tool.chmod(tool.stat().st_mode | 0o755)
-    print(f"GPU Link: USB tools ready at {adb}")
-    for m in models:
-        if copy_file(m, dest / "models" / m.name):
-            print(f"GPU Link: copied model {m.name}")
+    stage_files(src, dest, system, archives, models, tools)
     if args.foreground:
         return run_foreground(cmd, system)
-    print("GPU Link: " + install_autostart(system, home, dest, cmd, False))
+    worked, message = install_autostart(system, home, dest, cmd, False)
+    print("GPU Link: " + message)
+    if not worked:
+        return 1
     print("GPU Link: done. From now on, plug the phone in and it links by itself (allow USB debugging once).")
     return 0
 

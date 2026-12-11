@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import hashlib
 import os
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -91,6 +92,68 @@ class WindowsStartupEntry(unittest.TestCase):
             data = next((root / "appdata").rglob("OPOS GPU Link.cmd")).read_bytes()
         self.assertNotIn(b"\r\r", data)
         self.assertEqual(data, b'@echo off\r\nstart "OPOS GPU Link" /min py run.py\r\n')
+
+
+class AutostartFailure(unittest.TestCase):
+    @staticmethod
+    def completed(code, err=""):
+        return subprocess.CompletedProcess([], code, "", err)
+
+    def test_linux_reports_a_failed_systemctl_start(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(s.shutil, "which", return_value="/usr/bin/systemctl"), \
+                mock.patch.object(s, "run", side_effect=lambda cmd, **kw: self.completed(
+                    1 if cmd[2] == "restart" else 0, "no bus")):
+            ok, message = s.install_autostart("Linux", Path(d), Path(d, "dest"), ["py"], False)
+        self.assertFalse(ok)
+        self.assertIn("failed: no bus", message)
+
+    def test_linux_reports_a_failed_systemctl_enable(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(s.shutil, "which", return_value="/usr/bin/systemctl"), \
+                mock.patch.object(s, "run", side_effect=lambda cmd, **kw: self.completed(
+                    1 if cmd[2] == "enable" else 0, "no unit")):
+            ok, message = s.install_autostart("Linux", Path(d), Path(d, "dest"), ["py"], False)
+        self.assertFalse(ok)
+        self.assertIn("failed: no unit", message)
+
+    def test_linux_reports_success(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(s.shutil, "which", return_value="/usr/bin/systemctl"), \
+                mock.patch.object(s, "run", return_value=self.completed(0)):
+            ok, message = s.install_autostart("Linux", Path(d), Path(d, "dest"), ["py"], False)
+        self.assertTrue(ok)
+        self.assertIn("started", message)
+
+    def test_mac_reports_a_failed_launchctl_bootstrap(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(s, "run", side_effect=lambda cmd, **kw: self.completed(
+                    1 if cmd[1] in ("list", "bootstrap") else 0, "denied")):
+            ok, message = s.install_autostart("Darwin", Path(d), Path(d, "dest"), ["py"], False)
+        self.assertFalse(ok)
+        self.assertIn("failed: denied", message)
+
+    def run_main(self, autostart):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            src = phone_folder(root, "Linux")
+            with mock.patch("platform.system", return_value="Linux"), \
+                    mock.patch.object(s.Path, "home", return_value=root / "home"), \
+                    mock.patch.object(s, "install_autostart", return_value=autostart), \
+                    mock.patch("builtins.print") as shown:
+                code = s.main(["--source", str(src), "--dest", str(root / "dest")])
+        return code, " ".join(str(call.args[0]) for call in shown.call_args_list)
+
+    def test_main_fails_and_does_not_say_done_when_autostart_fails(self):
+        code, output = self.run_main((False, "systemd user unit x failed: no bus"))
+        self.assertEqual(code, 1)
+        self.assertIn("failed: no bus", output)
+        self.assertNotIn("done", output)
+
+    def test_main_says_done_when_autostart_works(self):
+        code, output = self.run_main((True, "systemd user unit x started"))
+        self.assertEqual(code, 0)
+        self.assertIn("done", output)
 
 
 class Foreground(unittest.TestCase):
