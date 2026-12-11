@@ -56,7 +56,7 @@ def _shell(runner, cmd: list[str]) -> str:
 def _stat_script(directory: str) -> str:
     """Shell script printing 'size name' for every .gguf (any case) in the directory; exits 0 when there are none."""
     return (f"cd {shlex.quote(directory)} 2>/dev/null || exit 0; "
-            "for f in *.[gG][gG][uU][fF]; do [ -f \"$f\" ] && stat -c '%s %n' -- \"$f\"; done; true")
+            "for f in *.[gG][gG][uU][fF]; do [ -f \"$f\" ] && stat -L -c '%s %n' -- \"$f\"; done; true")
 
 
 def list_phone_models(adb, serial, runner=subprocess.run, nvidia_only=True) -> list[PhoneModel]:

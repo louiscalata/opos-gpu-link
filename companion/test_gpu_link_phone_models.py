@@ -2,6 +2,7 @@ import hashlib
 import json
 import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -66,8 +67,23 @@ class ListTests(unittest.TestCase):
         self.assertEqual(len(scripts), 2)
         for script in scripts:
             self.assertIn("*.[gG][gG][uU][fF]", script)
-            self.assertIn("stat -c '%s %n' --", script)
             self.assertTrue(script.endswith("true"))
+
+    def test_listing_script_reports_symlink_target_size(self):
+        stub = (f"#!{sys.executable}\nimport os, sys\nargs = sys.argv[1:]\nf = args[-1]\n"
+                "st = os.stat(f) if '-L' in args else os.lstat(f)\nprint(st.st_size, f)\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir, models = Path(tmp, "bin"), Path(tmp, "models")
+            bin_dir.mkdir()
+            models.mkdir()
+            (bin_dir / "stat").write_text(stub)
+            (bin_dir / "stat").chmod(0o755)
+            (models / "real.gguf").write_bytes(b"x" * 1234)
+            (models / "link.GGUF").symlink_to(models / "real.gguf")
+            ran = subprocess.run(["sh", "-c", pm._stat_script(str(models))], capture_output=True, text=True,
+                                 env={"PATH": f"{bin_dir}:/usr/bin:/bin"})
+        sizes = {line.split()[1]: line.split()[0] for line in ran.stdout.splitlines()}
+        self.assertEqual(sizes, {"real.gguf": "1234", "link.GGUF": "1234"})
 
     def test_dedup_keeps_sdcard(self):
         runner = fake(f"10 {NV}\n", f"10 /sdcard/OPOS-GPU-Link/models/{NV}\n")
