@@ -184,6 +184,12 @@ def install_autostart(system: str, home: Path, dest: Path, cmd, dry: bool) -> st
     return f"no autostart for {system}"
 
 
+def run_foreground(cmd, system: str):
+    if system == "Windows":  # os.execv on Windows starts a new process and ends this one at once, so the console closes
+        return subprocess.call(cmd)
+    os.execv(cmd[0], cmd)
+
+
 def uninstall(system: str, home: Path) -> str:
     if system == "Linux":
         run(["systemctl", "--user", "disable", "--now", SYSTEMD_UNIT])
@@ -253,7 +259,7 @@ def main(argv=None) -> int:
         if copy_file(m, dest / "models" / m.name):
             print(f"GPU Link: copied model {m.name}")
     if args.foreground:
-        os.execv(cmd[0], cmd)
+        return run_foreground(cmd, system)
     print("GPU Link: " + install_autostart(system, home, dest, cmd, False))
     print("GPU Link: done. From now on, plug the phone in and it links by itself (allow USB debugging once).")
     return 0

@@ -3,6 +3,7 @@ import hashlib
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -63,6 +64,45 @@ class Autostart(unittest.TestCase):
         self.assertEqual(s.install_dir("Linux", home, {}), Path("/h/.local/share/opos-gpu-link"))
         self.assertEqual(s.install_dir("Darwin", home, {}).name, "OPOS GPU Link")
         self.assertEqual(s.install_dir("Windows", home, {"LOCALAPPDATA": "C:/L"}), Path("C:/L/OPOS GPU Link"))
+
+
+def phone_folder(root: Path, system: str) -> Path:
+    src = root / "OPOS-GPU-Link"
+    (src / "runtime").mkdir(parents=True)
+    (src / "models").mkdir()
+    (src / "companion").mkdir()
+    adb = "adb.exe" if system == "Windows" else "adb"
+    with zipfile.ZipFile(src / "runtime" / f"platform-tools-{s.OS_TAG[system]}.zip", "w") as z:
+        z.writestr(f"platform-tools/{adb}", b"adb")
+    return src
+
+
+class Foreground(unittest.TestCase):
+    def run_main(self, system: str, call_code: int = 0):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            src = phone_folder(root, system)
+            with mock.patch("platform.system", return_value=system), \
+                    mock.patch.object(s.Path, "home", return_value=root / "home"), \
+                    mock.patch.dict(os.environ, {"APPDATA": str(root / "appdata")}), \
+                    mock.patch.object(s.subprocess, "Popen"), \
+                    mock.patch.object(s.subprocess, "call", return_value=call_code) as call, \
+                    mock.patch.object(s.os, "execv") as execv, \
+                    mock.patch("builtins.print"):
+                code = s.main(["--foreground", "--source", str(src), "--dest", str(root / "dest")])
+        return code, call, execv
+
+    def test_windows_runs_the_companion_as_a_child_and_returns_its_exit_code(self):
+        code, call, execv = self.run_main("Windows", 3)
+        self.assertEqual(code, 3)
+        call.assert_called_once()
+        self.assertIn("gpu_link_autosetup.py", " ".join(call.call_args.args[0]))
+        execv.assert_not_called()
+
+    def test_linux_replaces_this_process(self):
+        _, call, execv = self.run_main("Linux")
+        execv.assert_called_once()
+        call.assert_not_called()
 
 
 class OfflineStaged(unittest.TestCase):
