@@ -230,6 +230,7 @@
     <string name="connect_pc">Connect your PC with a USB cable</string>
     <string name="gpu_unavailable">Connect your PC to compare answers.</string>
     <string name="not_asked_this_time">Not asked this time</string>
+    <string name="moved_from_phone">Moved from phone</string>
     <string name="not_asked_detail">This model did not get the latest question.</string>
     <string name="thinking">Thinking…</string>
     <string name="streaming">Streaming…</string>
