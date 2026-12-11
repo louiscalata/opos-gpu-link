@@ -255,9 +255,8 @@ def main(argv=None) -> int:
         model = _find(models, args.name)
         gpu, free, ram = a.detect_gpu(), _free_disk(cache_dir()), _total_ram_mb()
         ok, note = check_fit(model, gpu, free, ram, args.force_fit, cached=True)
-        if note:
-            a.say(note)
         if not ok:
+            a.say(note)
             return 2
         sha, hit = None, None
         has_disk, no_disk_note = check_fit(model, gpu, free, ram, args.force_fit)
@@ -267,6 +266,8 @@ def main(argv=None) -> int:
             if not hit:
                 a.say(no_disk_note)
                 return 2
+        if note:
+            a.say(note)
         path = hit or pull_model(args.adb, serial, model, sha=sha)
         if args.cmd == "serve":
             script = str(Path(__file__).resolve().parent / "gpu_link_autosetup.py")

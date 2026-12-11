@@ -431,6 +431,20 @@ class MainFitTests(unittest.TestCase):
         self.assertIn("CPU", said[0])
         self.pull.assert_called_once()
 
+    def test_small_gpu_low_disk_uncached_refuses_without_cpu_note(self):
+        gpu = {"backend": "cuda", "budget_mb": 100}
+        code, said = self.run_main(["pull", NV], gpu, 10 * MB)
+        self.assertEqual((code, said), (2, ["not enough disk space"]))
+        self.pull.assert_not_called()
+
+    def test_small_gpu_low_disk_cached_says_cpu_note_and_serves(self):
+        gpu = {"backend": "cuda", "budget_mb": 100}
+        code, said = self.run_main(["serve", NV], gpu, 10 * MB, cached=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(said), 1)
+        self.assertIn("CPU", said[0])
+        pm._launch.assert_called_once()
+
     def test_serve_says_note_then_execs(self):
         gpu = {"backend": "cuda", "budget_mb": 100}
         code, said = self.run_main(["--adb", "myadb", "serve", NV, "--", "--port", "9"], gpu, 10**12)
