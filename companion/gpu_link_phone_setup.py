@@ -178,7 +178,8 @@ def install_autostart(system: str, home: Path, dest: Path, cmd, dry: bool) -> st
         if dry:
             return f"would write {startup}"
         startup.parent.mkdir(parents=True, exist_ok=True)
-        startup.write_text(windows_startup_cmd(cmd))
+        with startup.open("w", newline="") as f:  # the text already has \r\n; default newline handling would double it
+            f.write(windows_startup_cmd(cmd))
         subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
         return "Startup entry added and companion started"
     return f"no autostart for {system}"

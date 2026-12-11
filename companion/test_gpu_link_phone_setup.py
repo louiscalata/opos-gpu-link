@@ -77,6 +77,22 @@ def phone_folder(root: Path, system: str) -> Path:
     return src
 
 
+class WindowsStartupEntry(unittest.TestCase):
+    def test_startup_file_has_only_crlf_line_endings(self):
+        def windows_write_text(path, text, *args, **kwargs):  # text mode on Windows turns each \n into \r\n
+            return Path.write_bytes(path, text.replace("\n", "\r\n").encode())
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            with mock.patch.dict(os.environ, {"APPDATA": str(root / "appdata")}), \
+                    mock.patch.object(s.subprocess, "Popen"), \
+                    mock.patch.object(s.Path, "write_text", windows_write_text):
+                s.install_autostart("Windows", root / "home", root / "dest", ["py", "run.py"], False)
+            data = next((root / "appdata").rglob("OPOS GPU Link.cmd")).read_bytes()
+        self.assertNotIn(b"\r\r", data)
+        self.assertEqual(data, b'@echo off\r\nstart "OPOS GPU Link" /min py run.py\r\n')
+
+
 class Foreground(unittest.TestCase):
     def run_main(self, system: str, call_code: int = 0):
         with tempfile.TemporaryDirectory() as d:
