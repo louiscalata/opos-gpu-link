@@ -89,11 +89,11 @@ def phone_sha256(adb, serial, model, runner=subprocess.run) -> str:
     return digest
 
 
-def check_fit(model, gpu, free_disk_bytes, total_ram_mb=None, force=False) -> tuple[bool, str]:
+def check_fit(model, gpu, free_disk_bytes, total_ram_mb=None, force=False, cached=False) -> tuple[bool, str]:
     """Return (ok, note); a GPU that is too small still returns True with a CPU note.
 
-    `force` skips the GPU and memory checks, never the disk check."""
-    if free_disk_bytes < model.size + SLACK_BYTES:
+    `force` skips the GPU and memory checks, never the disk check. A `cached` model needs no new disk."""
+    if not cached and free_disk_bytes < model.size + SLACK_BYTES:
         return False, "not enough disk space"
     if force:
         return True, ""
@@ -161,14 +161,21 @@ def _update_index(dest: Path, sha: str, model) -> None:
         raise
 
 
-def pull_model(adb, serial, model, runner=subprocess.run, dest_dir=None) -> Path:
+def cached_copy(sha: str, dest_dir=None) -> Path | None:
+    """The cached copy of the model with this SHA-256, if it is there and intact."""
+    final = (Path(dest_dir) if dest_dir else cache_dir()) / f"{sha}.gguf"
+    return final if final.exists() and a.sha256_file(final) == sha else None
+
+
+def pull_model(adb, serial, model, runner=subprocess.run, dest_dir=None, sha=None) -> Path:
     """Copy the model into the cache, verified by size and SHA-256; reuse a matching cached copy."""
     dest = Path(dest_dir) if dest_dir else cache_dir()
     dest.mkdir(parents=True, exist_ok=True)
-    sha = phone_sha256(adb, serial, model, runner)
+    sha = sha or phone_sha256(adb, serial, model, runner)
+    hit = cached_copy(sha, dest)
+    if hit:
+        return hit
     final = dest / f"{sha}.gguf"
-    if final.exists() and a.sha256_file(final) == sha:
-        return final
     fd, tmp_name = tempfile.mkstemp(dir=dest, prefix=f"{sha}.", suffix=".part")
     os.close(fd)
     tmp = Path(tmp_name)
@@ -246,12 +253,14 @@ def main(argv=None) -> int:
                 print(f"{m.name}\t{m.size // 1048576} MB\t{m.maker}\t{m.source}")
             return 0
         model = _find(models, args.name)
-        ok, note = check_fit(model, a.detect_gpu(), _free_disk(cache_dir()), _total_ram_mb(), args.force_fit)
+        sha = phone_sha256(args.adb, serial, model)
+        ok, note = check_fit(model, a.detect_gpu(), _free_disk(cache_dir()), _total_ram_mb(), args.force_fit,
+                             cached=cached_copy(sha) is not None)
         if note:
             a.say(note)
         if not ok:
             return 2
-        path = pull_model(args.adb, serial, model)
+        path = pull_model(args.adb, serial, model, sha=sha)
         if args.cmd == "serve":
             script = str(Path(__file__).resolve().parent / "gpu_link_autosetup.py")
             return _launch([sys.executable, "-B", script, "--own-server", "--adb", args.adb, "--serial", serial,

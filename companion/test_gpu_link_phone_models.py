@@ -95,6 +95,11 @@ class FitTests(unittest.TestCase):
     def model(self, mb):
         return pm.PhoneModel(NV, mb * MB, "sdcard", "/x", "NVIDIA")
 
+    def test_cached_model_needs_no_free_disk(self):
+        gpu = {"backend": "cuda", "budget_mb": 99999}
+        self.assertEqual(pm.check_fit(self.model(100), gpu, 0, cached=True), (True, ""))
+        self.assertFalse(pm.check_fit(self.model(100), gpu, 0)[0])
+
     def test_disk(self):
         ok, note = pm.check_fit(self.model(100), {"backend": "cuda", "budget_mb": 99999}, 100 * MB)
         self.assertFalse(ok)
@@ -303,7 +308,7 @@ class MainFitTests(unittest.TestCase):
         self.addCleanup(env.stop)
         pm.os.environ.pop("OPOS_GPU_LINK_HOME", None)
 
-    def run_main(self, argv, gpu, free, size=1000 * MB, ram=None):
+    def run_main(self, argv, gpu, free, size=1000 * MB, ram=None, cached=False):
         model = pm.PhoneModel(NV, size, "sdcard", "/x", "NVIDIA")
         said = []
         patches = [
@@ -311,6 +316,8 @@ class MainFitTests(unittest.TestCase):
             mock.patch.object(pm, "list_phone_models", return_value=[model]),
             mock.patch.object(pm, "cache_dir", return_value=Path("/nonexistent/cache")),
             mock.patch.object(pm, "_total_ram_mb", return_value=ram),
+            mock.patch.object(pm, "phone_sha256", return_value="a" * 64),
+            mock.patch.object(pm, "cached_copy", return_value=Path("/c/x.gguf") if cached else None),
             mock.patch.object(pm.shutil, "disk_usage", return_value=mock.Mock(free=free)),
             mock.patch.object(a, "detect_gpu", return_value=gpu),
             mock.patch.object(a, "say", side_effect=said.append),
@@ -335,6 +342,19 @@ class MainFitTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.pull.assert_not_called()
         pm.os.execv.assert_not_called()
+
+    def test_cached_model_is_served_when_disk_is_low(self):
+        code, said = self.run_main(["pull", NV], self.CUDA, 10 * MB, cached=True)
+        self.assertEqual((code, said), (0, []))
+        self.pull.assert_called_once()
+        self.assertEqual(self.pull.call_args.kwargs["sha"], "a" * 64)
+
+    def test_cached_model_still_gets_the_memory_check(self):
+        cpu = {"backend": "cpu", "budget_mb": 0}
+        code, said = self.run_main(["pull", NV], cpu, 10 * MB, ram=1000, cached=True)
+        self.assertEqual(code, 2)
+        self.assertIn("memory", said[0])
+        self.pull.assert_not_called()
 
     def test_disk_check_uses_cache_dir(self):
         with mock.patch.object(pm, "_free_disk", return_value=10**12) as free:
