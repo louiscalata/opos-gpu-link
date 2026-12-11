@@ -160,6 +160,11 @@ class HostTests(unittest.TestCase):
         call.assert_called_once_with(["py", "x"])
         execv.assert_not_called()
 
+    def test_launch_replaces_the_process_on_posix(self):
+        with mock.patch.object(pm.os, "name", "posix"), mock.patch.object(pm.os, "execv") as execv:
+            pm._launch(["py", "x"])
+        execv.assert_called_once_with("py", ["py", "x"])
+
 
 class PullTests(unittest.TestCase):
     def setUp(self):
@@ -308,7 +313,7 @@ class MainFitTests(unittest.TestCase):
         self.addCleanup(env.stop)
         pm.os.environ.pop("OPOS_GPU_LINK_HOME", None)
 
-    def run_main(self, argv, gpu, free, size=1000 * MB, ram=None, cached=False):
+    def run_main(self, argv, gpu, free, size=1000 * MB, ram=None, cached=False, launch_error=None):
         model = pm.PhoneModel(NV, size, "sdcard", "/x", "NVIDIA")
         said = []
         patches = [
@@ -321,7 +326,7 @@ class MainFitTests(unittest.TestCase):
             mock.patch.object(pm.shutil, "disk_usage", return_value=mock.Mock(free=free)),
             mock.patch.object(a, "detect_gpu", return_value=gpu),
             mock.patch.object(a, "say", side_effect=said.append),
-            mock.patch.object(pm.os, "execv"),
+            mock.patch.object(pm, "_launch", return_value=0, side_effect=launch_error),
         ]
         for p in patches:
             p.start()
@@ -341,7 +346,7 @@ class MainFitTests(unittest.TestCase):
         code, _ = self.run_main(["serve", NV, "--force-fit"], self.CUDA, 10 * MB)
         self.assertEqual(code, 2)
         self.pull.assert_not_called()
-        pm.os.execv.assert_not_called()
+        pm._launch.assert_not_called()
 
     def test_cached_model_is_served_when_disk_is_low(self):
         code, said = self.run_main(["pull", NV], self.CUDA, 10 * MB, cached=True)
@@ -399,9 +404,8 @@ class MainFitTests(unittest.TestCase):
         code, said = self.run_main(["--adb", "myadb", "serve", NV, "--", "--port", "9"], gpu, 10**12)
         self.assertIn("CPU", said[0])
         self.pull.assert_called_once()
-        pm.os.execv.assert_called_once()
-        exe, cmd = pm.os.execv.call_args.args
-        self.assertEqual(exe, cmd[0])
+        pm._launch.assert_called_once()
+        cmd = pm._launch.call_args.args[0]
         for flag, value in (("--model-path", "/c/x.gguf"), ("--models-dir", "/nonexistent/cache"),
                             ("--serial", "S"), ("--adb", "myadb")):
             self.assertEqual(cmd[cmd.index(flag) + 1], value)
@@ -416,7 +420,7 @@ class MainFitTests(unittest.TestCase):
                 (root / "runtime").mkdir(parents=True)
             with mock.patch.object(pm, "_install_root", return_value=root):
                 self.run_main(["serve", NV, *extra], gpu, 10**12)
-        return pm.os.execv.call_args.args[1], root
+        return pm._launch.call_args.args[0], root
 
     def test_serve_defaults_to_the_installed_runtime(self):
         cmd, root = self.serve_cmd([])
@@ -435,8 +439,7 @@ class MainFitTests(unittest.TestCase):
 
     def test_serve_exec_failure_is_reported(self):
         gpu = {"backend": "cuda", "budget_mb": 99999}
-        with mock.patch.object(pm, "_launch", side_effect=OSError("no exec")):
-            code, said = self.run_main(["serve", NV], gpu, 10**12)
+        code, said = self.run_main(["serve", NV], gpu, 10**12, launch_error=OSError("no exec"))
         self.assertEqual(code, 1)
         self.assertIn("no exec", said)
 
