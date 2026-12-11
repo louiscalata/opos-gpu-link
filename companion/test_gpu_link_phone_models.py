@@ -369,7 +369,7 @@ class MainFitTests(unittest.TestCase):
         self.assertEqual((code, said), (0, []))
         pm._launch.assert_called_once()
         cmd = pm._launch.call_args.args[0]
-        self.assertEqual(cmd[cmd.index("--model-path") + 1], "/c/x.gguf")
+        self.assertEqual(cmd[cmd.index("--model-path") + 1], str(Path("/c/x.gguf")))
         self.pull.assert_not_called()
         pm.cached_copy.assert_called_once()
 
@@ -438,7 +438,7 @@ class MainFitTests(unittest.TestCase):
         self.pull.assert_called_once()
         pm._launch.assert_called_once()
         cmd = pm._launch.call_args.args[0]
-        for flag, value in (("--model-path", "/c/x.gguf"), ("--models-dir", "/nonexistent/cache"),
+        for flag, value in (("--model-path", str(Path("/c/x.gguf"))), ("--models-dir", str(Path("/nonexistent/cache"))),
                             ("--serial", "S"), ("--adb", "myadb")):
             self.assertEqual(cmd[cmd.index(flag) + 1], value)
         self.assertIn("--own-server", cmd)
