@@ -194,6 +194,19 @@ class PullTests(unittest.TestCase):
         self.assertEqual(path, self.dest / f"{self.sha}.gguf")
         self.assertFalse(any("pull" in c or "exec-out" in c for c in calls))
 
+    def test_known_sha_skips_phone_hashing(self):
+        calls = []
+        path = pm.pull_model("adb", "S", self.model("sdcard"), fake(pulled=self.data, calls=calls), self.dest,
+                             sha=self.sha)
+        self.assertEqual(path.read_bytes(), self.data)
+        self.assertFalse(any("sha256sum" in " ".join(c) for c in calls))
+
+    def test_cached_copy_rejects_a_corrupt_file(self):
+        (self.dest / f"{self.sha}.gguf").write_bytes(b"corrupt")
+        self.assertIsNone(pm.cached_copy(self.sha, self.dest))
+        (self.dest / f"{self.sha}.gguf").write_bytes(self.data)
+        self.assertEqual(pm.cached_copy(self.sha, self.dest), self.dest / f"{self.sha}.gguf")
+
     def test_pull_sdcard_writes_index(self):
         runner = fake(hashes=self.sha, pulled=self.data)
         path = pm.pull_model("adb", "S", self.model("sdcard"), runner, self.dest)
@@ -352,10 +365,13 @@ class MainFitTests(unittest.TestCase):
         pm._launch.assert_not_called()
 
     def test_cached_model_is_served_when_disk_is_low(self):
-        code, said = self.run_main(["pull", NV], self.CUDA, 10 * MB, cached=True)
+        code, said = self.run_main(["serve", NV], self.CUDA, 10 * MB, cached=True)
         self.assertEqual((code, said), (0, []))
-        self.pull.assert_called_once()
-        self.assertEqual(self.pull.call_args.kwargs["sha"], "a" * 64)
+        pm._launch.assert_called_once()
+        cmd = pm._launch.call_args.args[0]
+        self.assertEqual(cmd[cmd.index("--model-path") + 1], "/c/x.gguf")
+        self.pull.assert_not_called()
+        pm.cached_copy.assert_called_once()
 
     def test_cached_model_still_gets_the_memory_check(self):
         cpu = {"backend": "cpu", "budget_mb": 0}
@@ -363,6 +379,19 @@ class MainFitTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("memory", said[0])
         self.pull.assert_not_called()
+
+    def test_memory_refusal_does_not_hash_on_the_phone(self):
+        cpu = {"backend": "cpu", "budget_mb": 0}
+        code, _ = self.run_main(["pull", NV], cpu, 10**12, ram=1000)
+        self.assertEqual(code, 2)
+        pm.phone_sha256.assert_not_called()
+
+    def test_enough_disk_leaves_hashing_to_pull_model(self):
+        code, _ = self.run_main(["pull", NV], self.CUDA, 10**12)
+        self.assertEqual(code, 0)
+        pm.phone_sha256.assert_not_called()
+        pm.cached_copy.assert_not_called()
+        self.assertIsNone(self.pull.call_args.kwargs.get("sha"))
 
     def test_disk_check_uses_cache_dir(self):
         with mock.patch.object(pm, "_free_disk", return_value=10**12) as free:

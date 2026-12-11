@@ -253,14 +253,21 @@ def main(argv=None) -> int:
                 print(f"{m.name}\t{m.size // 1048576} MB\t{m.maker}\t{m.source}")
             return 0
         model = _find(models, args.name)
-        sha = phone_sha256(args.adb, serial, model)
-        ok, note = check_fit(model, a.detect_gpu(), _free_disk(cache_dir()), _total_ram_mb(), args.force_fit,
-                             cached=cached_copy(sha) is not None)
+        gpu, free, ram = a.detect_gpu(), _free_disk(cache_dir()), _total_ram_mb()
+        ok, note = check_fit(model, gpu, free, ram, args.force_fit, cached=True)
         if note:
             a.say(note)
         if not ok:
             return 2
-        path = pull_model(args.adb, serial, model, sha=sha)
+        sha, hit = None, None
+        has_disk, no_disk_note = check_fit(model, gpu, free, ram, args.force_fit)
+        if not has_disk:
+            sha = phone_sha256(args.adb, serial, model)
+            hit = cached_copy(sha)
+            if not hit:
+                a.say(no_disk_note)
+                return 2
+        path = hit or pull_model(args.adb, serial, model, sha=sha)
         if args.cmd == "serve":
             script = str(Path(__file__).resolve().parent / "gpu_link_autosetup.py")
             return _launch([sys.executable, "-B", script, "--own-server", "--adb", args.adb, "--serial", serial,
