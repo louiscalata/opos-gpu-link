@@ -1,8 +1,8 @@
 import hashlib
 import json
+import os
 import shlex
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -67,11 +67,14 @@ class ListTests(unittest.TestCase):
         self.assertEqual(len(scripts), 2)
         for script in scripts:
             self.assertIn("*.[gG][gG][uU][fF]", script)
+            self.assertIn("stat -L -c '%s %n' --", script)
             self.assertTrue(script.endswith("true"))
 
+    @unittest.skipIf(os.name == "nt", "needs a POSIX shell and symlinks")
     def test_listing_script_reports_symlink_target_size(self):
-        stub = (f"#!{sys.executable}\nimport os, sys\nargs = sys.argv[1:]\nf = args[-1]\n"
-                "st = os.stat(f) if '-L' in args else os.lstat(f)\nprint(st.st_size, f)\n")
+        stub = ("#!/bin/sh\nfor f; do :; done\n"
+                'if [ "$1" = "-L" ] || [ ! -L "$f" ]; then size=$(wc -c < "$f" | tr -d " ")\n'
+                'else size=$(readlink "$f" | wc -c | tr -d " "); fi\necho "$size $f"\n')
         with tempfile.TemporaryDirectory() as tmp:
             bin_dir, models = Path(tmp, "bin"), Path(tmp, "models")
             bin_dir.mkdir()
