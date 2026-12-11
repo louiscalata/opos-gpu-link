@@ -14,4 +14,6 @@ echo GPU Link needs Python 3.10 or newer from python.org.
 pause
 exit /b 1
 :ran
-if errorlevel 1 pause
+set "RC=%ERRORLEVEL%"
+if not "%RC%"=="0" pause
+exit /b %RC%
