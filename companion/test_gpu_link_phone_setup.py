@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 import hashlib
+import io
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -82,18 +84,19 @@ class WindowsStartupEntry(unittest.TestCase):
     def test_empty_appdata_falls_back_to_the_home_folder(self):
         home = Path("/h")
         self.assertEqual(s.startup_entry(home, {"APPDATA": ""}), s.startup_entry(home, {}))
-        self.assertEqual(s.startup_entry(home, {"APPDATA": "C:/R"}).parts[:2], ("C:", "R"))
-        self.assertEqual(s.startup_entry(home, {}).parts[:4], ("/", "h", "AppData", "Roaming"))
+        self.assertEqual(s.startup_entry(home, {"APPDATA": "C:/R"}).parents[5], Path("C:/R"))
+        self.assertEqual(s.startup_entry(home, {}).parents[5], home / "AppData" / "Roaming")
 
     def test_startup_file_has_only_crlf_line_endings(self):
-        def windows_write_text(path, text, *args, **kwargs):  # text mode on Windows turns each \n into \r\n
-            return Path.write_bytes(path, text.replace("\n", "\r\n").encode())
+        def windows_open(path, mode="r", *args, newline=None, **kwargs):  # default newline handling on Windows turns each \n into \r\n
+            return io.TextIOWrapper(io.FileIO(path, "w"), encoding="ascii",
+                                    newline="\r\n" if newline is None else newline, write_through=True)
 
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             with mock.patch.dict(os.environ, {"APPDATA": str(root / "appdata")}), \
                     mock.patch.object(s.subprocess, "Popen"), \
-                    mock.patch.object(s.Path, "write_text", windows_write_text):
+                    mock.patch.object(s.Path, "open", windows_open):
                 s.install_autostart("Windows", root / "home", root / "dest", ["py", "run.py"], False)
             data = next((root / "appdata").rglob("OPOS GPU Link.cmd")).read_bytes()
         self.assertNotIn(b"\r\r", data)
@@ -133,6 +136,7 @@ class AutostartFailure(unittest.TestCase):
 
     def test_mac_reports_a_failed_launchctl_bootstrap(self):
         with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(s.os, "getuid", create=True, return_value=501), \
                 mock.patch.object(s, "run", side_effect=lambda cmd, **kw: self.completed(
                     1 if cmd[1] in ("list", "bootstrap") else 0, "denied")):
             ok, message = s.install_autostart("Darwin", Path(d), Path(d, "dest"), ["py"], False)
@@ -208,10 +212,11 @@ class LinuxLauncher(unittest.TestCase):
             (root / "phone").mkdir()
             script = root / "phone" / "start-linux.sh"
             script.write_text(self.SCRIPT.read_text())
+            (root / "bin" / "dirname").symlink_to(shutil.which("dirname"))
             for name, version_ok in pythons.items():
                 self.shim(root / "bin" / name, version_ok)
             return subprocess.run(["/bin/sh", str(script), "--dry-run"], capture_output=True, text=True,
-                                  env={"PATH": f"{root / 'bin'}:/usr/bin:/bin"})
+                                  env={"PATH": str(root / "bin")})
 
     def test_skips_an_interpreter_older_than_3_10(self):
         done = self.launch(python3=False, **{"python3.12": True})
