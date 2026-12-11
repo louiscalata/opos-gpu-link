@@ -235,6 +235,7 @@ public final class MainActivity extends Activity {
     // Session handoff: the question in flight when the computer linked, as sent to its lanes.
     private String handoffQuestion = "";
     private String handoffWire = "";
+    private int handoffRun;
     private final Set<String> handoffPanes = new HashSet<>();
     private final Set<String> handoffStopped = new HashSet<>();
     private boolean lastAskUnplugged;
@@ -7393,6 +7394,7 @@ public final class MainActivity extends Activity {
                         ComputerHandoff.sessionAnchor(issues, System.currentTimeMillis()), issues);
         handoffQuestion = latestQuestion;
         handoffWire = wire;
+        int run = ++handoffRun;
         handoffPanes.clear();
         handoffPanes.addAll(panes);
         JSONObject body = new JSONObject(AskRequestBody.build(wire, null, panes,
@@ -7403,7 +7405,9 @@ public final class MainActivity extends Activity {
                 SEND_CLIENT.post(body);
                 handler.post(() -> schedule(0));
             } catch (IOException | JSONException failure) {
-                handler.post(handoffPanes::clear); // asked once; the phone answer stays
+                handler.post(() -> {
+                    if (run == handoffRun) handoffPanes.clear(); // asked once; the phone answer stays
+                });
             }
         });
     }
@@ -7430,12 +7434,15 @@ public final class MainActivity extends Activity {
             stopPanes.add(answer.pane);
         }
         handoffStopped.addAll(stopPanes);
+        int run = handoffRun;
         ANSWER_NETWORK.execute(() -> {
             try {
                 cancelOpenAnswers(SEND_CLIENT, ids, states);
                 handler.post(() -> schedule(0));
             } catch (IOException | JSONException failure) {
-                handler.post(() -> handoffStopped.removeAll(stopPanes)); // try again on the next poll
+                handler.post(() -> {
+                    if (run == handoffRun) handoffStopped.removeAll(stopPanes); // try again on the next poll
+                });
             }
         });
     }
