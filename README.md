@@ -29,7 +29,7 @@ Cool means Android thermal status 0 at Send; hot means status 2 at Send. Bolt’
 
 Source: Flip6 USB-C decode measurements, logs, and install and rehearsal receipt for 68352ae. [Facts and source references](docs/facts/gpu-link-facts.json).
 
-APK SHA-256 of build 751eb7d: `26e7f8552e161482bf133557e5aa529043116b41f0d6662cc688699645938f15`. Its contents and test results are in the [demo build record](docs/demo-build-751eb7d-2026-12-06.md).
+APK SHA-256 of build 751eb7d: `26e7f8552e161482bf133557e5aa529043116b41f0d6662cc688699645938f15`. Its contents and test results are in the [build 751eb7d record](docs/build-751eb7d.md).
 
 APK SHA-256 of build 68352ae, measured above: `c5e49d4e497316f4ee2bfe490b59d3f561aea2e9ea0f144c89e53fd3c55fa701`.
 
