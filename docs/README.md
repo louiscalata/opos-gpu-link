@@ -8,5 +8,4 @@ The [project site](https://louiscalata.github.io/opos-gpu-link/) includes the [s
 - [Phone service setup](../phone-service/README.md) covers the public on-device runtime.
 - [Security](../SECURITY.md) covers pairing limits and reporting.
 - [Device test procedure](../HANDS-ON-RUNSHEET.md) and the [live link checklist](LIVE-LINK-CHECKLIST.md) cover verification.
-- The [operator runbook](demo-runbook.md) and the [demo-day sheet](demo-day-sheet.md) cover the 10 December presentation setup.
 - The [release notes draft](RELEASE-NOTES-NEXT.md) records changes.
