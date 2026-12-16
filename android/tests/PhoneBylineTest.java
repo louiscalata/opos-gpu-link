@@ -42,7 +42,7 @@ public final class PhoneBylineTest {
         equal("Meta · on this phone",
                 PhoneByline.forCard("Meta Llama 3.2 3B", "", true, false, "on this phone"));
         equal("AceInstruct 1.5B · NVIDIA", PhoneByline.modelAndMaker("nvidia   AceInstruct 1.5B"));
-        // Whitespace variants (gpt-5.4-mini round 2).
+        // Whitespace variants.
         equal("on this phone",
                 PhoneByline.forCard(" Meta Llama 3.2 1B ", "Meta Llama 3.2 1B", true, false, "on this phone"));
         equal("Meta · on this phone",

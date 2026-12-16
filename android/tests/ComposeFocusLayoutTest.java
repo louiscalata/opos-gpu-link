@@ -140,7 +140,7 @@ public final class ComposeFocusLayoutTest {
         equal(3, ComposeFocusLayout.errorLines(1200, 200, errorTop, 80,
                 ComposeFocusLayout.errorMaxLines(false), plain(bigLine)));
         check(ComposeFocusLayout.errorMaxLines(true) < ComposeFocusLayout.errorMaxLines(false));
-        // Codex #177: the row has priority. When the tight card, one text line and even one
+        // The row has priority. When the tight card, one text line and even one
         // error line overflow (editor at its one-line floor), no error line shows: 0, never 1.
         equal(0, ComposeFocusLayout.errorLines(0, 200, errorTop, 80, 3, plain(bigLine)));
         // Cover screen, keyboard up, largest font, a taller keyboard (520 px + gap): the room

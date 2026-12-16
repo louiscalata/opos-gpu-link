@@ -2,7 +2,7 @@ package os.opos.launcher;
 
 public final class MarkdownFaceTest {
     public static void main(String[] args) {
-        // Code is monospaced again (finding 6); bold and italic keep their faces.
+        // Code is monospaced; bold and italic keep their faces.
         equal(MarkdownFace.MONOSPACE, MarkdownFace.forMark(AnswerMarkdownParser.CODE));
         equal(MarkdownFace.BOLD, MarkdownFace.forMark(AnswerMarkdownParser.BOLD));
         equal(MarkdownFace.ITALIC, MarkdownFace.forMark(AnswerMarkdownParser.ITALIC));

@@ -215,7 +215,7 @@ public final class ShownLanesTest {
                 blocking(states)), "unlisted lane brought Send");
     }
 
-    /** Reviewer case: phone Done, GPU still streaming on screen. Stop, not Send. */
+    /** Phone Done, GPU still streaming on screen. Stop, not Send. */
     private static void shownStreamingLaneKeepsStopWhenPhoneIsFree() {
         List<String> shown = Arrays.asList("gpu", "phone");
         Map<String, String> states = states("phone", "done", "gpu", "answering");

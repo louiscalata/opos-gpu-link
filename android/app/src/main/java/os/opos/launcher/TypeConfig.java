@@ -7,9 +7,9 @@ import java.util.Map;
  * Jaryo-style typography picks for lane cards. The maintainer changes the three IDs
  * below; every card then uses that header, subheader, and body set.
  *
- * Round 1 (H1–H4, S1–S4, B1–B4) is kept for rollback. Round 2 (H5–H8,
- * S5–S8, B5–B8) is a new typographic system: optical sizes, a modular
- * scale, tracking tuned per size, and tabular figures for status and
+ * The first sets (H1–H4, S1–S4, B1–B4) are kept for rollback. The second
+ * sets (H5–H8, S5–S8, B5–B8) are a newer typographic system: optical
+ * sizes, a modular scale, tracking tuned per size, and tabular figures for status and
  * tok/s. Defaults are the recommended pairing H5 + S5 + B5,
  * with panel micro-adjustments: H5 tracking -0.01em, S5 +0.08em,
  * B5 leading 1.35 and tracking 0. Leading is applied as an absolute
@@ -53,12 +53,12 @@ final class TypeConfig {
     static final String FACE_LIBERATION_MONO = "liberationMono";
 
     static final Map<String, Role> HEADERS = roles(
-            /* Round 1, kept for rollback */
+            /* First set, kept for rollback */
             role("H1", "Subhead 20", FACE_SUBHEAD_BOLD, 20, 17, 1.08f, 0f, false, false, ""),
             role("H2", "Display 22", FACE_DISPLAY_BLACK, 22, 18, 1.00f, -0.01f, false, false, ""),
             role("H3", "Text Bold 17", FACE_SM_TEXT_BOLD, 17, 15, 1.20f, 0f, false, false, ""),
             role("H4", "Sans Caps 20", FACE_INTER_SEMIBOLD, 20, 16, 1.10f, 0.06f, true, false, ""),
-            /* Round 2 */
+            /* Second set */
             role("H5", "Subhead Semi 21", FACE_SUBHEAD_SEMIBOLD, 21, 17, 1.15f, -0.01f, false, false, ""),
             role("H6", "Newsreader 22", FACE_NEWSREADER_72_SEMIBOLD, 22, 17, 1.18f, -0.012f, false, false, ""),
             role("H7", "Subhead Bold 22", FACE_SUBHEAD_BOLD, 22, 18, 1.12f, -0.02f, false, false, ""),

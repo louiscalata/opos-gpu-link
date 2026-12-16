@@ -46,7 +46,7 @@ public final class DeviceBandLinePolicyTest {
         matchesBaseline(1194, 2.25f, "Louis' Z Fold8");
         matchesBaseline(1016, 2.625f, "Louis' Z Flip6");
         matchesBaseline(700, 2f, "Louis' Z Flip6");
-        // The review's inline case just above the side column's capacity.
+        // An inline case just above the side column's capacity.
         equal(new DeviceBandLinePolicy.Fit(false, 364, 400, 200, 300),
                 DeviceBandLinePolicy.fit(1000, 420, 200, 300, 12, 288, false));
         System.out.println("DeviceBandLinePolicyTest: OK");
