@@ -45,7 +45,7 @@ final class NewspaperLayoutDecision {
         return articleSlotsExtended(answerCount, compact);
     }
 
-    /** Round 15 also accepts the three optional PC article lanes. */
+    /** Also accepts the three optional PC article lanes. */
     static ArticleSlot[] articleSlotsExtended(int answerCount, boolean compact) {
         if (answerCount < 1 || answerCount > 9) {
             throw new IllegalArgumentException("Expected 1 to 9 answer lanes");

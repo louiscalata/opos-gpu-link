@@ -2631,8 +2631,8 @@ class FanoutTests(unittest.TestCase):
                 source.close()
 
 
-class R23WorkerLifecycleTests(unittest.TestCase):
-    """Neon r22 review findings 1, 2 and 4: lane_workers, shared stop deadline, extra_checked."""
+class WorkerLifecycleTests(unittest.TestCase):
+    """Lane worker publication, the shared stop deadline and extra_checked."""
 
     MODELS = ({"id": "m-one", "label": "One", "maker": "Maker", "gpu": None},
               {"id": "m-two", "label": "Two", "maker": "Maker", "gpu": None},
@@ -2666,7 +2666,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
     def companion(models=None):
         app = link.Companion.__new__(link.Companion)
         app.args = SimpleNamespace(server="http://127.0.0.1:1235/v1/chat/completions", model="main",
-                                   extra_models=list(models if models is not None else R23WorkerLifecycleTests.MODELS))
+                                   extra_models=list(models if models is not None else WorkerLifecycleTests.MODELS))
         app.running = True
         app.events = queue.SimpleQueue()
         app.worker = app.worker_stop = None
@@ -2691,7 +2691,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         if app.worker is not None:
             app.worker.join(3)
 
-    # --- finding 2: sequential joins ---
+    # --- sequential joins ---
     def test_join_within_uses_one_shared_deadline(self):
         now = [0.0]
 
@@ -2759,9 +2759,9 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         app._stop_worker()
         self.assertIsNone(app.worker)
         self.assertEqual(app.lane_workers, ())
-        self.assertEqual(app.extra_checked, set())  # finding 4: no stale "already loaded" claims
+        self.assertEqual(app.extra_checked, set())  # no stale "already loaded" claims
 
-    # --- finding 1: lane_workers publication ---
+    # --- lane_workers publication ---
     def test_lane_threads_are_only_visible_once_started(self):
         app = self.companion()
         pc = self.AdvertisingPC()
@@ -2861,7 +2861,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         self.assertEqual(app.lane_workers, ())
         self.assertEqual([name for name in started if name.startswith("opos-gpu-g")], [])
 
-    # --- finding 4: extra_checked ---
+    # --- extra_checked ---
     def test_start_worker_forgets_previous_session_checks(self):
         app = self.companion()
         app.extra_checked, app.extra_checked_lock = {"m-one"}, threading.Lock()
@@ -3020,7 +3020,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
             self.assertEqual(app.lane_workers, ())
             self.assertEqual(worker.call_args.kwargs["rate"], 4)
 
-    # --- finding 4: phone backend restart => advertise again ---
+    # --- phone backend restart => advertise again ---
     def test_phone_restart_readvertises_the_extra_models(self):
         app = self.companion()
         pc = self.AdvertisingPC()
@@ -3173,7 +3173,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         self.assertEqual(renewed, [b"\x08" * proto.EPOCH_BYTES])
 
 
-class R23ReplugWithLanesTests(unittest.TestCase):
+class ReplugWithLanesTests(unittest.TestCase):
     """Cable pull and backend restart through tick(), with the real worker and extra PC lanes."""
 
     class LanePhone(FakePC):
@@ -3182,19 +3182,19 @@ class R23ReplugWithLanesTests(unittest.TestCase):
 
         def send(self, method, target, body=b"", signed=True):
             if target == "/v1/advertise":
-                R23ReplugWithLanesTests.LanePhone.advertisements += 1
+                ReplugWithLanesTests.LanePhone.advertisements += 1
                 return 200, {"accepted": len(json.loads(body)["models"])}
             raise AssertionError(target)
 
     def test_replug_and_backend_restart_keep_lanes_consistent(self):
-        R23ReplugWithLanesTests.LanePhone.advertisements = 0
+        ReplugWithLanesTests.LanePhone.advertisements = 0
         with tempfile.TemporaryDirectory() as directory:
             fake = FakeAdb()
             fake.state = "device"
             fake.assigned = list(range(18767, 18800))
             now = [100.0]
             app = app_fixture(directory, fake, now)
-            app.args.extra_models = [dict(m) for m in R23WorkerLifecycleTests.MODELS[:2]]
+            app.args.extra_models = [dict(m) for m in WorkerLifecycleTests.MODELS[:2]]
             app._start_worker = lambda pc: link.Companion._start_worker(app, pc)
             app.keys.save_first_allow(bytes(range(32)))
             backend = [True]
@@ -3217,7 +3217,7 @@ class R23ReplugWithLanesTests(unittest.TestCase):
                     app.tick()
                     finish_preflight(app)
                     self.assertTrue(app.online)
-                    self.assertTrue(R23WorkerLifecycleTests.wait_for(lambda: len(app.lane_workers) == 2))
+                    self.assertTrue(WorkerLifecycleTests.wait_for(lambda: len(app.lane_workers) == 2))
                     first_lanes = app.lane_workers
                     for _ in range(5):  # steady state: ticks must not tear the session down
                         now[0] += 1
@@ -3225,7 +3225,7 @@ class R23ReplugWithLanesTests(unittest.TestCase):
                         self.assertTrue(app.online, app.lines[-1:])
                     self.assertEqual(app.lane_workers, first_lanes)
                     self.assertEqual(self.LanePhone.advertisements, 1)
-                    app.extra_checked.add(R23WorkerLifecycleTests.MODELS[0]["id"])
+                    app.extra_checked.add(WorkerLifecycleTests.MODELS[0]["id"])
 
                     # Cable pulled while the phone backend is dead as well.
                     fake.state = "offline"
@@ -3253,7 +3253,7 @@ class R23ReplugWithLanesTests(unittest.TestCase):
                     app.tick()
                     finish_preflight(app)
                     self.assertTrue(app.online)
-                    self.assertTrue(R23WorkerLifecycleTests.wait_for(lambda: len(app.lane_workers) == 2))
+                    self.assertTrue(WorkerLifecycleTests.wait_for(lambda: len(app.lane_workers) == 2))
                     self.assertTrue(set(app.lane_workers).isdisjoint(first_lanes))
                     self.assertTrue(app._workers_alive())
                     self.assertEqual(self.LanePhone.advertisements, 2)
