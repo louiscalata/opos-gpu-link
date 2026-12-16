@@ -14,6 +14,8 @@ public class View implements ViewParent {
     public static final int INVISIBLE = 4;
     public static final int GONE = 8;
     private int visibility = VISIBLE;
+    private int importantForAccessibility;
+    private boolean filterTouchesWhenObscured;
     private OnClickListener clickListener;
     private boolean clickable, focusable, selected;
     private final Context context;
@@ -98,13 +100,19 @@ public class View implements ViewParent {
     private int layoutRequestCount;
     public void requestLayout() { layoutRequestCount++; }
     public int getLayoutRequestCount() { return layoutRequestCount; }
+    public void requestApplyInsets() {}
+    public interface OnApplyWindowInsetsListener {
+        WindowInsets onApplyWindowInsets(View view, WindowInsets insets);
+    }
+    public void setOnApplyWindowInsetsListener(OnApplyWindowInsetsListener listener) {}
 
     public View() { this(new Context()); }
     public View(Context context) { this.context = context == null ? new Context() : context; }
     public Context getContext() { return context; }
     public Resources getResources() { return resources == null ? context.getResources() : resources; }
     public void setResources(Resources resources) { this.resources = resources; }
-    public void setImportantForAccessibility(int mode) {}
+    public void setImportantForAccessibility(int mode) { importantForAccessibility = mode; }
+    public int getImportantForAccessibility() { return importantForAccessibility; }
     public CharSequence getAccessibilityClassName() { return View.class.getName(); }
     public void setAccessibilityLiveRegion(int mode) {}
     public void setContentDescription(CharSequence value) { contentDescription = value; }
@@ -113,7 +121,9 @@ public class View implements ViewParent {
     public int getId() { return id; }
     public ViewParent getParent() { return parent; }
     void setParent(ViewGroup parent) { this.parent = parent; }
-    public void setBackground(android.graphics.drawable.Drawable drawable) {}
+    private android.graphics.drawable.Drawable background;
+    public void setBackground(android.graphics.drawable.Drawable drawable) { background = drawable; }
+    public android.graphics.drawable.Drawable getBackground() { return background; }
     public void setBackgroundColor(int color) {}
     public void setMinimumHeight(int height) { minimumHeight = height; }
     public int getMinimumHeight() { return minimumHeight; }
@@ -148,11 +158,10 @@ public class View implements ViewParent {
     public int getVisibility() { return visibility; }
     public void setFocusable(boolean focusable) { this.focusable = focusable; }
     public boolean isFocusable() { return focusable; }
-    public void setClickable(boolean clickable) { this.clickable = clickable; }
-    public boolean isClickable() { return clickable; }
-    private boolean filterTouchesWhenObscured;
     public void setFilterTouchesWhenObscured(boolean filter) { filterTouchesWhenObscured = filter; }
     public boolean getFilterTouchesWhenObscured() { return filterTouchesWhenObscured; }
+    public void setClickable(boolean clickable) { this.clickable = clickable; }
+    public boolean isClickable() { return clickable; }
     public void setPadding(int left, int top, int right, int bottom) {
         paddingLeft = left;
         paddingTop = top;

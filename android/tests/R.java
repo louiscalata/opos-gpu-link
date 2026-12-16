@@ -35,6 +35,9 @@ final class R {
                 info_credits_card=122, info_credits_detail=123, info_credits_rule=124, info_font_licenses_button=125;
     }
 
+    static final class dimen {
+        static final int card_stroke = 12030;
+    }
     static final class plurals {
         static final int answer_comparison_words = 12004;
     }
@@ -62,6 +65,11 @@ final class R {
         static final int reader_ledger_fastest_inline = 12015;
         static final int reader_ledger_longest_inline = 12016;
         static final int answer_comparison_byline_untimed = 12017;
+        static final int span_live_stats = 12025;
+        static final int span_heat = 12026;
+        static final int span_link = 12027;
+        static final int span_lane_status = 12028;
+        static final int span_not_measured = 12029;
         public static final int layout_front_description = 9001;
         public static final int layout_bus_description = 9002;
         static final int layout_mixed = 1001, layout_mixed_computer = 1002,

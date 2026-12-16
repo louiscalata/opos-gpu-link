@@ -2,6 +2,7 @@ package android.widget;
 
 import android.content.Context;
 import android.view.ViewGroup;
+import android.view.View;
 
 public class LinearLayout extends ViewGroup {
     public static final int HORIZONTAL = 0;
@@ -34,10 +35,28 @@ public class LinearLayout extends ViewGroup {
         if (orientation == HORIZONTAL) height += maxHeight;
         setMeasuredDimension(width, Math.max(getMinimumHeight(), height));
     }
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        int position = orientation == HORIZONTAL ? getPaddingLeft() : getPaddingTop();
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child.getVisibility() == GONE) continue;
+            LayoutParams params = child.getLayoutParams() instanceof LayoutParams
+                    ? (LayoutParams) child.getLayoutParams() : new LayoutParams(-2, -2);
+            int x = orientation == HORIZONTAL ? position + params.leftMargin
+                    : getPaddingLeft() + params.leftMargin;
+            int y = orientation == HORIZONTAL ? getPaddingTop() + params.topMargin
+                    : position + params.topMargin;
+            child.layout(x, y, x + child.getMeasuredWidth(), y + child.getMeasuredHeight());
+            position += orientation == HORIZONTAL
+                    ? child.getMeasuredWidth() + params.leftMargin + params.rightMargin
+                    : child.getMeasuredHeight() + params.topMargin + params.bottomMargin;
+        }
+    }
     public static class LayoutParams extends ViewGroup.MarginLayoutParams {
         public final int width;
         public final float weight;
         public int gravity;
+        private int marginStart;
         public static final int MATCH_PARENT = -1;
         public static final int WRAP_CONTENT = -2;
         public LayoutParams(int width, int height) { this(width, height, 0f); }
@@ -46,5 +65,7 @@ public class LinearLayout extends ViewGroup {
             this.width = width;
             this.weight = weight;
         }
+        public void setMarginStart(int margin) { marginStart = margin; }
+        public int getMarginStart() { return marginStart; }
     }
 }
