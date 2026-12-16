@@ -550,7 +550,7 @@
     "value": "751eb7d",
     "source": "histfix-20261206/src HEAD; demo-final PROGRESS.md:39,40",
     "checks": {
-      "site/changelog.html": "<h2>Earlier demo build {value}</h2>"
+      "site/changelog.html": "<h2>Build {value}</h2>"
     }
   },
   "measured_build": {
