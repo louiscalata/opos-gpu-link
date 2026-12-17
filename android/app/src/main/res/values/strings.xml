@@ -197,9 +197,6 @@
     <string name="info_pairing_saved">Saved for this PC</string>
     <string name="info_pairing_none">No PC paired</string>
     <string name="info_pairing_controls_label">Pairing controls</string>
-    <string name="info_pairing_controls_checking">Checking…</string>
-    <string name="info_pairing_controls_ready">Ready</string>
-    <string name="info_pairing_controls_not_set_up">Not set up</string>
     <string name="info_service_running">Ready on this phone</string>
     <string name="info_service_unavailable">Not responding. Tap Reconnect.</string>
     <string name="forget_pc">Forget this PC</string>

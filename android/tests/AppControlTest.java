@@ -93,29 +93,6 @@ public final class AppControlTest {
         check(!AppControl.stale(AppControl.REFUSAL), "the refusal is not stale");
         check(!AppControl.stale(null), "null is not stale");
 
-        // Info row "Pairing controls": hidden unless the reachable host advertises control.required.
-        AppControl.InfoRow hidden = AppControl.InfoRow.HIDDEN;
-        AppControl.InfoRow checking = AppControl.InfoRow.CHECKING;
-        equal(hidden, AppControl.infoRowBefore(false, true, true));   // phone service unreachable
-        equal(hidden, AppControl.infoRowBefore(true, false, false));  // old host: no control object
-        equal(hidden, AppControl.infoRowBefore(true, true, false));   // kill switch: required false
-        equal(hidden, AppControl.infoRowBefore(false, false, false));
-        equal(checking, AppControl.infoRowBefore(true, true, true));
-        for (boolean hasKey : new boolean[] {false, true}) {
-            for (boolean accepted : new boolean[] {false, true}) {
-                for (boolean refused : new boolean[] {false, true}) {
-                    equal(hidden, AppControl.infoRowAfter(hidden, hasKey, accepted, refused));
-                }
-            }
-        }
-        AppControl.InfoRow notSetUp = AppControl.InfoRow.NOT_SET_UP;
-        equal(notSetUp, AppControl.infoRowAfter(checking, false, false, false));
-        equal(notSetUp, AppControl.infoRowAfter(checking, false, true, false));
-        // Other failures (unreachable, bad reply) hide the row rather than guess.
-        equal(hidden, AppControl.infoRowAfter(checking, true, false, false));
-        // A stale key the host refused stays visible as "Not set up", never hidden.
-        equal(notSetUp, AppControl.infoRowAfter(checking, true, false, true));
-        equal(AppControl.InfoRow.READY, AppControl.infoRowAfter(checking, true, true, false));
         check(AppControl.keyRefused(AppControl.REFUSAL), "the generic refusal means no valid key");
         check(!AppControl.keyRefused(AppControl.STALE), "a rotated challenge is not a key refusal");
         check(!AppControl.keyRefused(null), "null is not a key refusal");

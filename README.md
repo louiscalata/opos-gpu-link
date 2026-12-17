@@ -49,6 +49,8 @@ Local model inference and bundled fonts make the setup offline-capable by design
 
 In the earlier 3 December 2026 rehearsals on 67d8855, the two computer lanes used Gemma 4 26B-A4B (QAT Q4_0) through llama.cpp Metal on an M5 Pro MacBook and NVIDIA Nemotron 3.5 Bolt E4B Q4_K_M (4,096 context). Both were supervised by launchd. Before the two-lane run on 3 December 2026, Bolt ran through MLX and later llama.cpp. Build d2efd27 used Gemma alone.
 
+The NVIDIA lineup replaced Gemma in the primary computer lane with NVIDIA Llama 3.1 Nemotron Nano 4B v1.1 Q4_0; Bolt remained the second computer model. NVIDIA AceInstruct 1.5B was the phone lead, and the phone pool included NVIDIA Nemotron Mini 4B.
+
 ## Historical verification
 
 Galaxy Z Flip6 main passed 10/10 in each of two rehearsals on 67d8855. Flip-only preflight returned READY.
