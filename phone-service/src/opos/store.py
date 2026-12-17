@@ -210,22 +210,6 @@ class Store:
         self._quarantine(path)
         return default, self.note_once(path.name)
 
-    @contextmanager
-    def _transaction(self, name, default, *, durable=False):
-        path = self._path(name)
-        self._mkdir()
-
-        def save(payload):
-            raw = _encode_json(payload, MAX_JSON)
-            if durable:
-                _write_atomic(path, raw, nullcontext(), durable=True)
-            else:
-                _write_atomic(path, raw, nullcontext())
-
-        with _lock(path):
-            value, note = self._recover(path, default, self._read_json)
-            yield value, note, save
-
     def _read_json(self, path, limit=None, *, strict=False):
         try:
             with path.open("rb") as stream:

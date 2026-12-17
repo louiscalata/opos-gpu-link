@@ -132,28 +132,6 @@ public final class AppControlTest {
                 "dialog positive button ignores obscured taps");
         check(activity.contains("AppControl.readKey(getFilesDir())"), "key read from files dir");
         check(activity.contains("postControl(\"forget\""), "forget carries a proof");
-        check(activity.contains("postControl(\"control_check\""), "Info uses control_check");
-        int info = activity.indexOf("private void checkPairingControls(Dialog dialog) {");
-        int infoEnd = activity.indexOf("private static String controlChallenge(", info);
-        check(info >= 0 && infoEnd > info, "Info row check found");
-        String infoFlow = activity.substring(info, infoEnd);
-        check(infoFlow.contains("AppControl.infoRowBefore(reachable, control != null,")
-                        && infoFlow.contains("Boolean.TRUE.equals(control.opt(\"required\"))"),
-                "the row starts from reachability and control.required");
-        check(infoFlow.contains("if (before == AppControl.InfoRow.HIDDEN) return;"),
-                "no key read or control_check when the row is hidden");
-        check(infoFlow.contains("AppControl.infoRowAfter(before, keyPresent, accepted,\n"
-                        + "                    keyRefused)"),
-                "the result goes through infoRowAfter");
-        int staleCatch = infoFlow.indexOf("catch (ControlKeyMissing stale) {");
-        check(staleCatch > 0 && infoFlow.indexOf("keyRefused = true;", staleCatch) > staleCatch
-                        && staleCatch < infoFlow.indexOf("catch (IOException | JSONException"),
-                "a refused stale key marks the row Not set up");
-        check(infoFlow.contains("label.setVisibility(visibility)")
-                        && infoFlow.contains("row.setVisibility(visibility)"),
-                "hiding covers the label and the value");
-        check(!infoFlow.contains("ready = false;\n            boolean finalReady"),
-                "the old not-set-up default is gone");
         check(activity.contains("AppControl.stale(refused.getMessage())"),
                 "one resend on a rotated challenge");
         check(activity.contains("if (AppControl.keyRefused(refused.getMessage())) {\n"

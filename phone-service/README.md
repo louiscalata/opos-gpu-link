@@ -73,7 +73,7 @@ Once a computer is paired, Allow, Not now (deny), Reopen and Forget need a valid
 
 Reopen succeeds only when there are refusals to clear; otherwise it answers "There are no pairing refusals to clear."
 
-A pairing saved before the control key existed keeps working, with no re-pairing. The service creates the control key next to the saved pairing, and the companion delivers it on every connect, so after a new pairing the app gets the new key on that computer's first connect. Until the app has the key, Allow, Not now, Reopen and Forget on the phone are refused while a computer is paired; the app says "Plug the phone into the paired computer with the companion running, then try again." The same applies when the app still holds a stale key from an earlier pairing. Questions and answers keep working. The app's Info page shows "Pairing controls": "Not set up" while the key is missing or the service refuses it as stale, and "Ready" once a `control_check` succeeds. The row is hidden when the phone service is not reachable, or when the service does not require a proof (an older service or the kill switch).
+A pairing saved before the control key existed keeps working, with no re-pairing. The service creates the control key next to the saved pairing, and the companion delivers it on every connect, so after a new pairing the app gets the new key on that computer's first connect. Until the app has the key, Allow, Not now, Reopen and Forget on the phone are refused while a computer is paired; the app says "Plug the phone into the paired computer with the companion running, then try again." The same applies when the app still holds a stale key from an earlier pairing. Questions and answers keep working.
 
 The in-phone web page (`src/opos/ai_page.py`) directs you to the OPOS app for pairing controls.
 
@@ -119,6 +119,4 @@ Known limits, by design:
 
 ## Tests
 
-```sh
-PYTHONPATH=src python3 -B -m unittest tests.test_ai_answers_ended tests.test_ai_answers_sentences tests.test_ai_page_web_status tests.test_ai_stream_budget tests.test_app_control tests.test_computer_words tests.test_decode_gate_stop tests.test_gpu_link_display_label tests.test_gpu_link_fallback_name tests.test_gpu_link_label_reconfirm tests.test_gpu_link_label_rename tests.test_gpu_link_proto tests.test_gpu_link_server tests.test_link_api tests.test_run_link tests.test_sec01_e2e -v
-```
+Run the phone-service command in [Contributing](../CONTRIBUTING.md#tests) from this directory. It lists the public suite used by CI.

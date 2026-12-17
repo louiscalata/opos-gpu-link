@@ -448,20 +448,6 @@ def fake_driver_version(environ=None):
     return value if re.fullmatch(r"\d{1,4}(\.\d{1,4}){0,2}", value) else None
 
 
-def _vulkan_gpu(vendor, name, memory=None):
-    """A Vulkan-backend GPU. `memory` is a measured {total_mb, used_mb} (Windows/Linux) or None.
-
-    With a measured dedicated size the budget is the memory that is really free minus the usual margin, like
-    NVIDIA. Without a measurement (or on an iGPU) the old fixed 3.5 GB is kept."""
-    gpu = {"vendor": vendor, "name": name, "total_mb": None, "free_mb": None, "driver": "",
-           "backend": "vulkan", "budget_mb": 3500}
-    if memory and (memory.get("total_mb") or 0) >= MIN_MEASURED_VRAM_MB and memory.get("used_mb") is not None:
-        free = max(0, memory["total_mb"] - memory["used_mb"])
-        gpu.update(total_mb=memory["total_mb"], free_mb=free, budget_mb=max(0, free - VRAM_MARGIN_MB),
-                   memory_source=memory.get("source", "measured"))
-    return gpu
-
-
 def _detect_mac(runner, machine, hidden=False):
     """Apple Silicon (Metal), an AMD/Intel GPU in an Intel Mac (Metal), or the CPU."""
     mem = _run(["sysctl", "-n", "hw.memsize"], runner)
