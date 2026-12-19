@@ -3020,62 +3020,53 @@ class WorkerLifecycleTests(unittest.TestCase):
             self.assertEqual(app.lane_workers, ())
             self.assertEqual(worker.call_args.kwargs["rate"], 4)
 
-    # --- phone backend restart => advertise again ---
-    def test_phone_restart_readvertises_the_extra_models(self):
-        app = self.companion()
-        pc = self.AdvertisingPC()
-        first, second, go = threading.Event(), threading.Event(), threading.Event()
+    @contextlib.contextmanager
+    def worker_between_greetings(self, app, pc):
+        first, resume, second = threading.Event(), threading.Event(), threading.Event()
 
         def fake_worker(client, _source, **_kwargs):
             if client is not pc:
-                return SimpleNamespace(run=lambda stop: stop.wait(10))
+                return self.blocking_worker()
 
             def run(stop):
                 pc.hello()
                 first.set()
-                go.wait(5)
-                pc.hello()  # the companion reconnects and greets the restarted phone
+                resume.wait(5)
+                pc.hello()
                 second.set()
                 stop.wait(10)
             return SimpleNamespace(run=run)
 
         with patch.object(link, "AnswerWorker", side_effect=fake_worker):
             app._start_worker(pc)
-            self.assertTrue(first.wait(3))
+            try:
+                self.assertTrue(first.wait(3))
+                yield resume, second
+            finally:
+                resume.set()
+                self.stop_everything(app)
+
+    def test_phone_restart_readvertises_the_extra_models(self):
+        app = self.companion()
+        pc = self.AdvertisingPC()
+        with self.worker_between_greetings(app, pc) as (resume, second):
             self.assertEqual(pc.advertisements, 1)
             pc.hello()  # an unchanged epoch is not a restart
             self.assertEqual(pc.advertisements, 1)
             pc.state["epoch"] = b"\x02" * proto.EPOCH_BYTES  # the phone backend restarted
-            go.set()
+            resume.set()
             self.assertTrue(second.wait(3))
             self.assertEqual(pc.advertisements, 2)
             self.assertTrue(app.worker.is_alive())
             self.assertFalse(app.worker_stop.is_set())
-        self.stop_everything(app)
 
     def test_phone_restart_with_refused_readvertise_restarts_the_session(self):
         app = self.companion()
         pc = self.AdvertisingPC()
-        first, go = threading.Event(), threading.Event()
-
-        def fake_worker(client, _source, **_kwargs):
-            if client is not pc:
-                return SimpleNamespace(run=lambda stop: stop.wait(10))
-
-            def run(stop):
-                pc.hello()
-                first.set()
-                go.wait(5)
-                pc.hello()
-                stop.wait(10)
-            return SimpleNamespace(run=run)
-
-        with patch.object(link, "AnswerWorker", side_effect=fake_worker):
-            app._start_worker(pc)
-            self.assertTrue(first.wait(3))
+        with self.worker_between_greetings(app, pc) as (resume, _):
             pc.state["epoch"] = b"\x02" * proto.EPOCH_BYTES
             pc.state["advertise"] = 500
-            go.set()
+            resume.set()
             self.assertTrue(self.wait_for(lambda: app.worker_stop.is_set()))
             app.worker.join(3)
             self.assertFalse(app.worker.is_alive())
@@ -3088,7 +3079,6 @@ class WorkerLifecycleTests(unittest.TestCase):
     def test_phone_restart_with_legacy_rejection_restarts_the_session(self):
         app = self.companion()
         pc = self.AdvertisingPC()
-        first, go = threading.Event(), threading.Event()
         original_send = pc.send
 
         def send(method, target, body=b"", signed=True):
@@ -3098,42 +3088,24 @@ class WorkerLifecycleTests(unittest.TestCase):
             return original_send(method, target, body, signed)
 
         pc.send = send
-
-        def fake_worker(client, _source, **_kwargs):
-            if client is not pc:
-                return SimpleNamespace(run=lambda stop: stop.wait(10))
-
-            def run(stop):
-                pc.hello()
-                first.set()
-                go.wait(5)
-                pc.hello()
-                stop.wait(10)
-            return SimpleNamespace(run=run)
-
-        with patch.object(link, "AnswerWorker", side_effect=fake_worker):
-            app._start_worker(pc)
-            self.assertTrue(first.wait(3))
+        with self.worker_between_greetings(app, pc) as (resume, _):
             pc.state["epoch"] = b"\x02" * proto.EPOCH_BYTES
-            go.set()
+            resume.set()
             self.assertTrue(self.wait_for(lambda: app.worker_stop.is_set()))
             app.worker.join(3)
             self.assertFalse(app.worker.is_alive())
-        self.stop_everything(app)
+
+    class GreetingPC(link.PC):
+        def __init__(self):
+            self.host, self.port, self.key, self.label = "127.0.0.1", 18767, b"K" * 32, "Test PC"
+            self.epoch, self.request_limit = None, 1
+            self.current = b"\x07" * proto.EPOCH_BYTES
+
+        def send(self, method, target, body=b"", signed=True):
+            return 200, json.loads(proto.hello_body(self.label, self.current))
 
     def test_real_pc_hello_retries_a_failed_restart_callback(self):
-        from gpu_link_worker import PC as RealPC
-
-        class Greeting(RealPC):
-            def __init__(self):
-                self.host, self.port, self.key, self.label = "127.0.0.1", 18767, b"K" * 32, "Test PC"
-                self.epoch, self.request_limit = None, 1
-                self.current = b"\x07" * proto.EPOCH_BYTES
-
-            def send(self, method, target, body=b"", signed=True):
-                return 200, json.loads(proto.hello_body(self.label, self.current))
-
-        pc, calls = Greeting(), []
+        pc, calls = self.GreetingPC(), []
         pc.hello()
 
         def failing(epoch):
@@ -3150,18 +3122,7 @@ class WorkerLifecycleTests(unittest.TestCase):
         self.assertEqual(calls, [b"\x08" * proto.EPOCH_BYTES] * 2)
 
     def test_real_pc_hello_reports_epoch_changes_only(self):
-        from gpu_link_worker import PC as RealPC
-
-        class Greeting(RealPC):
-            def __init__(self):
-                self.host, self.port, self.key, self.label = "127.0.0.1", 18767, b"K" * 32, "Test PC"
-                self.epoch, self.request_limit = None, 1
-                self.current = b"\x07" * proto.EPOCH_BYTES
-
-            def send(self, method, target, body=b"", signed=True):
-                return 200, json.loads(proto.hello_body(self.label, self.current))
-
-        pc, renewed = Greeting(), []
+        pc, renewed = self.GreetingPC(), []
         pc.on_new_epoch = renewed.append
         pc.hello()
         self.assertEqual(renewed, [])  # first greeting is not a restart

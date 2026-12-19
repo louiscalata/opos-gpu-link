@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import opos_gpu_link as link
-from tk_test_fakes import FakeTk
+from tk_test_fakes import FakeTk, assert_outlined_buttons
 
 
 class DialogTests(unittest.TestCase):
@@ -25,22 +25,6 @@ class DialogTests(unittest.TestCase):
             for index in range(len(labels))
         ])
         self.assertTrue(all(label.options["bg"] == link.DIALOG_PAPER for label in labels))
-
-    def assert_outlined_buttons(self, buttons):
-        expected = {
-            "fg": link.DIALOG_INK,
-            "bg": link.DIALOG_PAPER,
-            "activeforeground": link.DIALOG_PAPER,
-            "activebackground": link.DIALOG_INK,
-            "disabledforeground": link.DIALOG_SECONDARY,
-            "relief": "solid",
-            "bd": 1,
-            "highlightthickness": 1,
-            "highlightbackground": link.DIALOG_INK,
-            "highlightcolor": link.DIALOG_INK,
-        }
-        for button in buttons:
-            self.assertEqual({key: button.options[key] for key in expected}, expected)
 
     def app(self, root, tk, now, args=None, attached=None, *, real_probe=False):
         def dialog_probe(lifetime, probe, completed, **_):
@@ -178,7 +162,7 @@ class DialogTests(unittest.TestCase):
             self.assertEqual((allow.options["state"], deny.options["state"]),
                              ("disabled", "normal"))
             self.assertTrue(all(button.options["font"] == "S5 font" for button in tk.buttons))
-            self.assert_outlined_buttons(tk.buttons)
+            assert_outlined_buttons(self, tk.buttons)
             allow.options["command"]()  # Even a direct callback is ignored during debounce.
             self.assertFalse(top.destroyed)
             now[0] = 0.7
@@ -205,7 +189,7 @@ class DialogTests(unittest.TestCase):
                              ["Phone: Galaxy Z Flip 6", "GPU: Apple M5 Pro"])
             self.assertEqual(len(tk.labels), 7)
             self.assert_dark_labels(tk.labels, secondary=(1, 2, 6))
-            self.assert_outlined_buttons(tk.buttons)
+            assert_outlined_buttons(self, tk.buttons)
             top.bindings["<Escape>"](None)
 
         root.wait_window = wait_window
@@ -328,7 +312,7 @@ class DialogTests(unittest.TestCase):
             self.assert_dark_labels(tk.labels, secondary=(2, 4, 6))
             self.assertEqual(tk.buttons[0].options["font"], "S5 font")
             self.assertEqual(tk.buttons[0].options["text"], "Not now")
-            self.assert_outlined_buttons(tk.buttons)
+            assert_outlined_buttons(self, tk.buttons)
             self.assertTrue(tk.buttons[0].focused)
             now[0] = 1.1
             top.run_after(1000)
@@ -745,7 +729,7 @@ class DialogTests(unittest.TestCase):
             self.assert_dark_labels(tk.labels, secondary=(2,))
             self.assertEqual([button.options["text"] for button in tk.buttons],
                              ["Remove copies", "Not now"])
-            self.assert_outlined_buttons(tk.buttons)
+            assert_outlined_buttons(self, tk.buttons)
             remove, deny = tk.buttons
             remove.options["command"]()  # The 700 ms guard rejects direct activation.
             self.assertFalse(top.destroyed)

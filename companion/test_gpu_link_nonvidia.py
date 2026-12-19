@@ -66,14 +66,15 @@ class Detection(unittest.TestCase):
             rows, ("VGA compatible controller", "Display controller", "VGA compatible controller",
                    "Display controller", "3D controller")))
         text += pci("VMware SVGA II Adapter") + pci("Intel Corporation I225", kind="Ethernet controller")
-        self.assertEqual(a.parse_lspci(text), [
-            {"name": name, "vendor": vendor, "discrete": discrete} for name, vendor, discrete in rows])
+        self.assertEqual(list(a.pci_gpus(text)), [
+            ("03:00.0", {"name": name, "vendor": vendor, "discrete": discrete})
+            for name, vendor, discrete in rows])
 
     def test_rocm_vram(self):
         rocm = json.dumps({"card0": {"VRAM Total Memory (B)": str(16384 * MIB),
                                     "VRAM Total Used Memory (B)": str(4096 * MIB)}})
-        self.assertEqual(a.parse_rocm_smi(rocm), [{"total_mb": 16384, "used_mb": 4096}])
-        self.assertEqual(a.parse_rocm_smi("rocm-smi failed"), [])
+        self.assertEqual(a.parse_rocm_cards(rocm), {"card0": {"total_mb": 16384, "used_mb": 4096}})
+        self.assertEqual(a.parse_rocm_cards("rocm-smi failed"), {})
         gpu, calls = self.detect({"lspci": pci(RX), "rocm-smi": rocm})
         self.assertEqual((gpu["vendor"], gpu["backend"], gpu["integrated"]), ("AMD", "vulkan", False))
         self.assertEqual((gpu["total_mb"], gpu["free_mb"]), (16384, 12288))

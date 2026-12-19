@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import opos_gpu_link as link
 from tk_test_fakes import FakeTk as DialogTk
-from tk_test_fakes import FakeWindow
+from tk_test_fakes import FakeWindow, assert_outlined_buttons
 
 FONTS = {"title": "H5", "small": "S5", "body": "B5"}
 
@@ -117,22 +117,6 @@ class FakeTk:
 
 
 class MainWindowTests(unittest.TestCase):
-    def assert_outlined_buttons(self, buttons):
-        expected = {
-            "fg": link.DIALOG_INK,
-            "bg": link.DIALOG_PAPER,
-            "activeforeground": link.DIALOG_PAPER,
-            "activebackground": link.DIALOG_INK,
-            "disabledforeground": link.DIALOG_SECONDARY,
-            "relief": "solid",
-            "bd": 1,
-            "highlightthickness": 1,
-            "highlightbackground": link.DIALOG_INK,
-            "highlightcolor": link.DIALOG_INK,
-        }
-        for button in buttons:
-            self.assertEqual({key: button.options[key] for key in expected}, expected)
-
     def window_app(self):
         root, tk = FakeRoot(), FakeTk()
         args = SimpleNamespace(adb="unused", serial="fixture", key_dir=Path("unused"),
@@ -191,7 +175,7 @@ class MainWindowTests(unittest.TestCase):
         self.assertEqual([button.options["text"] for button in tk.buttons], [
             "Try again", "Remove model copies", "Stop GPU Link"])
         self.assertEqual(window["action_buttons"], tk.buttons)
-        self.assert_outlined_buttons(tk.buttons)
+        assert_outlined_buttons(self, tk.buttons)
         self.assertTrue(all(button.grid_options["sticky"] == "ew" for button in tk.buttons))
         self.assertIn("<Configure>", window["status_frame"].bindings)
         window["status_frame"].bindings["<Configure>"](SimpleNamespace(width=600))
