@@ -12,7 +12,7 @@ import os
 import re
 import tempfile
 import time
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from pathlib import Path
 
 if os.name == "nt":
@@ -72,15 +72,6 @@ def _lock(path):
             yield
     finally:
         os.close(fd)
-
-
-def _read_text(path):
-    try:
-        return path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        raise
-    except (OSError, UnicodeError):
-        return None
 
 
 def _encode_json(payload, limit):
@@ -238,63 +229,4 @@ class Store:
             _write_atomic(path, raw, _lock(path), durable=True)
         else:
             _write_atomic(path, raw, _lock(path))
-        return path
-
-    def read_jsonl(self, name, limit=500):
-        """A list of objects, oldest first. A bad line is skipped. A bad file is moved aside."""
-        text, note = self._read(self._path(name), None, _read_text)
-        if text is None:
-            return [], note
-        rows = []
-        for line in text.splitlines():
-            if not line.strip():
-                continue
-            try:
-                item = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(item, dict):
-                rows.append(item)
-        if len(rows) > limit:
-            rows = rows[-limit:]
-        return rows, ""
-
-    def write_jsonl(self, name, rows, limit=500, line_limit=4000, *, durable=False):
-        """Replace the file with the last limit rows. Each row must be a dict."""
-        if not isinstance(rows, list):
-            raise ValueError("bad rows")
-        kept = rows[-limit:]
-        lines = []
-        for row in kept:
-            if not isinstance(row, dict):
-                raise ValueError("bad row")
-            line = json.dumps(row, ensure_ascii=False, separators=(",", ":"))
-            if len(line.encode("utf-8")) > line_limit:
-                raise ValueError("too big")
-            lines.append(line)
-        raw = ("\n".join(lines) + ("\n" if lines else "")).encode("utf-8")
-        self._mkdir()
-        path = self._path(name)
-        if durable:
-            _write_atomic(path, raw, _lock(path), durable=True)
-        else:
-            _write_atomic(path, raw, _lock(path))
-        return path
-
-    def write_bytes(self, name, raw, limit, *, durable=False):
-        """Atomic write of raw bytes under a safe name. name may be notes/<id>.txt via a flat name only.
-
-        This method accepts the same flat names as JSON, plus .txt. Callers that need a directory
-        of notes use one file per note with a flat name such as note-abc.txt.
-        """
-        if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,80}\.(txt|wav|ics|vcf)", name):
-            raise ValueError("bad name")
-        if not isinstance(raw, (bytes, bytearray)) or len(raw) > limit:
-            raise ValueError("too big")
-        self._mkdir()
-        path = self.root / name
-        if durable:
-            _write_atomic(path, bytes(raw), nullcontext(), durable=True)
-        else:
-            _write_atomic(path, bytes(raw), nullcontext())
         return path

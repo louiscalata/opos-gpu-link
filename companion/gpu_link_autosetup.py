@@ -188,13 +188,6 @@ def user_opted_out_of_offline_default(user_argv):
     return any(a in ("--prefetch", "--offline", "--no-download") for a in argv)
 
 
-def start_script_argv(user_argv):
-    """Return the offline flag when the start scripts need to add it."""
-    if user_opted_out_of_offline_default(user_argv):
-        return []
-    return ["--offline"]
-
-
 def should_default_offline(user_argv, frozen=None):
     """Frozen one-file apps default to --offline, same contract as the start scripts."""
     if frozen is None:
@@ -202,7 +195,6 @@ def should_default_offline(user_argv, frozen=None):
     if not frozen:
         return False
     return not user_opted_out_of_offline_default(user_argv)
-
 
 
 def describe_gpu(name):
@@ -224,10 +216,6 @@ def pci_gpus(text):
             gpu = describe_gpu(re.sub(r"\s*\(rev [\da-f]+\)\s*$", "", name, flags=re.I).strip())
             if gpu:
                 yield slot.lower(), gpu
-
-
-def parse_lspci(text):
-    return [gpu for _, gpu in pci_gpus(text)]
 
 
 def read_int(path, base=10):
@@ -286,10 +274,6 @@ def parse_rocm_cards(text):
             if total is not None:
                 cards[card] = {"total_mb": total, "used_mb": bytes_to_mb(fields.get("VRAM Total Used Memory (B)"))}
     return cards
-
-
-def parse_rocm_smi(text):
-    return list(parse_rocm_cards(text).values())
 
 
 def parse_vulkaninfo_summary(text):

@@ -1,6 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 """Display-free fakes shared by the companion window tests."""
 
+import opos_gpu_link as link
+
+
+def assert_outlined_buttons(case, buttons):
+    expected = {
+        "fg": link.DIALOG_INK,
+        "bg": link.DIALOG_PAPER,
+        "activeforeground": link.DIALOG_PAPER,
+        "activebackground": link.DIALOG_INK,
+        "disabledforeground": link.DIALOG_SECONDARY,
+        "relief": "solid",
+        "bd": 1,
+        "highlightthickness": 1,
+        "highlightbackground": link.DIALOG_INK,
+        "highlightcolor": link.DIALOG_INK,
+    }
+    for button in buttons:
+        case.assertEqual({key: button.options[key] for key in expected}, expected)
+
 
 class FakeWindow:
     def __init__(self, parent):
