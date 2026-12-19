@@ -98,8 +98,8 @@ so locales with native digits still show the ASCII digits the computer shows.
 is available on the app's supported API levels.
 
 The Play flavor omits pairing-control key delivery and app-control proof. Those defend the separate sideload
-app API; signed companion work messages remain. [strings.xml L50-L66](../android/app/src/main/res/values/strings.xml#L50-L66),
-[strings.xml L387-L389](../android/app/src/main/res/values/strings.xml#L387-L389).
+app API; signed companion work messages remain. [Pairing prompts](../android/app/src/main/res/values/strings.xml#L46-L69),
+[forgetting a computer](../android/app/src/main/res/values/strings.xml#L426-L428).
 [app_control.py L2-L25](../phone-service/src/opos/app_control.py#L2-L25),
 [link_api.py L583-L604](../phone-service/src/opos/link_api.py#L583-L604),
 [SECURITY.md L19-L23](../SECURITY.md#L19-L23).
