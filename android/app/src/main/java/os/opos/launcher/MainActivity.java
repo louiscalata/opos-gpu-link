@@ -393,9 +393,7 @@ public final class MainActivity extends Activity {
     private TextView phoneState, phoneAnswer, gpuHeading, gpuState, gpuAnswer;
     private String historyTiming = "";
     private String historyElapsed = "—";
-    private TextView
-            expandedState, expandedWorkingCount,
-            expandedStatus, expandedTitle, expandedByline;
+    private TextView expandedState, expandedStatus, expandedTitle, expandedByline;
     private ScrollView expandedScroll;
     private Button expandedSaveToNotes;
     private Button expandedFollowUp;
@@ -5031,13 +5029,12 @@ public final class MainActivity extends Activity {
                 info.setContentDescription(strokeContentDescription(state));
             }
         });
-        expandedWorkingCount = workingCountLine();
         LinearLayout expandedStateRow = new LinearLayout(this);
         expandedStateRow.setOrientation(LinearLayout.HORIZONTAL);
         expandedStateRow.setGravity(Gravity.CENTER_VERTICAL);
         expandedStateRow.addView(expandedState,
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        expandedStateRow.addView(expandedWorkingCount,
+        expandedStateRow.addView(workingCountLine(),
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT));
         page.addView(expandedStateRow);
@@ -5132,7 +5129,6 @@ public final class MainActivity extends Activity {
                 articleDialog = null;
                 expandedPane = null;
                 expandedState = null;
-                expandedWorkingCount = null;
                 expandedStatus = null;
                 expandedTitle = null;
                 expandedByline = null;
@@ -5200,7 +5196,6 @@ public final class MainActivity extends Activity {
         expandedFollowUp.setVisibility(canFollowUp(article) ? View.VISIBLE : View.GONE);
         setIfChanged(expandedTitle, article.heading.getText().toString());
         copyByline(expandedByline, article.byline);
-        setIfChanged(expandedWorkingCount, "");
         setIfChanged(expandedState, "");
         boolean changed = expandedBlocks.update(article.rawAnswer,
                 PcPausePolicy.openState(article.lastRenderedState), provisionalAnswer(article.answer), !coverMode);

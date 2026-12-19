@@ -5,11 +5,8 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.view.View;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import javax.xml.parsers.DocumentBuilderFactory;
-import org.w3c.dom.Element;
 
 final class LedgerRetryPolicyTest {
     public static void main(String[] args) throws Exception {
@@ -74,28 +71,14 @@ final class LedgerRetryPolicyTest {
     }
 
     private static void checkReaderRetry() throws Exception {
-        var strings = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-                .parse("app/src/main/res/values/strings.xml").getElementsByTagName("string");
-        Map<String, String> resources = new HashMap<>();
-        for (int i = 0; i < strings.getLength(); i++) {
-            Element string = (Element) strings.item(i);
-            resources.put(string.getAttribute("name"), string.getTextContent());
-        }
+        String retryDescription = TestStrings.string("lane_retry_description");
         Context context = new Context() {
             @Override public String getString(int id) {
                 return id == R.string.lane_retry_description
-                        ? resources.get("lane_retry_description") : super.getString(id);
+                        ? retryDescription : super.getString(id);
             }
         };
-        UiSettings settings = new UiSettings(new UiSettings.Store() {
-            private final Map<String, String> values = new HashMap<>();
-            @Override public String get(String key, String fallback) {
-                return values.getOrDefault(key, fallback);
-            }
-            @Override public void put(String key, String value) {
-                values.put(key, value);
-            }
-        });
+        UiSettings settings = new UiSettings(new MemoryUiSettingsStore());
         Typography typography = new Typography(context);
         ScoreboardView ledger = new ScoreboardView(context, typography, typography.metrics,
                 0xff222222, 0xff008000, 0xffa00000, row -> FrameStatePolicy.resolve(

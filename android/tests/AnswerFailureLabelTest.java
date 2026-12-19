@@ -1,12 +1,5 @@
 package os.opos.launcher;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import javax.xml.parsers.DocumentBuilderFactory;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
-
 /** Host-side checks for both failed panes with and without partial text. */
 public final class AnswerFailureLabelTest {
     public static void main(String[] args) throws Exception {
@@ -24,14 +17,12 @@ public final class AnswerFailureLabelTest {
         equal(R.string.gpu_failed_partial,
                 AnswerFailureLabel.resource(true, "partial", "stream_error"));
 
-        Document strings = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
-                Files.newInputStream(Path.of("app/src/main/res/values/strings.xml")));
-        equal("Stopped early. Here is what it wrote.", string(strings, "phone_failed_partial"));
-        equal("Stopped early. Here is what it sent.", string(strings, "gpu_failed_partial"));
-        equal("Could not finish on this phone. Try again.", string(strings, "phone_failed"));
-        equal("Could not finish on the computer. Try again.", string(strings, "gpu_failed"));
-        equal("Paused. Resumes when the computer is back.", string(strings, "gpu_paused"));
-        equal("Could not read answer · Retry", string(strings, "answer_garbled"));
+        equal("Stopped early. Here is what it wrote.", TestStrings.string("phone_failed_partial"));
+        equal("Stopped early. Here is what it sent.", TestStrings.string("gpu_failed_partial"));
+        equal("Could not finish on this phone. Try again.", TestStrings.string("phone_failed"));
+        equal("Could not finish on the computer. Try again.", TestStrings.string("gpu_failed"));
+        equal("Paused. Resumes when the computer is back.", TestStrings.string("gpu_paused"));
+        equal("Could not read answer · Retry", TestStrings.string("answer_garbled"));
         // These two stay neutral for every computer: a legacy Mac label such as "M5 Pro PC"
         // classifies as PC, so the template must never be able to put "PC" on a Mac's card.
         String legacyNoun = ComputerWords.noun("M5 Pro PC");
@@ -41,7 +32,7 @@ public final class AnswerFailureLabelTest {
         if (!ComputerWords.apply("Resumes when the PC is back.", legacyNoun).matches(computerWord))
             throw new AssertionError("computer-word check must flag a PC template");
         for (String name : new String[] {"gpu_failed", "gpu_paused"}) {
-            String raw = string(strings, name);
+            String raw = TestStrings.string(name);
             for (String noun : new String[] {
                     ComputerWords.COMPUTER, "MacBook", "Mac", ComputerWords.PC, legacyNoun}) {
                 String shown = ComputerWords.apply(raw, noun);
@@ -51,21 +42,12 @@ public final class AnswerFailureLabelTest {
             }
         }
         equal("Connect the computer by USB-C. If the 6-digit codes match, tap Allow on the phone.",
-                string(strings, "info_replace_pc_steps"));
+                TestStrings.string("info_replace_pc_steps"));
         // The page-level Retry shows for an expired answer ID, so the message names its label.
-        equal("No answer appeared. Tap " + string(strings, "lane_retry") + ".",
-                string(strings, "answer_id_missing"));
-        equal("No answer appeared.", string(strings, "answer_id_missing_no_retry"));
+        equal("No answer appeared. Tap " + TestStrings.string("lane_retry") + ".",
+                TestStrings.string("answer_id_missing"));
+        equal("No answer appeared.", TestStrings.string("answer_id_missing_no_retry"));
         System.out.println("AnswerFailureLabelTest: OK");
-    }
-
-    private static String string(Document document, String name) {
-        NodeList nodes = document.getElementsByTagName("string");
-        for (int i = 0; i < nodes.getLength(); i++) {
-            Element element = (Element) nodes.item(i);
-            if (name.equals(element.getAttribute("name"))) return element.getTextContent();
-        }
-        throw new AssertionError("Missing string resource: " + name);
     }
 
     private static void equal(Object expected, Object actual) {

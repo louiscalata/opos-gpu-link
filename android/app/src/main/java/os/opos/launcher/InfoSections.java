@@ -75,18 +75,6 @@ final class InfoSections {
                                 String pairingStatus, String pairingControls, boolean controlsError,
                                 String[] modelNames, String[] modelReadiness, String appVersion,
                                 String textSize, String theme, String layoutValue, String pairAgainLabel,
-                                String forgetLabel, List<Row> readerRows, Section credits) {
-        return build(computerName, computerId, computerStatus, pairingStatus, pairingControls,
-                controlsError, modelNames, modelReadiness, appVersion, textSize, theme, layoutValue,
-                pairAgainLabel, forgetLabel, readerRows, credits, new Copy("This MacBook", "Models", "Display",
-                        "Name", "ID", "Status", "Pairing", "Pairing setup", "App version",
-                        "Pair again", "Forget", "Text size", "Theme", "Layout"));
-    }
-
-    static List<Section> build(String computerName, String computerId, String computerStatus,
-                                String pairingStatus, String pairingControls, boolean controlsError,
-                                String[] modelNames, String[] modelReadiness, String appVersion,
-                                String textSize, String theme, String layoutValue, String pairAgainLabel,
                                 String forgetLabel, List<Row> readerRows, Section credits, Copy copy) {
         List<Row> computer = new ArrayList<>();
         computer.add(new Row(copy.name, computerName, false, false));

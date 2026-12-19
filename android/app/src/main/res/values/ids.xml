@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <item name="cover_inverted" type="id" />
     <item name="paused_chip" type="id" />
-    <item name="timing_rows_shape" type="id" />
-    <item name="timing_row_on_focus" type="id" />
     <item name="keeps_color" type="id" />
     <item name="model_toggle_selected" type="id" />
     <item name="front_dateline" type="id" />
@@ -21,9 +18,6 @@
     <item name="notes_rewrite" type="id" />
     <item name="notes_rewrite_tidy" type="id" />
     <item name="notes_rewrite_shorten" type="id" />
-    <item name="notes_rewrite_prose" type="id" />
-    <item name="notes_rewrite_structured" type="id" />
-    <item name="notes_rewrite_run" type="id" />
     <item name="notes_rewrite_preview" type="id" />
     <item name="notes_rewrite_error" type="id" />
     <item name="notes_editor" type="id" />
@@ -36,6 +30,4 @@
     <item name="info_theme_value" type="id" />
     <item name="info_layout_label_text" type="id" />
     <item name="info_pair_again" type="id" />
-    <item name="lane_frame_state" type="id" />
-    <item name="lane_frame_phase" type="id" />
 </resources>

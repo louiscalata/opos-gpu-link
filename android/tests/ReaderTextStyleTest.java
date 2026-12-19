@@ -7,20 +7,12 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import java.util.HashMap;
-import java.util.Map;
 
 public final class ReaderTextStyleTest {
     public static void main(String[] args) {
         Context context = new Context();
         Typography typography = new Typography(context);
-        UiSettings settings = new UiSettings(new UiSettings.Store() {
-            private final Map<String, String> values = new HashMap<>();
-            @Override public String get(String key, String fallback) {
-                return values.getOrDefault(key, fallback);
-            }
-            @Override public void put(String key, String value) { values.put(key, value); }
-        });
+        UiSettings settings = new UiSettings(new MemoryUiSettingsStore());
         settings.setReaderMode(true);
         typography.useReader(settings);
         ReaderTextStyle style = new ReaderTextStyle(typography);
