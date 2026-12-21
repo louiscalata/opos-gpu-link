@@ -543,7 +543,7 @@ computer strings belong to the companion, not Android `strings.xml`.
 
 Owner decision (December 5, 2026): answer reports go to a developer email through the Android share sheet,
 with no server and no account. Set the build constant `ReportEmail.DEVELOPER_EMAIL` to
-`josephlouiscalata@gmail.com`. Use this address as the Play developer contact and privacy policy contact email. #336
+`jlcalata@me.com` (owner update, December 21, 2026). Use this address as the Play developer contact and privacy policy contact email. #336
 implements this. The **Report** action
 saves a report on the phone and hides that answer. Each emailed report contains exactly the saved answer text (up to
 4,000 characters), the model name shown on the answer, the owner-selected reason, an optional note of up to 500
