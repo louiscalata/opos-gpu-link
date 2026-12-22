@@ -5050,15 +5050,7 @@ public final class MainActivity extends Activity {
                         : described + ", " + article.repeatedAnswerNote);
             }
         });
-        LinearLayout expandedStateRow = new LinearLayout(this);
-        expandedStateRow.setOrientation(LinearLayout.HORIZONTAL);
-        expandedStateRow.setGravity(Gravity.CENTER_VERTICAL);
-        expandedStateRow.addView(expandedState,
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        expandedStateRow.addView(workingCountLine(),
-                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
-        page.addView(expandedStateRow);
+        page.addView(expandedState);
         expandedScroll = new ScrollView(this) {
             private boolean resizing;
 
@@ -8245,17 +8237,6 @@ public final class MainActivity extends Activity {
         view.setAlpha(0f);
         view.animate().alpha(1f).setDuration(MotionPolicy.durationMs(kind, false))
                 .setInterpolator(new DecelerateInterpolator()).start();
-    }
-
-    private TextView workingCountLine() {
-        TextView view = new TextView(this);
-        typography.state(view);
-        view.setTag(R.id.reader_metric, Boolean.TRUE);
-        view.setTextColor(themeColor(R.color.newspaper_ink));
-        view.setSingleLine(true);
-        view.setEllipsize(TextUtils.TruncateAt.END);
-        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        return view;
     }
 
     private boolean setQuestionHeadline(QuestionHeadlineView view, String fullText) {

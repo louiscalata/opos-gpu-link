@@ -29,7 +29,7 @@ REASON = "word_salad"
 HEAD_CHARS = 600
 TAIL_CHARS = 300
 MIN_CHARS = 1000          # shorter answers are never judged
-RATIO_THRESHOLD = float(os.environ.get("OPOS_GPU_LINK_SALAD_RATIO", "10"))
+RATIO_THRESHOLD = 10.0
 MIN_TAIL_PPL = 60.0       # tail must also be absolutely unpredictable
 _PPL_RE = re.compile(r"Final estimate: PPL = ([0-9.]+)")
 # Pinned judge: bartowski/SmolLM2-135M-Instruct-GGUF, revision 09816acd5d99df7be770d85ea30822623dab342c
@@ -37,6 +37,20 @@ _PPL_RE = re.compile(r"Final estimate: PPL = ([0-9.]+)")
 PINNED_MODEL = "SmolLM2-135M-Instruct-Q8_0.gguf"
 PINNED_SIZE = 144811360
 PINNED_SHA256 = "5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83"
+
+
+def _ratio_threshold():
+    """Salad ratio from the environment, or 10 when the value is missing or not a finite number."""
+    raw = os.environ.get("OPOS_GPU_LINK_SALAD_RATIO")
+    if raw is None:
+        return RATIO_THRESHOLD
+    try:
+        value = float(raw.strip())
+    except ValueError:
+        return RATIO_THRESHOLD
+    if value != value or value in (float("inf"), float("-inf")):
+        return RATIO_THRESHOLD
+    return value
 
 
 def _ngl():
@@ -155,7 +169,7 @@ def salad_reason(text, judge):
     if not enabled():
         return None
     s = score(text, judge)
-    if s and s[0] >= RATIO_THRESHOLD and s[2] >= MIN_TAIL_PPL:
+    if s and s[0] >= _ratio_threshold() and s[2] >= MIN_TAIL_PPL:
         return REASON
     return None
 

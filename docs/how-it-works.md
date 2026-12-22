@@ -22,7 +22,7 @@ Android's USB debugging approval is separate. Each phone approves its own pairin
 
 The question goes to the configured models, and each answer streams into its own row. Phone models run one at a time. If you unplug during a computer answer, the row can show Paused and keep the text already shown. When you plug back in, the answer can continue from the saved text if the companion reconnects and the paused turn is still available. Phone answers can continue.
 
-The Front Page device band shows the computer, link status, and phone. Use **Retry** on a stopped or failed row when available to rerun it. In the compact ledger, **Fastest** compares timed completed answers and **Longest** compares completed answer word counts. The Front Page summary can include partial text in **Longest answer**.
+The Front Page device band shows the computer, link status, and phone. Use **Retry** on a stopped or failed row when available to rerun it. In the compact ledger, **Fastest** compares timed completed answers and **MOST WORDS** compares completed answer word counts. The Front Page summary can include partial text in **Longest answer**.
 
 ## What stays where
 

@@ -98,7 +98,7 @@ public final class NewspaperPaletteTest {
         }
         check(sawSend, "Send uses the inverted primary fill");
 
-        Pattern literal = Pattern.compile("#[0-9A-Fa-f]{6,8}\\b");
+        Pattern literal = Pattern.compile("#[0-9A-Fa-f]{3,8}\\b");
         try (var paths = Files.walk(RES)) {
             for (Path path : paths.filter(p -> p.toString().endsWith(".xml")).toList()) {
                 if (path.endsWith("values/colors.xml")) continue;

@@ -705,6 +705,8 @@ class PageState:
         # Check that the lane can take work before ending the old answer, so a refused Retry
         # leaves a paused PC answer exactly as it was.
         _chosen_panes([pane])
+        if pane in ai_answers.PC_PANES and answers.startup_notice:
+            raise ValueError(answers.startup_notice)
         if latest["state"] not in ai_answers.FINAL:
             self.cancel(latest["id"])
         # The r14 PC work protocol carries no sampler fields. It still gets a fresh answer;

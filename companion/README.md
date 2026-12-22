@@ -50,8 +50,9 @@ The tests use fake adb and do not access the phone. The wire code in `src/opos/g
 
 The companion checks streamed raw text before removing controls. The default-on
 guard detects long repeated characters, repeated fragments or word sequences,
-wordless symbol/control noise, common encoding junk and answers over 8,192
-characters (also bounded by the link's 12,288 UTF-8 bytes). These heuristics reduce
+wordless symbol/control noise, common encoding junk and answers over 12,288
+UTF-8 bytes. 8,192 bytes is the cap on one text message body, not this length
+check. These heuristics reduce
 garbage; they cannot establish whether an answer is factually correct.
 
 The stream holds back up to 512 characters while checking new text in slices of

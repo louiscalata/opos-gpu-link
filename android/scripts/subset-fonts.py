@@ -23,7 +23,8 @@ FONTTOOLS_VERSION = "4.69.1"
 UNMODIFIED_FONTS = {
     "noto_serif_regular.ttf", "noto_serif_bold.ttf", "noto_serif_italic.ttf",
     "noto_serif_bold_italic.ttf",
-    "liberation_mono_regular.ttf", "opendyslexic_regular.otf", "opendyslexic_bold.otf",
+    "liberation_mono_regular.ttf", "liberation_mono_bold.ttf",
+    "opendyslexic_regular.otf", "opendyslexic_bold.otf",
     "atkinson_hyperlegible_regular.ttf", "atkinson_hyperlegible_bold.ttf",
 }
 UI_GLYPHS = " °±·×÷ΔΣΩαβγδεθλμπσω–—’•…←↑→↓↔↦⇐⇒⇔∀∂∃∈∏∑√∞∼≈≠≡≤≥⋯⌄─━■●○◐✓✕‖↻−"

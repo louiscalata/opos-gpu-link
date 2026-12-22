@@ -1,5 +1,9 @@
 package os.opos.launcher;
 
+import android.content.Context;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -144,9 +148,15 @@ public final class AppControlTest {
                 "the paired message is not an old pairing request");
         check(UiPalette.tone("Ready") == UiPalette.Tone.OK, "ready is success green");
         check(UiPalette.tone("Not set up") == UiPalette.Tone.NEUTRAL, "not set up stays ink");
-        String layout = Files.readString(Path.of("app/src/main/res/layout/gpu_link_info.xml"));
-        check(layout.contains("android:labelFor=\"@id/info_pairing_controls\""),
-                "TalkBack reads the visible label with the value");
+        Context context = new Context();
+        LinearLayout content = new LinearLayout(context);
+        InfoPageBuilder.build(context, content, java.util.List.of(new InfoSections.Section(
+                "Computer", java.util.List.of(new InfoSections.Row(
+                        "Name", "M5 Pro", false, false, InfoSections.Role.NAME)))),
+                java.util.List.of(), new Typography(context), 1, 0, 2, 3,
+                LayoutChoice.FRONT_PAGE, choice -> {}, null);
+        InfoSectionsTest.assertRowValue(
+                (TextView) content.findViewById(R.id.info_pc), "Name", "M5 Pro");
         System.out.println("AppControlTest: OK");
     }
 

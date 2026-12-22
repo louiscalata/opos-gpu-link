@@ -37,6 +37,11 @@ GROUP_EXIT_INTERVAL_SECONDS = 0.5
 QUESTION = "Explain how a GPU renders a frame, step by step."
 
 
+def resume_continued(done, failed, produced: bytes, saved: bytes) -> bool:
+    """A resumed answer counts only when it finished, did not fail, and grew past the saved partial."""
+    return bool(done) and not failed and len(produced) > len(saved)
+
+
 def listeners() -> list[str]:
     out = subprocess.run(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                          text=True, timeout=10, check=False).stdout
@@ -105,16 +110,16 @@ def part_a(args) -> dict:
         if up_at:
             checked2, lock2 = set(), threading.Lock()
             src2 = link.LazyServerSource({"question": QUESTION, "partial": partial}, lane["url"], lane["id"], checked2, lock2)
-            t1, data2, done2 = time.monotonic(), b"", False
+            t1, data2, done2, failed2 = time.monotonic(), b"", False, False
             while time.monotonic() - t1 < 180:
                 snap = src2.snapshot()
-                data2, done2 = snap[0], snap[1]
-                if done2 or snap[-1]:
+                data2, done2, failed2 = snap[0], snap[1], snap[-1]
+                if done2 or failed2:
                     break
                 time.sleep(0.1)
             src2.close()
             text2 = data2.decode("utf-8", "replace")
-            out["resumed_finished"] = bool(done2)
+            out["resumed_finished"] = resume_continued(done2, failed2, data2, partial.encode())
             out["resumed_starts_with_partial"] = text2.startswith(partial)
             out["resumed_words"] = len(text2.split())
             out["resumed_garble_reason"] = garble_reason(text2)

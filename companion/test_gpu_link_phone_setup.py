@@ -43,6 +43,57 @@ class RuntimeArchives(unittest.TestCase):
         self.assertNotIn("platform-tools-windows.zip", got)
 
 
+class SetupSelection(unittest.TestCase):
+    def test_windows_system32_nvidia_smi_keeps_cuda_archives(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            src = phone_folder(root, "Windows")
+            for name in (
+                "llama-b12682-bin-win-cuda-13.5-x64.zip",
+                "cudart-llama-bin-win-cuda-13.5-x64.zip",
+                "llama-b12682-bin-win-vulkan-x64.zip",
+            ):
+                (src / "runtime" / name).write_bytes(b"x")
+            system_root = root / "Windows"
+            (system_root / "System32").mkdir(parents=True)
+            (system_root / "System32" / "nvidia-smi.exe").write_bytes(b"smi")
+            real_which = shutil.which
+
+            def which(name, *args, **kwargs):
+                if name == "nvidia-smi":
+                    return None
+                return real_which(name, *args, **kwargs)
+
+            with mock.patch("platform.system", return_value="Windows"), \
+                    mock.patch("platform.machine", return_value="AMD64"), \
+                    mock.patch.object(s.Path, "home", return_value=root / "home"), \
+                    mock.patch.dict(os.environ, {"APPDATA": str(root / "appdata"), "SystemRoot": str(system_root)}), \
+                    mock.patch.object(s.shutil, "which", side_effect=which), \
+                    mock.patch("builtins.print") as shown:
+                code = s.main(["--dry-run", "--source", str(src), "--dest", str(root / "dest")])
+            output = " ".join(str(call.args[0]) for call in shown.call_args_list)
+        self.assertEqual(code, 0)
+        self.assertIn("NVIDIA driver found", output)
+        self.assertIn("cudart-llama-bin-win-cuda-13.5-x64.zip", output)
+        self.assertIn("llama-b12682-bin-win-cuda-13.5-x64.zip", output)
+
+    def test_missing_runtime_directory_uses_the_tools_message(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            src = root / "phone"
+            (src / "models").mkdir(parents=True)
+            (src / "companion").mkdir()
+            with mock.patch("platform.system", return_value="Linux"), \
+                    mock.patch("platform.machine", return_value="x86_64"), \
+                    mock.patch.object(s.Path, "home", return_value=root / "home"), \
+                    mock.patch("builtins.print") as shown:
+                code = s.main(["--source", str(src), "--dest", str(root / "dest")])
+            output = " ".join(str(call.args[0]) for call in shown.call_args_list)
+            self.assertEqual(code, 2)
+            self.assertIn("platform-tools-linux.zip is missing", output)
+            self.assertFalse((root / "dest").exists())
+
+
 class Models(unittest.TestCase):
     def test_nvidia_model_preferred_over_bigger_other(self):
         with tempfile.TemporaryDirectory() as d:

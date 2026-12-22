@@ -1352,6 +1352,22 @@ def _runtime_variant(runtime_dir: Path, binary: Path):
     return match.group(1) if match else None
 
 
+def _rejected_noavx_cache(runtime_dir: Path, binary: Path) -> bool:
+    """True when binary is in the managed no-AVX folder and that folder fails its pin.
+
+    That folder is not llama-<tag>-<variant>, so the manual fallback would accept it. Folders are compared
+    as files, because a link or another letter case can name the same one.
+    """
+    pin = pins.NOAVX_VULKAN_MACOS_X64
+    cache = Path(runtime_dir) / pin["dir"] if pin else None
+    if cache is None or not cache.is_dir():
+        return False
+    parents = {*Path(binary).absolute().parents, *Path(binary).resolve().parents}
+    if not any(parent.is_dir() and parent.samefile(cache) for parent in parents):
+        return False
+    return not noavx_tree_ok(cache, pin)
+
+
 def _llama_binaries(root: Path, system, *, skip_staging=False):
     hits = []
     for name in _llama_server_names(system):
@@ -1387,6 +1403,8 @@ def find_llama_server(runtime_dir: Path, which=None, gpu=None, system=None, mach
     if runtime_dir.is_dir():
         hits = []
         for binary in _llama_binaries(runtime_dir, system, skip_staging=True):
+            if _rejected_noavx_cache(runtime_dir, binary):
+                continue
             root = runtime_dir / binary.relative_to(runtime_dir).parts[0]
             if _has_cuda_libraries(root, _runtime_variant(runtime_dir, binary)):
                 hits.append(binary)
@@ -1407,7 +1425,10 @@ def find_llama_server(runtime_dir: Path, which=None, gpu=None, system=None, mach
             ensure_exec(bundled)
             return hits[-1]
     path = (shutil.which if which is None else which)("llama-server")
-    return Path(path) if path else None
+    if not path:
+        return None
+    found = Path(path)
+    return None if _rejected_noavx_cache(runtime_dir, found) else found
 
 
 def library_dirs(binary: Path, extra_roots=()):
@@ -1477,13 +1498,20 @@ def bundled_noavx_archive(pin=None):
     return path if path.is_file() else None
 
 
-def noavx_tree_ok(root: Path, pin) -> bool:
-    """Every file of the pinned artifact is present with the pinned SHA-256 (and nothing else is trusted)."""
+def noavx_tree_ok(root: Path, pin, unpacked=False) -> bool:
+    """Every file of the pinned artifact is present with the pinned SHA-256.
+
+    A freshly unpacked archive may hold nothing else, except the MANIFEST.json that pack_noavx_vulkan.py adds
+    after it builds the pinned list. An installed folder may also hold the user's own files.
+    """
     for rel, digest in pin["files"].items():
         path = root / rel
         if not path.is_file() or path.is_symlink() or sha256_file(path) != digest:
             return False
-    return True
+    if not unpacked:
+        return True
+    found = {path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_symlink() or not path.is_dir()}
+    return found <= {*pin["files"], "MANIFEST.json"}
 
 
 def ensure_noavx_vulkan(runtime_dir: Path, allow_download=True, pin=None, archive=None):
@@ -1515,7 +1543,7 @@ def ensure_noavx_vulkan(runtime_dir: Path, allow_download=True, pin=None, archiv
     try:
         extract(archive, staging)
         unpacked = staging / pin["dir"]
-        if not noavx_tree_ok(unpacked, pin):
+        if not noavx_tree_ok(unpacked, pin, unpacked=True):
             raise RuntimeError(f"{pin['name']}: unpacked files do not match the pinned list (not used)")
         shutil.rmtree(target, ignore_errors=True)
         unpacked.replace(target)

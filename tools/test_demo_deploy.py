@@ -261,6 +261,7 @@ class DemoDeployHostScriptTests(unittest.TestCase):
         result = self._run_deploy("ready")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--no-extras", result.stderr)
+        self.assertNotIn("extra-model", result.stderr)
         self.assertNotIn("<install> <-r>", self.trace.read_text())
 
     def test_archive_uses_target_home_when_caller_home_differs(self):

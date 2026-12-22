@@ -1235,7 +1235,8 @@ class Security(unittest.TestCase):
                 self.closed = True
 
         url = "http://127.0.0.1:38124/v1/chat/completions"
-        with patch.dict(os.environ, {a.KEY_ENV: "k3y"}), patch.object(http.client, "HTTPConnection", Conn):
+        with patch.dict(os.environ, {a.KEY_ENV: "k3y", "OPOS_GPU_LINK_REASONING_EFFORT": "none"}), \
+                patch.object(http.client, "HTTPConnection", Conn):
             self.assertTrue(link.model_server_preflight(url, "m"))
             source = gpu_link_worker.ServerSource({"question": "A question", "partial": ""}, url, "m")
             try:
@@ -1250,6 +1251,7 @@ class Security(unittest.TestCase):
         for method, target, body, headers in seen:
             self.assertEqual((method, target), ("POST", "/v1/chat/completions"))
             self.assertEqual(headers["Authorization"], "Bearer k3y")
+            self.assertEqual(body.get("reasoning_effort"), "none")
             self.assertNotIn("k3y", json.dumps(body))
         self.assertTrue(all(connection.closed for connection in connections))
 

@@ -9,6 +9,8 @@ import io
 import os
 import socket
 import subprocess
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -103,6 +105,119 @@ class SoakTests(unittest.TestCase):
         self.assertEqual(first["stuck"], second["stuck"])
         self.assertGreaterEqual(first["wait_samples"], 500)
         self.assertGreaterEqual(first["p95_wait_seconds"], first["p50_wait_seconds"])
+
+    def test_cable_pull_answers_only_while_holding_a_ticket(self) -> None:
+        sim = soak.MultiPhoneSoak(seed=0)
+        sim.random.random = lambda: 0.0
+        calls = []
+        real = sim.server.answer
+
+        def answer(phone, request):
+            calls.append((phone, sim.queue.active is not None, sim.paired[phone]))
+            return real(phone, request)
+
+        sim.server.answer = answer
+        sim.round(1)
+        self.assertEqual(sim.stuck, [])
+        self.assertEqual(sorted(phone for phone, _active, _paired in calls), ["flip", "fold"])
+        self.assertTrue(all(active and paired for _phone, active, paired in calls))
+        self.assertEqual(sim.completed, {"flip": 1, "fold": 1})
+        self.assertIsNone(sim.queue.active)
+        stop = threading.Event()
+        ticket = sim.queue.acquire(soak.PHONES[0], stop)
+        sim.paired[soak.PHONES[0]] = False
+        sim._drop_unpaired(soak.PHONES[0], stop, ticket)
+        self.assertIsNone(sim.queue.active)
+
+    def test_cable_pull_that_drops_the_waiting_phone_is_stuck(self) -> None:
+        sim = soak.MultiPhoneSoak(seed=0)
+        sim.random.random = lambda: 0.0
+        real = sim.queue.waiting_phones
+
+        def waiting():
+            phones = real()
+            if not sim.online[soak.PHONES[0]]:
+                return ()
+            return phones
+
+        sim.queue.waiting_phones = waiting
+        sim.round(1)
+        self.assertTrue(any("cable pull" in item for item in sim.stuck))
+
+    def test_hot_plug_brings_the_second_phone_online_before_a_cable_pull(self) -> None:
+        sim = soak.MultiPhoneSoak(seed=0)
+        sim.random.random = lambda: 0.0
+        sim.round(9)
+        self.assertEqual(sim.stuck, [])
+        hot = next(i for i, event in enumerate(sim.events) if "hot-plugged" in event)
+        pull = next(i for i, event in enumerate(sim.events) if "cable pulled" in event)
+        self.assertLess(hot, pull)
+
+    def test_queue_wait_measures_each_acquire_including_resume(self) -> None:
+        sim = soak.MultiPhoneSoak(seed=0)
+        sim.random.random = lambda: 0.0
+        spans = []
+        real = sim.queue.acquire
+
+        def acquire(phone, stop):
+            started = time.monotonic()
+            ticket = real(phone, stop)
+            if ticket is not None:
+                spans.append((phone, time.monotonic() - started))
+            return ticket
+
+        sim.queue.acquire = acquire
+        real_answer = sim._answer
+
+        def slow_answer(phone, index, ticket):
+            time.sleep(0.05)
+            return real_answer(phone, index, ticket)
+
+        sim._answer = slow_answer
+        sim.round(9)
+        self.assertEqual(sim.stuck, [])
+        self.assertEqual([phone for phone, _span in spans], ["flip", "fold", "flip"])
+        self.assertEqual(len(sim.waits["flip"]), 2)
+        self.assertEqual(len(sim.waits["fold"]), 1)
+        reported = (sim.waits["flip"][0], sim.waits["fold"][0], sim.waits["flip"][1])
+        for (_phone, span), sample in zip(spans, reported, strict=True):
+            self.assertAlmostEqual(sample, span, delta=0.02)
+
+    def test_resume_acquire_reports_a_stall_when_fold_keeps_the_ticket(self) -> None:
+        sim = soak.MultiPhoneSoak(seed=0)
+        sim.random.random = lambda: 0.0
+        real_release = sim.queue.release
+        seen = {"n": 0}
+
+        def release(ticket):
+            seen["n"] += 1
+            if seen["n"] > 1:
+                return
+            real_release(ticket)
+
+        sim.queue.release = release
+        finished = threading.Event()
+
+        def work():
+            try:
+                sim.run(3)
+            finally:
+                finished.set()
+
+        threading.Thread(target=work, daemon=True).start()
+        self.assertTrue(finished.wait(2), "resume acquire blocked with an empty stuck list")
+        self.assertIn("round 1: flip resume turn stuck", sim.stuck)
+        self.assertFalse(any("round 2" in item for item in sim.stuck))
+
+    def test_a_ticket_kept_after_the_last_answer_stops_the_run(self) -> None:
+        sim = soak.MultiPhoneSoak(seed=0)
+        sim.random.random = lambda: 0.9
+        real_release = sim.queue.release
+        calls = []
+        sim.queue.release = lambda ticket: calls.append(ticket) or (real_release(ticket) if len(calls) == 1 else None)
+        result = sim.run(3)
+        self.assertEqual(result["rounds"], 0)
+        self.assertEqual(result["stuck"][0], "round 1: the model turn was not released")
 
     def test_no_socket_port_or_device_process_access(self) -> None:
         # No socket means no bind or connection to any reserved demo port.

@@ -178,12 +178,75 @@ final class InfoSectionsTest {
             }
             check(announced);
         }
+        fieldLabelsDoNotStealModelRows();
         equal(1, dialogRoot.getChildCount());
         try {
             sections.clear();
             throw new AssertionError("sections must be immutable");
         } catch (UnsupportedOperationException expected) { }
         System.out.println("InfoSectionsTest: OK");
+    }
+
+    /** A model named like an Info field must stay a model row and leave that field's id alone. */
+    private static void fieldLabelsDoNotStealModelRows() {
+        android.content.Context context = new android.content.Context();
+        LinearLayout content = new LinearLayout(context);
+        String[] names = {"Layout", "Theme", "Name", "ID", "Status", "Pairing"};
+        String[] readiness = {"layout-ready", "theme-ready", "name-ready", "id-ready",
+                "status-ready", "pairing-ready"};
+        java.util.List<String> panes = java.util.List.of("p0", "p1", "p2", "p3", "p4", "p5");
+        java.util.List<InfoSections.Section> built = InfoSections.build(
+                "M5 Pro MacBook Pro", "ab12cd", "Connected", "Saved for this computer",
+                "Ready", false, names, readiness, "1.0", "System font scale: 100%",
+                "Dark", "Front page",
+                "Pair again", "Forget this MacBook", java.util.List.of(),
+                InfoSections.credits(id -> "credit"),
+                new InfoSections.Copy("This MacBook", "Models", "Display", "Name", "ID", "Status",
+                        "Pairing", "Pairing setup", "App version", "Pair again", "Forget",
+                        "Text size", "Theme", "Layout"));
+        var modelRows = InfoPageBuilder.build(context, content, built, panes,
+                new Typography(context), 1, 0, 2, 3, LayoutChoice.FRONT_PAGE, choice -> {},
+                new InfoPageBuilder.ReaderListener() {
+                    @Override public void changeMode(boolean enabled) {}
+                    @Override public void selectFont(UiSettings.ReaderFont font) {}
+                    @Override public void openFontLicenses() {}
+                });
+        equal(1, countIds(content, R.id.info_layout_label_text));
+        equal("Dark", ((TextView) content.findViewById(R.id.info_theme_value)).getText());
+        equal("M5 Pro MacBook Pro", ((TextView) content.findViewById(R.id.info_pc)).getText());
+        equal("ab12cd", ((TextView) content.findViewById(R.id.info_pc_id)).getText());
+        equal("Connected", ((TextView) content.findViewById(R.id.info_pc_status)).getText());
+        equal("Saved for this computer", ((TextView) content.findViewById(R.id.info_pairing)).getText());
+        equal(panes, new java.util.ArrayList<>(modelRows.keySet()));
+        modelRows.get("p0").accept("layout-updated");
+        equal("layout-updated", rowValue(content, "Layout", android.view.View.NO_ID).getText());
+        equal("Dark", ((TextView) content.findViewById(R.id.info_theme_value)).getText());
+        equal("theme-ready", rowValue(content, "Theme", android.view.View.NO_ID).getText());
+        equal("name-ready", rowValue(content, "Name", android.view.View.NO_ID).getText());
+        equal("M5 Pro MacBook Pro", rowValue(content, "Name", R.id.info_pc).getText());
+    }
+
+    private static TextView rowValue(LinearLayout content, String name, int valueId) {
+        for (int i = 0; i < content.getChildCount(); i++) {
+            if (!(content.getChildAt(i) instanceof LinearLayout row)
+                    || row.getChildCount() < 2
+                    || !(row.getChildAt(0) instanceof TextView label)
+                    || !(row.getChildAt(1) instanceof TextView value)
+                    || !name.contentEquals(label.getText())
+                    || value.getId() != valueId) {
+                continue;
+            }
+            return value;
+        }
+        throw new AssertionError("Missing row " + name + " id " + valueId);
+    }
+
+    private static int countIds(android.view.View view, int id) {
+        int count = view.getId() == id ? 1 : 0;
+        if (view instanceof android.view.ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) count += countIds(group.getChildAt(i), id);
+        }
+        return count;
     }
 
     private static java.util.List<InfoSections.Section> sections(
@@ -247,7 +310,7 @@ final class InfoSectionsTest {
         assertRowValue(value, label, text);
     }
 
-    private static void assertRowValue(TextView value, String label, String text) {
+    static void assertRowValue(TextView value, String label, String text) {
         equal(text, value.getText());
         equal(label + ": " + text, ((View) value.getParent()).getContentDescription());
     }
