@@ -24,7 +24,7 @@ answers. These are properties of the sideload setup, not protections to carry in
 | Flavor | Artifact and behavior | Source and build rule |
 | --- | --- | --- |
 | `sideload` | The existing debug APK and `adb`/phone-service behavior stay unchanged. | Keep `android/scripts/build-debug-apk.sh`: it builds debug APKs signed with the developer's debug keystore (CI supplies its own temporary debug keystore). Compile shared Java plus `android/app/src/sideload/java`. [build-debug-apk.sh L40-L70](../android/scripts/build-debug-apk.sh#L40-L70) |
-| `play` | A release Android App Bundle with a self-contained computer lane. | Add `android/scripts/build-play-bundle.sh` for shared Java plus `android/app/src/play/java`, `aapt2 --proto-format`, R8 shrinking, and `bundletool`. The release build is not debuggable. Retain the R8 mapping file for Play. Sign the upload bundle with an upload key accessed from the macOS Keychain; Google Play App Signing holds the app signing key. For Linux CI, accept explicit test-signing inputs from an ephemeral keystore generated for that job; inspect its signature and discard it after the job. Never use the upload key for CI test signing. Transform the main manifest, including permissions and the service. [AndroidManifest.xml L2-L11](../android/app/src/main/AndroidManifest.xml#L2-L11), [AndroidManifest.xml L35-L55](../android/app/src/main/AndroidManifest.xml#L35-L55) |
+| `play` | A release Android App Bundle with a self-contained computer lane. | Add `android/scripts/build-play-bundle.sh` for shared Java plus `android/app/src/play/java`, `aapt2 --proto-format`, R8 shrinking, and `bundletool`. The release build is not debuggable. Retain the R8 mapping file for Play. Sign the upload bundle with an upload key accessed from the macOS Keychain; Google Play App Signing holds the app signing key. For Linux CI, accept explicit test-signing inputs from an ephemeral keystore generated for that job; inspect its signature and discard it after the job. Never use the upload key for CI test signing. Transform the main manifest, including permissions and the service. [AndroidManifest.xml L2-L11](../android/app/src/main/AndroidManifest.xml#L2-L11), [AndroidManifest.xml L40-L55](../android/app/src/main/AndroidManifest.xml#L40-L55) |
 
 These repository builds invoke SDK tools directly, not Gradle; the release target is
 `android/scripts/build-play-bundle.sh`, not `bundleRelease`. Keep SDK, version, and manifest values in the two
@@ -53,9 +53,9 @@ and text messages keep `PROTO = 2` signing. Port `g1`–`g3` work/status routes;
 streaming; keep Python model-stream reply vectors for sideload. The Python protocol defines framing and signatures.
 [gpu_link_proto.py L12-L29](../phone-service/src/opos/gpu_link_proto.py#L12-L29),
 [gpu_link_proto.py L31-L44](../phone-service/src/opos/gpu_link_proto.py#L31-L44),
-[gpu_link_proto.py L55-L57](../phone-service/src/opos/gpu_link_proto.py#L55-L57),
-[gpu_link_proto.py L83-L143](../phone-service/src/opos/gpu_link_proto.py#L83-L143),
-[gpu_link_proto.py L240-L269](../phone-service/src/opos/gpu_link_proto.py#L240-L269),
+[gpu_link_proto.py L57-L59](../phone-service/src/opos/gpu_link_proto.py#L57-L59),
+[gpu_link_proto.py L85-L145](../phone-service/src/opos/gpu_link_proto.py#L85-L145),
+[gpu_link_proto.py L242-L272](../phone-service/src/opos/gpu_link_proto.py#L242-L272),
 [gpu_link_proto.py L13](../phone-service/src/opos/gpu_link_proto.py#L13),
 [gpu_link_proto.py L39](../phone-service/src/opos/gpu_link_proto.py#L39),
 [gpu_link_proto.py L262-L264](../phone-service/src/opos/gpu_link_proto.py#L262-L264).
@@ -65,10 +65,10 @@ The Python link service stores one computer; the Java port must store records by
 status, advertised models, leases, and lease history separate. Pass the authenticated ID through
 work polls, advertisements, status checks, and answer posts; a request may read or change only that
 computer's state. Forget follows `forget(expected_id)` for one ID and never resets another computer's
-state. Refuse a new pairing record whose ID already exists. [gpu_link_proto.py L71-L73](../phone-service/src/opos/gpu_link_proto.py#L71-L73),
+state. Refuse a new pairing record whose ID already exists. [gpu_link_proto.py L73-L75](../phone-service/src/opos/gpu_link_proto.py#L73-L75),
 [gpu_link.py L248-L259](../phone-service/src/opos/gpu_link.py#L248-L259),
 [gpu_link.py L390-L410](../phone-service/src/opos/gpu_link.py#L390-L410),
-[gpu_link.py L645-L673](../phone-service/src/opos/gpu_link.py#L645-L673).
+[gpu_link.py L644-L680](../phone-service/src/opos/gpu_link.py#L644-L680).
 
 The Play UI obtains snapshots, sends questions, cancels, retries, and reads answers through the in-process
 interface. It does not start the `8765` HTTP app API or issue a page token. The source app API shows the
@@ -78,8 +78,8 @@ The owner selects a row before sending (preselected when only one computer is pa
 that row's `pc_id`. Only that computer can lease it, report its status, or post its text. Refuse those operations from another authenticated ID,
 including after the selected computer is forgotten. Each row shows its pairing date beside the
 reported name; never merge rows by name. The owner removes stale rows with Forget.
-[link_api.py L344-L380](../phone-service/src/opos/link_api.py#L344-L380),
-[link_api.py L618-L665](../phone-service/src/opos/link_api.py#L618-L665),
+[link_api.py L347-L434](../phone-service/src/opos/link_api.py#L347-L434),
+[link_api.py L613-L680](../phone-service/src/opos/link_api.py#L613-L680),
 [phone-service/README.md L13-L20](../phone-service/README.md#L13-L20).
 
 The app owns pairing state, so proposed **Allow this computer** and **Decline pairing**, plus **Allow pairing
@@ -101,9 +101,9 @@ is available on the app's supported API levels.
 
 The Play flavor omits pairing-control key delivery and app-control proof. Those defend the separate sideload
 app API; signed companion work messages remain. [Pairing prompts](../android/app/src/main/res/values/strings.xml#L46-L69),
-[forgetting a computer](../android/app/src/main/res/values/strings.xml#L426-L428).
+[forgetting a computer](../android/app/src/main/res/values/strings.xml#L428-L430).
 [app_control.py L2-L25](../phone-service/src/opos/app_control.py#L2-L25),
-[link_api.py L583-L604](../phone-service/src/opos/link_api.py#L583-L604),
+[link_api.py L590-L611](../phone-service/src/opos/link_api.py#L590-L611),
 [SECURITY.md L19-L23](../SECURITY.md#L19-L23).
 Keep internal terms such as flavor, lane, and `PC` out of shipped strings; use **computer** for any computer.
 
@@ -230,7 +230,7 @@ No queued candidate is promoted automatically; replacement requires a fresh comp
 An unrevealed slot cannot survive its reveal deadline, and the owner can evict it without waiting. Test a
 hostile client racing the intended companion and owner recovery through these actions. The sideload service
 instead allows a pending enrolment and closes after refusals or expirations.
-[gpu_link.py L520-L562](../phone-service/src/opos/gpu_link.py#L520-L562).
+[gpu_link.py L519-L541](../phone-service/src/opos/gpu_link.py#L519-L541).
 
 Network enrolment uses a Play-only version `play-pair-v1`; each flavor rejects the other's enrolment version.
 The exchange uses commitment-based numeric comparison, analogous to Bluetooth LE Secure Connections numeric
@@ -266,8 +266,8 @@ request state on owner decline, cancellation, failed reveal, window expiry, reco
 process restart. A displayed decline sends a `phone-declined` tag on the same connection when possible,
 then closes it. The sideload code lacks this exchange and receives its enrolment key through the trusted
 `adb shell -T nc` stdin channel, not the
-USB-forwarded TCP connection used for other requests. [gpu_link_proto.py L65-L68](../phone-service/src/opos/gpu_link_proto.py#L65-L68),
-[gpu_link_proto.py L303-L310](../phone-service/src/opos/gpu_link_proto.py#L303-L310),
+USB-forwarded TCP connection used for other requests. [gpu_link_proto.py L67-L70](../phone-service/src/opos/gpu_link_proto.py#L67-L70),
+[gpu_link_proto.py L305-L312](../phone-service/src/opos/gpu_link_proto.py#L305-L312),
 [AdbBridge L725-L729](../companion/opos_gpu_link.py#L725-L729).
 
 **Pairing messages on the wire.** The companion sends each step in its own HTTP/1.1 POST to
@@ -380,7 +380,7 @@ its matching pin record. For a selected saved phone, a different certificate aft
 data clear, or Keystore key loss is a mismatch: the companion refuses the changed pin, asks the owner to Forget and pair again, and
 never silently re-pins. DNS-SD names, instance IDs, and addresses remain hints. The sideload store is keyed by
 `adb` serial and stores only the key. [KeyStore L481-L526](../companion/opos_gpu_link.py#L481-L526),
-[MainActivity.java L11633-L11712](../android/app/src/main/java/os/opos/launcher/MainActivity.java#L11633-L11712).
+[MainActivity.java L11658-L11737](../android/app/src/main/java/os/opos/launcher/MainActivity.java#L11658-L11737).
 
 A middle machine must commit its phone-side input before seeing `Np`; under fresh independent inputs, an
 undetected match is about one in a million **per challenge**, the mathematical bound of a six-digit code, not
@@ -443,11 +443,11 @@ After pairing, network `send()` uses pinned TLS and an IP-literal Host with port
 enrolment uses its separate TLS path. Test end to end with `adb` absent and USB debugging unauthorized.
 [opos_gpu_link.py L2293-L2384](../companion/opos_gpu_link.py#L2293-L2384),
 [gpu_link_worker.py L107-L137](../companion/gpu_link_worker.py#L107-L137),
-[gpu_link_worker.py L299-L360](../companion/gpu_link_worker.py#L299-L360).
+[gpu_link_worker.py L303-L368](../companion/gpu_link_worker.py#L303-L368).
 
 The phone remains server because the worker polls `/v1/work?wait=0` and posts answer text. A computer server
 would reverse that protocol direction. Wi-Fi client isolation can block peer traffic; USB tethering provides
-another path. [gpu_link_worker.py L948-L951](../companion/gpu_link_worker.py#L948-L951).
+another path. [gpu_link_worker.py L946-L979](../companion/gpu_link_worker.py#L946-L979).
 
 ### Service and network lifecycle
 
@@ -570,10 +570,10 @@ alongside implementation but do not satisfy this gate until integrated:
 - `connectedDevice` declaration, qualifying permission, foreground startup/failure behavior, and removal of
   Play `BOOT_COMPLETED` startup and `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` verified in the package and on device.
   Runtime prerequisites alone do not prove Play policy eligibility; resolve Console review for Wi-Fi/tether
-  use or redesign the service before submission. [AndroidManifest.xml L44-L55](../android/app/src/main/AndroidManifest.xml#L44-L55),
+  use or redesign the service before submission. [AndroidManifest.xml L49-L61](../android/app/src/main/AndroidManifest.xml#L49-L61),
   [BootReceiver.java L7-L13](../android/app/src/main/java/os/opos/launcher/BootReceiver.java#L7-L13).
 - Unlocked, current-request approval enforced; remove Play `showWhenLocked`/`turnScreenOn` and pairing code
-  from all notifications. [AndroidManifest.xml L35-L43](../android/app/src/main/AndroidManifest.xml#L35-L43),
+  from all notifications. [AndroidManifest.xml L40-L48](../android/app/src/main/AndroidManifest.xml#L40-L48),
   [LinkWatcherService.java L210-L238](../android/app/src/main/java/os/opos/launcher/LinkWatcherService.java#L210-L238).
 - Applicable platform and Play Console requirements independently checked for the submitted target; physical
   matrix below and external pairing-protocol security review passed before submission.
@@ -629,6 +629,6 @@ the supported companion systems are macOS, Windows, and Linux. [build.gradle L10
 | API 29 and highest supported phones × macOS/Windows/Linux | End-to-end answer succeeds with `adb` absent from `PATH` and USB debugging unauthorized. | NOT RUN |
 
 The existing protocol rejects repeated nonces and rotates each computer's epoch at `NONCES_PER_PC = 4096`; the Java port
-must preserve that bounded behavior. [gpu_link_proto.py L17-L29](../phone-service/src/opos/gpu_link_proto.py#L17-L29),
+must preserve that bounded behavior. [gpu_link_proto.py L17-L31](../phone-service/src/opos/gpu_link_proto.py#L17-L31),
 [gpu_link.py L390-L410](../phone-service/src/opos/gpu_link.py#L390-L410). A compromised phone and radio
 jamming remain outside the pairing boundary; TLS and request limits do not prevent them.
