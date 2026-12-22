@@ -1,5 +1,5 @@
 /* Edit the source values below to re-theme site colours; check.py verifies HTML mirrors.
-   Logo artwork uses a separate Android launcher palette from brand/app-icon. */
+   Logo artwork keeps its own palette, separate from these tokens. */
 :root {
   --light-bg: #F2F1EC;
   --light-surface: #FBFAF6;

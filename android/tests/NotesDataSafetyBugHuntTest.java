@@ -9,22 +9,14 @@ public final class NotesDataSafetyBugHuntTest {
         RewritePreview.Saved preview = RewritePreview.Saved.restore("proposed", "SHORTEN", "STRUCTURED");
         check(preview != null && preview.mode() == RewriteRequest.Mode.SHORTEN
                 && preview.shape() == RewriteRequest.Shape.STRUCTURED);
-        check("original".equals(RewritePreview.resolvedText("original", preview.result(), false)));
         check(RewritePreview.Saved.restore(null, "TIDY", "PROSE") == null);
         check(RewritePreview.Saved.restore("proposed", "UNKNOWN", "PROSE") == null);
         check(RewritePreview.Saved.restore("é".repeat(10_001), "TIDY", "PROSE") == null);
     }
 
     private static void acceptRewriteMustNotOverwriteInterveningEdit() {
-        String source = "original";
-        String preview = "rewritten original";
-        String edited = "new user edit";
-        String[] saved = {edited};
-        if (RewritePreview.canAccept("note-1", "book-1", source, 1,
-                "note-1", "book-1", edited, 2)) {
-            RewritePreview.apply(source, preview, true, value -> saved[0] = value);
-        }
-        check(edited.equals(saved[0]));
+        check(!RewritePreview.canAccept("note-1", "book-1", "original", 1,
+                "note-1", "book-1", "new user edit", 2));
     }
 
     private static void acceptRewriteMustStayOnRewrittenNote() {

@@ -35,12 +35,14 @@ STALE_COPY = (
 FORBIDDEN = dict.fromkeys(PUBLIC_COPY, STALE_COPY)
 SECURITY_POLICY_SURFACES = ("README.md", "CONTRIBUTING.md")
 SECURITY_REPORTING_SURFACES = ("SECURITY.md", "site/security.html", STUDIO.as_posix())
+ISSUE_CONTACT = ".github/ISSUE_TEMPLATE/config.yml"
 SECURITY_COPY = {
     "disabled": "GitHub private vulnerability reporting is disabled. Open a minimal public issue "
                 "requesting a private channel. Keep vulnerability details out of the issue.",
     "enabled": "Report vulnerabilities privately through GitHub security advisories.",
 }
 ADVISORY_FORM = "https://github.com/louiscalata/opos-gpu-link/security/advisories/new"
+PUBLIC_ISSUE = "https://github.com/louiscalata/opos-gpu-link/issues/new"
 
 
 def svg_labels(source):
@@ -106,6 +108,14 @@ def check_security(root, state):
             yield f"{target}: direct vulnerability reports to the security policy"
         if state == "disabled" and (ADVISORY_FORM in surface or "Report vulnerabilities privately" in surface):
             yield f"{target}: private reporting is disabled"
+    # The new-issue page shows this contact link even when the policy pages already match.
+    contact = (root / ISSUE_CONTACT).read_text(encoding="utf-8")
+    contact_url = ADVISORY_FORM if state == "enabled" else PUBLIC_ISSUE
+    stale_url = PUBLIC_ISSUE if state == "enabled" else ADVISORY_FORM
+    if expected not in contact or other.split(".")[0] in contact:
+        yield f"{ISSUE_CONTACT}: reporting instructions must match security_status={state}"
+    if contact_url not in contact or stale_url in contact:
+        yield f"{ISSUE_CONTACT}: contact link must match security_status={state}"
 
 
 def render(template, values):

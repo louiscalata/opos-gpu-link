@@ -99,7 +99,7 @@ class Page(HTMLParser):
                 self.stylesheets.append(attrs.get("href"))
             elif rel == "canonical":
                 self.canonicals.append(attrs.get("href"))
-            elif rel not in {"icon", "apple-touch-icon", "stylesheet"}:
+            elif rel not in {"icon", "apple-touch-icon"}:
                 fail(where, f"unexpected link relation: {rel}")
         for name in ("href", "src"):
             if name in attrs:
@@ -307,8 +307,7 @@ COLOR_LITERAL = re.compile(
 )
 
 
-# Standalone logo artwork mirrors Android launcher colours in brand/app-icon.
-# These assets keep their brand palette independently of the site theme.
+# These assets keep their own palette, separate from the site tokens.
 LOGO_PALETTE_ALLOWLIST = {"assets/favicon.svg", "assets/wordmark.svg"}
 
 

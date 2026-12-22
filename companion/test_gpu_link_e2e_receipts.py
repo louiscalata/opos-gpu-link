@@ -44,6 +44,19 @@ def replace_receipt(path, swap):
     path.write_text("replacement")
 
 
+def fail_after_prefix(file, *, marker=None):
+    failing = Mock(wraps=file)
+
+    def write(data):
+        if marker is not None and data != marker:
+            return file.write(data)
+        failing.write.side_effect = OSError(28, "No space left on device")
+        return file.write(data[:5])
+
+    failing.write.side_effect = write
+    return failing
+
+
 class RuntimeReceiptTests(unittest.TestCase):
     def test_mlx_security_checks_loopback_without_llama_key(self):
         rt = SimpleNamespace(model_backend=MLX, servers=[SimpleNamespace(port=38400)])
@@ -184,19 +197,7 @@ class RuntimeReceiptTests(unittest.TestCase):
         fdopen = os.fdopen
 
         def partial_write(*args, **kwargs):
-            file = fdopen(*args, **kwargs)
-            failing = Mock(wraps=file)
-            calls = 0
-
-            def write(data):
-                nonlocal calls
-                calls += 1
-                if calls == 1:
-                    return file.write(data[:5])
-                raise OSError(28, "No space left on device")
-
-            failing.write.side_effect = write
-            return failing
+            return fail_after_prefix(fdopen(*args, **kwargs))
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "receipt.json"
@@ -222,21 +223,7 @@ class RuntimeReceiptTests(unittest.TestCase):
         fdopen = os.fdopen
 
         def fail_after_marker_prefix(*args, **kwargs):
-            file = fdopen(*args, **kwargs)
-            failing = Mock(wraps=file)
-            marker_started = False
-
-            def write(data):
-                nonlocal marker_started
-                if marker_started:
-                    raise OSError(28, "No space left on device")
-                if data == e2e.INCOMPLETE_RECEIPT:
-                    marker_started = True
-                    return file.write(data[:5])
-                return file.write(data)
-
-            failing.write.side_effect = write
-            return failing
+            return fail_after_prefix(fdopen(*args, **kwargs), marker=e2e.INCOMPLETE_RECEIPT)
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "receipt.json"
@@ -280,17 +267,7 @@ class RuntimeReceiptTests(unittest.TestCase):
             path = Path(directory) / "receipt.json"
             with e2e.clear_receipt(path) as file:
                 e2e.write_receipt(path, file, RUNTIME_RECEIPT)
-                failing = Mock(wraps=file)
-                calls = 0
-
-                def write(data):
-                    nonlocal calls
-                    calls += 1
-                    if calls == 1:
-                        return file.write(data[:5])
-                    raise OSError(28, "No space left on device")
-
-                failing.write.side_effect = write
+                failing = fail_after_prefix(file)
                 with self.assertRaisesRegex(SystemExit, "No space left on device"):
                     e2e.write_receipt(path, failing, RUNTIME_RECEIPT | {"extra": "x" * 1000})
             with e2e.clear_receipt(path):

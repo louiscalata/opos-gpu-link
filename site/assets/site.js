@@ -62,13 +62,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const settings = document.querySelector(".mast-settings");
   const themeControl = settings.querySelector("[data-theme-control]");
-  const lightCaptures = document.querySelectorAll("[data-light-capture]");
   function updateTheme() {
     applyTheme();
     themeControl.textContent = "Theme: " + theme[0].toUpperCase() + theme.slice(1);
-    for (const source of lightCaptures) {
-      source.media = theme === "system" ? "print, (prefers-color-scheme: light)" : theme === "light" ? "all" : "print";
-    }
   }
   updateTheme();
   themeControl.hidden = false;

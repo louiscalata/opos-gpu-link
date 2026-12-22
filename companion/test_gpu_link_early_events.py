@@ -1,5 +1,6 @@
 """Model-server events raised before the phone link subscribes still reach the operator."""
 
+import contextlib
 import http.client
 import queue
 import threading
@@ -31,11 +32,16 @@ def fake_phone():
     return pc
 
 
-def companion_lines(rt):
-    """Run one companion session against rt and return the lines it queued, in order."""
+def session_companion(rt):
     app = link.Companion.__new__(link.Companion)
     app.running, app.events = True, queue.SimpleQueue()
     app.args = SimpleNamespace(model=LEAD, runtime=rt, extra_models=[])
+    return app
+
+
+def companion_lines(rt):
+    """Run one companion session against rt and return the lines it queued, in order."""
+    app = session_companion(rt)
     with patch.object(link, "AnswerWorker"):
         app._start_worker(fake_phone())
         app.worker.join(2)
@@ -50,11 +56,7 @@ def drain_raw(app):
 
 
 def drain(app):
-    lines = []
-    while not app.events.empty():
-        event = app.events.get()
-        lines.append(event[1] if isinstance(event, tuple) else event)
-    return lines
+    return [event[1] if isinstance(event, tuple) else event for event in drain_raw(app)]
 
 
 class EarlyRuntimeEvents(unittest.TestCase):
@@ -172,30 +174,31 @@ class EarlyRuntimeEvents(unittest.TestCase):
         self.assertEqual(link.runtime_event_line({"status": "port_busy", "model": "Nemotron 3.5 Bolt"}),
                          "Error: Model port is busy. Free it, then restart GPU Link.")
 
-    def test_event_reaching_a_stopped_session_is_held_for_the_next(self):
-        rt = runtime()
-        app = link.Companion.__new__(link.Companion)
-        app.running, app.events = True, queue.SimpleQueue()
-        app.args = SimpleNamespace(model=LEAD, runtime=rt, extra_models=[])
+    @contextlib.contextmanager
+    def listening_session(self, rt):
+        app = session_companion(rt)
         listening, release = threading.Event(), threading.Event()
 
-        class Blocking:
-            def __init__(self, *_args, **_kwargs):
-                pass
+        def run(_stop):
+            listening.set()
+            release.wait(5)  # Hold the worker before its finally block unregisters the listener.
 
-            def run(self, _stop):
-                listening.set()
-                release.wait(5)  # hold run() before its finally can unlisten
-
-        with patch.object(link, "AnswerWorker", Blocking):
+        with patch.object(link, "AnswerWorker", return_value=SimpleNamespace(run=run)):
             app._start_worker(fake_phone())
-            self.assertTrue(listening.wait(2))
+            try:
+                self.assertTrue(listening.wait(2))
+                yield app
+            finally:
+                release.set()
+                app.worker.join(2)
+
+    def test_event_reaching_a_stopped_session_is_held_for_the_next(self):
+        rt = runtime()
+        with self.listening_session(rt) as app:
             app.generation += 1  # what _stop_worker does first, before the worker unlistens
             rt._watch_event({"port": 18090, "status": "restarted"})
             self.assertEqual(len(rt.callbacks), 1)  # the stale listener is still registered
             self.assertEqual([e["status"] for e in rt.held_events], ["restarted"])
-            release.set()
-            app.worker.join(2)
         self.assertNotIn("Model server for Nemotron 3.5 Bolt restarted.", drain(app))
         app.generation += 1  # leave the stale generation behind before the next session
         with patch.object(link, "AnswerWorker"):
@@ -207,31 +210,25 @@ class EarlyRuntimeEvents(unittest.TestCase):
 
     def test_line_accepted_just_before_stop_survives_tick(self):
         rt = runtime()
-        app = link.Companion.__new__(link.Companion)
-        app.running, app.events = True, queue.SimpleQueue()
-        app.args = SimpleNamespace(model=LEAD, runtime=rt, extra_models=[])
-        listening, release = threading.Event(), threading.Event()
-
-        class Blocking:
-            def __init__(self, *_args, **_kwargs):
-                pass
-
-            def run(self, _stop):
-                listening.set()
-                release.wait(5)
-
-        with patch.object(link, "AnswerWorker", Blocking):
-            app._start_worker(fake_phone())
-            self.assertTrue(listening.wait(2))
+        with self.listening_session(rt) as app:
             rt._watch_event({"port": 18090, "status": "restarted"})  # accepted while current
             app.generation += 1  # then the session is invalidated before tick() shows it
-            release.set()
-            app.worker.join(2)
         shown = []
         for event in drain_raw(app):
             if not isinstance(event, tuple) or event[0] == app.generation:
                 shown.append(event[1] if isinstance(event, tuple) else event)
         self.assertIn("Model server for Nemotron 3.5 Bolt restarted.", shown)
+
+
+class RaisingStdout:
+    def __init__(self, error):
+        self.error = error
+
+    def write(self, _text):
+        raise self.error
+
+    def flush(self):
+        raise self.error
 
 
 class Recorder:
@@ -427,42 +424,21 @@ class HeldErrorsKeepTheCurrentStep(unittest.TestCase):
         self.assertEqual(app.status.lines, [self.GAVE_UP])  # set once: no flicker from the retry line
 
     def test_broken_stdout_during_the_diagnostic_still_schedules_the_usb_retry(self):
-        class RaisingStdout:
-            def __init__(self, error):
-                self.error = error
-
-            def write(self, _text):
-                raise self.error
-
-            def flush(self):
-                raise self.error
-
         for broken in (BrokenPipeError(32, "Broken pipe"), ValueError("I/O operation on closed file")):
             with self.subTest(error=type(broken).__name__):
                 rt = runtime()
                 gave_up_while_unlistened(rt)
                 app = offline_companion(rt)
                 app.status = Recorder()  # window status: the diagnostic goes to the terminal
-                stdout = RaisingStdout(broken)
                 with patch.object(app, "_connect", side_effect=link.RetryLater(link.USB_LINK_UNVERIFIED)), \
                         patch.object(app, "_schedule_retry", wraps=app._schedule_retry) as retry, \
-                        patch("sys.stdout", stdout):
+                        patch("sys.stdout", RaisingStdout(broken)):
                     app.tick()  # must not raise
                 retry.assert_called_once_with()
                 self.assertEqual(app.status.lines[-1], link.USB_LINK_UNVERIFIED)
                 self.assertEqual(rt.held_events, [])
 
     def test_broken_terminal_stdout_still_schedules_the_retry(self):
-        class RaisingStdout:
-            def __init__(self, error):
-                self.error = error
-
-            def write(self, _text):
-                raise self.error
-
-            def flush(self):
-                raise self.error
-
         down = link.RetryLater(link.MODEL_SERVER_UNAVAILABLE, model_server=True)
         for broken in (BrokenPipeError(32, "Broken pipe"), OSError(5, "Input/output error"),
                        ValueError("I/O operation on closed file")):

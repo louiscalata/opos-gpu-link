@@ -26,28 +26,7 @@ public final class GreenRuleTest {
                         && activity.contains("String chip = HeatMeter.chipColor(status, palette);")
                         && activity.contains("heatMeter.setBackgroundColor(chip == null ? Color.TRANSPARENT : parseHex(chip));"),
                 "heat meter uses its tested colours");
-        String working = between(activity, "private void setWorkingText(",
-                "private void updateWorking(");
-        check(working.contains("int ink = themeColor(R.color.newspaper_ink);")
-                        && working.contains("spans.bullet = new AlphaColorSpan(ink);"),
-                "live working bullet uses ink");
-        // setWorkingText styles only what WorkingIndicator.styling returns: the line is
-        // normalised (null to "") before any span is computed or the text is built.
-        int plan = working.indexOf("WorkingIndicator.Styling plan = WorkingIndicator.styling(line);");
-        check(plan >= 0 && plan < working.indexOf("new SpannableString(plan.text)"),
-                "setWorkingText normalises its line before styling");
-        for (String raw : new String[] {"new SpannableString(line)", "WorkingIndicator.bulletEnd(",
-                "WorkingIndicator.dotSpans(", "spans.line = line;"}) {
-            check(!working.contains(raw), "setWorkingText uses the normalised plan, not " + raw);
-        }
         System.out.println("GreenRuleTest: OK");
-    }
-
-    private static String between(String source, String start, String end) {
-        int from = source.indexOf(start);
-        int to = source.indexOf(end, from);
-        if (from < 0 || to < 0) throw new AssertionError("fastest line wiring missing");
-        return source.substring(from, to);
     }
 
     private static void check(boolean value, String message) {

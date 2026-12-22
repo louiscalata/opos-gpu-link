@@ -10,7 +10,6 @@ final class UiSettings {
         void put(String key, String value);
     }
 
-    static final String KEY_TYPOGRAPHY = "ui_typography";
     static final String KEY_THEME = "ui_theme";
     static final String THEME_DARK = "dark";
     static final String THEME_LIGHT = "light";
@@ -67,10 +66,6 @@ final class UiSettings {
         String value = store.get(KEY_THEME, THEME_DARK);
         if (THEME_LIGHT.equals(value) || THEME_SYSTEM.equals(value)) return value;
         return THEME_DARK;
-    }
-
-    boolean setTypography(String id) {
-        return TypeChoice.DEFAULT.equals(id);
     }
 
     boolean setTheme(String id) {

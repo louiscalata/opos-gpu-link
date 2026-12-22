@@ -98,8 +98,8 @@ so locales with native digits still show the ASCII digits the computer shows.
 is available on the app's supported API levels.
 
 The Play flavor omits pairing-control key delivery and app-control proof. Those defend the separate sideload
-app API; signed companion work messages remain. [strings.xml L50-L66](../android/app/src/main/res/values/strings.xml#L50-L66),
-[strings.xml L387-L389](../android/app/src/main/res/values/strings.xml#L387-L389).
+app API; signed companion work messages remain. [Pairing prompts](../android/app/src/main/res/values/strings.xml#L46-L69),
+[forgetting a computer](../android/app/src/main/res/values/strings.xml#L426-L428).
 [app_control.py L2-L25](../phone-service/src/opos/app_control.py#L2-L25),
 [link_api.py L583-L604](../phone-service/src/opos/link_api.py#L583-L604),
 [SECURITY.md L19-L23](../SECURITY.md#L19-L23).
@@ -378,7 +378,7 @@ its matching pin record. For a selected saved phone, a different certificate aft
 data clear, or Keystore key loss is a mismatch: the companion refuses the changed pin, asks the owner to Forget and pair again, and
 never silently re-pins. DNS-SD names, instance IDs, and addresses remain hints. The sideload store is keyed by
 `adb` serial and stores only the key. [KeyStore L481-L526](../companion/opos_gpu_link.py#L481-L526),
-[MainActivity.java L8045-L8066](../android/app/src/main/java/os/opos/launcher/MainActivity.java#L8045-L8066).
+[MainActivity.java L11633-L11712](../android/app/src/main/java/os/opos/launcher/MainActivity.java#L11633-L11712).
 
 A middle machine must commit its phone-side input before seeing `Np`; under fresh independent inputs, an
 undetected match is about one in a million **per challenge**, the mathematical bound of a six-digit code, not
