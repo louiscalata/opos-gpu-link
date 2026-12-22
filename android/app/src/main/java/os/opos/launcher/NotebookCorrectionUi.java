@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Locale;
 
 final class NotebookCorrectionUi {
-    enum SaveResult { SAVED, MISSING_RIGHT, SAME_WORDING, NOT_MEASURED }
+    enum SaveResult { SAVED, MISSING_RIGHT, SAME_WORDING, TOO_LONG, NOT_MEASURED }
 
     static List<NotebookCorrections.Entry> read(NotebookCorrections corrections, String notebookId) {
         return NotebookTabs.readOrUnknown(() -> corrections.measuredList(notebookId));
@@ -37,7 +37,14 @@ final class NotebookCorrectionUi {
         }
 
         SaveResult save(NotebookMemory memory, NotebookCorrections corrections, long now) {
-            if (right.trim().isEmpty()) return SaveResult.MISSING_RIGHT;
+            String cleanWrong = wrong.trim();
+            String cleanRight = right.trim();
+            if (cleanRight.isEmpty()) return SaveResult.MISSING_RIGHT;
+            // record() would shorten wording past 256 UTF-8 bytes and still count it as saved.
+            if (NotebookMemory.bytes(cleanWrong) > NotebookCorrections.MAX_TEXT_BYTES
+                    || NotebookMemory.bytes(cleanRight) > NotebookCorrections.MAX_TEXT_BYTES) {
+                return SaveResult.TOO_LONG;
+            }
             String current = NotebookTabs.readOrUnknown(() -> memory.read(notebookId));
             if (current == null) return SaveResult.NOT_MEASURED;
 

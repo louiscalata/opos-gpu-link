@@ -16,11 +16,8 @@ final class FollowUpContext {
 
     enum Source { CHAIN, HISTORY, NOTEBOOK }
 
-    record LaneStatus(String archived, String note) {
-        String display() {
-            return note.isEmpty() ? archived : note;
-        }
-    }
+    /** The lane state, and a note shown beside it such as "Same as the previous answer". */
+    record LaneStatus(String archived, String note) {}
 
     private record Entry(long time, String question, String text) {}
 

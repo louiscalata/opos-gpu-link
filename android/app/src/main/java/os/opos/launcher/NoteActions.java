@@ -38,6 +38,17 @@ final class NoteActions {
                 NotesDrop.append(body, addition), note.tags, note.linkIds);
     }
 
+    /** Move needs a stored note and a second notebook. Otherwise the action cannot run. */
+    static boolean canMove(boolean stored, int notebookCount) {
+        return stored && notebookCount >= 2;
+    }
+
+    /** A tag is stored only when its UTF-8 size fits. The field limit is characters, not bytes. */
+    static boolean tagFits(String tag) {
+        String clean = tag == null ? "" : tag.trim();
+        return NotebookMemory.bytes(clean) <= NotebookStore.MAX_TAG_BYTES;
+    }
+
     /** Adding a tag the note already has, in any letter case, changes nothing. */
     static NotebookStore.Note tag(NotebookStore.Note note, String tag) {
         String clean = tag == null ? "" : tag.trim();

@@ -1,12 +1,14 @@
 package os.opos.launcher;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 public final class NotebookCorrectionUiTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         Map<String, String> values = new HashMap<>();
         String memoryKey = "notebook_memory_v1_1";
         String correctionsKey = "notebook_corrections_v1_1";
@@ -120,6 +122,41 @@ public final class NotebookCorrectionUiTest {
         equal(NotebookCorrectionUi.SaveResult.NOT_MEASURED, draft.save(memory, corrections, 101));
         equal("invalid!", values.get(correctionsKey));
         equal("Call the computer Jo.\n\nSave 25% on local orders", memory.read("1"));
+        corruptAfterRecord[0] = false;
+        memory.write("9", "Keep");
+        String wide = "字".repeat(86);
+        equal(NotebookCorrectionUi.SaveResult.TOO_LONG,
+                new NotebookCorrectionUi.Draft("9", wide, "short").save(memory, corrections, 200));
+        equal(NotebookCorrectionUi.SaveResult.TOO_LONG,
+                new NotebookCorrectionUi.Draft("9", "", wide).save(memory, corrections, 201));
+        equal(0, corrections.list("9").size());
+        equal("Keep", memory.read("9"));
+        equal(NotebookCorrectionUi.SaveResult.SAVED,
+                new NotebookCorrectionUi.Draft("9", "", "x".repeat(NotebookCorrections.MAX_TEXT_BYTES))
+                        .save(memory, corrections, 202));
+        equal(NotebookCorrections.MAX_TEXT_BYTES, corrections.list("9").get(0).right.length());
+        equal(NotebookCorrectionUi.SaveResult.SAVED,
+                new NotebookCorrectionUi.Draft("9", "", "😀".repeat(64)).save(memory, corrections, 203));
+        equal(64, corrections.list("9").get(0).right.codePointCount(0, corrections.list("9").get(0).right.length()));
+        equal(NotebookCorrectionUi.SaveResult.TOO_LONG,
+                new NotebookCorrectionUi.Draft("9", "", "😀".repeat(65)).save(memory, corrections, 204));
+        equal(2, corrections.list("9").size());
+        memory.write("10", "Keep");
+        String pasted = "x".repeat(NotebookCorrections.MAX_TEXT_BYTES) + "é";
+        equal(NotebookCorrectionUi.SaveResult.TOO_LONG,
+                new NotebookCorrectionUi.Draft("10", "", pasted).save(memory, corrections, 300));
+        equal(0, corrections.list("10").size());
+        equal("Keep", memory.read("10"));
+        String ui = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/MainActivity.java"));
+        int field = ui.indexOf("private EditText correctionField(");
+        int fieldEnd = ui.indexOf("private void setNoteTextFromStore(", field);
+        String correctionField = field < 0 || fieldEnd < 0 ? "" : ui.substring(field, fieldEnd);
+        if (!ui.contains("case TOO_LONG -> R.string.notebook_correction_too_long;")
+                || !correctionField.contains("LengthFilter(NotebookStore.MAX_TEXT_BYTES)")
+                || correctionField.contains("LengthFilter(NotebookCorrections.MAX_TEXT_BYTES)")) {
+            throw new AssertionError("A correction past 256 UTF-8 bytes must be rejected");
+        }
         System.out.println("NotebookCorrectionUiTest: OK");
     }
 

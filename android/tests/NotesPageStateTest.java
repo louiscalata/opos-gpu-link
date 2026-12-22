@@ -1,7 +1,12 @@
 package os.opos.launcher;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
+
 public final class NotesPageStateTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         if (NotesPageState.open() != NotesPageState.View.LIST) throw new AssertionError();
         if (NotesPageState.back(NotesPageState.View.EDITOR) != NotesPageState.View.LIST) {
             throw new AssertionError();
@@ -22,6 +27,24 @@ public final class NotesPageStateTest {
         }
         NoteIdGenerator ids = new NoteIdGenerator();
         if (ids.next(100L).equals(ids.next(100L))) throw new AssertionError("duplicate ids");
+        NoteIdGenerator restarted = new NoteIdGenerator();
+        Set<String> stored = new HashSet<>();
+        stored.add("100");
+        String skipped = restarted.nextUnused(100L, stored::contains);
+        if (!"101".equals(skipped)) throw new AssertionError("stored id " + skipped);
+        stored.add(skipped);
+        String next = restarted.nextUnused(100L, stored::contains);
+        if (stored.contains(next)) throw new AssertionError("reused " + next);
+        String source = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/MainActivity.java"));
+        int method = source.indexOf("private String nextNoteId()");
+        int open = source.indexOf("private void openNote(", method);
+        if (method < 0 || open < 0) throw new AssertionError("Missing nextNoteId");
+        String body = source.substring(method, open);
+        if (!body.contains("noteIds.nextUnused(System.currentTimeMillis(),")
+                || !body.contains("notebookStore.hasNoteId(id)")) {
+            throw new AssertionError("New note ids must skip ids the store already has");
+        }
         NoteUndoQueue<String> queue = new NoteUndoQueue<>();
         queue.enqueue("note");
         if (!"note".equals(queue.undo()) || queue.pending()) throw new AssertionError();

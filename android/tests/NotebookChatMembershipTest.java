@@ -1,11 +1,13 @@
 package os.opos.launcher;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 public final class NotebookChatMembershipTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         Map<String, String> values = new HashMap<>();
         HistoryStore.Store store = new HistoryStore.Store() {
             @Override public String get(String key) { return values.get(key); }
@@ -72,6 +74,10 @@ public final class NotebookChatMembershipTest {
         notebooks.deleteNotebook("1");
         equal(false, NotebookChatMembership.recordIfOwned(chats, notebooks, openNotesOwner, "13", 4000));
         equal("", chats.notebookOf("13"));
+        // History files an answer under the notebook the ask used, not the one open in Notes.
+        String source = Files.readString(Path.of("app/src/main/java/os/opos/launcher/MainActivity.java"));
+        equal(true, source.contains("latestNotebookId = !notebookId.isEmpty() ? notebookId : ownSubmission"));
+        equal(true, source.contains("? activeNotebookId : submitted.notebookId;"));
         System.out.println("NotebookChatMembershipTest: OK");
     }
 
