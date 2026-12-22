@@ -144,16 +144,37 @@ class HostTests(unittest.TestCase):
             usage.assert_called_once_with(Path(tmp))
 
     def test_total_ram_mb(self):
+        # Windows reads physical memory and does not use sysconf.
         values = {"SC_PAGE_SIZE": 4096, "SC_PHYS_PAGES": 262144}
-        with mock.patch.object(pm.os, "sysconf", side_effect=values.__getitem__, create=True):
+        with mock.patch.object(pm.sys, "platform", "linux"), \
+                mock.patch.object(pm.os, "sysconf", side_effect=values.__getitem__, create=True):
             self.assertEqual(pm._total_ram_mb(), 1024)
 
     def test_total_ram_mb_unknown_is_none(self):
+        # Windows reads physical memory and does not use sysconf.
         for effect in (AttributeError, ValueError, OSError):
-            with mock.patch.object(pm.os, "sysconf", side_effect=effect, create=True):
+            with mock.patch.object(pm.sys, "platform", "linux"), \
+                    mock.patch.object(pm.os, "sysconf", side_effect=effect, create=True):
                 self.assertIsNone(pm._total_ram_mb())
-        with mock.patch.object(pm.os, "sysconf", return_value=-1, create=True):
+        with mock.patch.object(pm.sys, "platform", "linux"), \
+                mock.patch.object(pm.os, "sysconf", return_value=-1, create=True):
             self.assertIsNone(pm._total_ram_mb())
+
+    def test_windows_physical_memory_reaches_the_half_ram_check(self):
+        def fill(ref):
+            ref._obj.ullTotalPhys = 8000 * 1048576
+            return 1
+
+        windll = mock.Mock()
+        windll.kernel32.GlobalMemoryStatusEx.side_effect = fill
+        with mock.patch.object(pm.sys, "platform", "win32"), \
+                mock.patch.object(pm.os, "sysconf", side_effect=AttributeError, create=True), \
+                mock.patch.object(pm.ctypes, "windll", windll, create=True):
+            ram = pm._total_ram_mb()
+        self.assertEqual(ram, 8000)
+        cpu = {"backend": "cpu", "budget_mb": 0}
+        model = pm.PhoneModel(NV, 4000 * MB, "sdcard", "/x", "NVIDIA")
+        self.assertFalse(pm.check_fit(model, cpu, 10**12, ram)[0])
 
     def test_launch_waits_on_windows(self):
         with mock.patch.object(pm.os, "name", "nt"), \

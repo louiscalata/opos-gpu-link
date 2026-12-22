@@ -2,6 +2,7 @@
 """Request identifiers remain attached to durable answer records."""
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -280,6 +281,53 @@ with tempfile.TemporaryDirectory() as directory:
         assert answers.latest("phone")["request_id"] == "c3" * 16
 '''
         result = subprocess.run([sys.executable, "-c", script], text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_retry_leaves_a_paused_pc_answer_when_startup_notice_is_set(self):
+        script = r'''
+import sys, tempfile, types
+from pathlib import Path
+from unittest import mock
+from opos import ai_answers
+from opos.store import Store
+for name in ("ai_model_pool", "appdoc", "apps", "assist", "muse"):
+    sys.modules["opos." + name] = types.ModuleType("opos." + name)
+sys.modules["opos.apps"].App = lambda *args: args
+sys.modules["opos.apps"].register = lambda app: app
+sys.modules["opos.ai_model_pool"].PANES = ()
+sys.modules["opos.ai_model_pool"].models = lambda: ()
+from opos import ai_page
+NOTICE = "A saved answer was damaged and moved aside. Restart AI mode to continue."
+with tempfile.TemporaryDirectory() as directory:
+    answers = ai_answers.AnswerStore(Store(Path(directory)))
+    row = answers.ask("gpu", "How does a GPU render a frame?")
+    answers.begin(row["id"])
+    answers.append(row["id"], 0, b"partial text", done=False)
+    answers.pause(row["id"])
+    answers._startup_notice = NOTICE
+    cancelled = []
+    def cancel(ident):
+        cancelled.append(ident)
+        answers.cancel(ident)
+    link = types.SimpleNamespace(snapshot=lambda: {"pc": {"models": []}}, cancel=cancel)
+    page = ai_page.PageState()
+    with mock.patch.object(ai_page, "_service", return_value=link), \
+         mock.patch.object(ai_answers, "shared", return_value=answers), \
+         mock.patch.object(ai_page, "_STATE", page):
+        status, body = ai_page.post({"action": "retry", "pane": "gpu", "id": row["id"]})
+    assert status == 400, (status, body)
+    assert body["error"] == NOTICE, body
+    kept = answers.get(row["id"])
+    assert kept["state"] == "paused", kept
+    assert kept["text"] == "partial text", kept
+    assert cancelled == [], cancelled
+'''
+        env = os.environ.copy()
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", script], text=True, capture_output=True,
+            env=env, stdin=subprocess.DEVNULL,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
 
 

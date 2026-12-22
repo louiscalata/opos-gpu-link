@@ -9,14 +9,14 @@ Play review has passed.
 The documented setup starts a Python phone service in Termux, opens the Android app, and uses USB debugging
 for the computer link. The service exposes a signed companion link on phone loopback port `8767` and an app
 API on `8765`. The companion makes an `adb` forward, invokes `am start`, sends the pairing-control key
-through `run-as`, and enrols through `adb shell nc`. See [README.md L55-L70](../README.md#L55-L70),
+through `run-as`, and enrols through `adb shell nc`. See [README.md L87-L93](../README.md#L87-L93),
 [phone-service/README.md L3-L18](../phone-service/README.md#L3-L18), and
 [AdbBridge L628-L729](../companion/opos_gpu_link.py#L628-L729).
 
 USB debugging gives the trusted computer broader Android Debug Bridge access than GPU Link pairing. The app
 API's `GET /ai` exposes the page token to other apps on the phone; those apps can then read questions and
 answers. These are properties of the sideload setup, not protections to carry into Play. See
-[README.md L102-L108](../README.md#L102-L108), [SECURITY.md L17-L25](../SECURITY.md#L17-L25), and
+[README.md L125-L131](../README.md#L125-L131), [SECURITY.md L23](../SECURITY.md#L23), and
 [link_api.py L1-L25](../phone-service/src/opos/link_api.py#L1-L25).
 
 ## Build boundary
@@ -56,7 +56,9 @@ streaming; keep Python model-stream reply vectors for sideload. The Python proto
 [gpu_link_proto.py L55-L57](../phone-service/src/opos/gpu_link_proto.py#L55-L57),
 [gpu_link_proto.py L83-L143](../phone-service/src/opos/gpu_link_proto.py#L83-L143),
 [gpu_link_proto.py L240-L269](../phone-service/src/opos/gpu_link_proto.py#L240-L269),
-[phone-service/README.md L78-L86](../phone-service/README.md#L78-L86).
+[gpu_link_proto.py L13](../phone-service/src/opos/gpu_link_proto.py#L13),
+[gpu_link_proto.py L39](../phone-service/src/opos/gpu_link_proto.py#L39),
+[gpu_link_proto.py L262-L264](../phone-service/src/opos/gpu_link_proto.py#L262-L264).
 
 The Python link service stores one computer; the Java port must store records by the authenticated
 `X-Link-Pc` ID (`pc_id(key)`) and refuse unknown IDs. Keep each computer's signing epoch, nonce set,
@@ -445,8 +447,7 @@ enrolment uses its separate TLS path. Test end to end with `adb` absent and USB 
 
 The phone remains server because the worker polls `/v1/work?wait=0` and posts answer text. A computer server
 would reverse that protocol direction. Wi-Fi client isolation can block peer traffic; USB tethering provides
-another path. [gpu_link_worker.py L939-L944](../companion/gpu_link_worker.py#L939-L944),
-[README.md L63-L67](../README.md#L63-L67).
+another path. [gpu_link_worker.py L948-L951](../companion/gpu_link_worker.py#L948-L951).
 
 ### Service and network lifecycle
 
@@ -593,7 +594,7 @@ alongside implementation but do not satisfy this gate until integrated:
 | 8+ | Separate scoped compliance and review-access PRs. | Verify each submitted feature, privacy/Data safety, reporting, FGS policy, and Internal Testing gate. |
 
 Host tests establish code behavior and packaged configuration, not native behavior or Play acceptance. The
-existing two-phone claim covers simulation only. [README.md L86-L88](../README.md#L86-L88).
+existing two-phone claim covers simulation only. [README.md L112](../README.md#L112).
 
 ### Physical and adversarial matrix
 
@@ -601,7 +602,7 @@ Each row is a required pass criterion; all are **NOT RUN**. In the table, “hig
 greatest publicly released Android API level supported by the Play build; include it in the physical
 qualification fleet and record its API level and OS build. Test on physical API 29, Android 14, and that level;
 the supported companion systems are macOS, Windows, and Linux. [build.gradle L10-L18](../android/app/build.gradle#L10-L18),
-[README.md L55-L59](../README.md#L55-L59).
+[README.md L82](../README.md#L82).
 
 | Device / OS combination | Pass criterion | Status |
 | --- | --- | --- |

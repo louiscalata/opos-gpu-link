@@ -15,6 +15,41 @@ from pathlib import Path
 MANIFEST = "mlx-runtime.json"
 
 
+def _links_outside_cache(root: Path, allowed: Path) -> None:
+    """Reject a symlink that resolves outside the model cache.
+
+    A directory listing does not enter a directory symlink, so a link that
+    stays inside the cache can hide another link that leaves it.
+    """
+    pending = [root]
+    seen = set()
+    while pending:
+        current = pending.pop()
+        try:
+            resolved = current.resolve()
+        except OSError as failure:
+            raise ValueError("MLX model contains a link outside its model cache") from failure
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        try:
+            entries = list(current.iterdir())
+        except OSError as failure:
+            raise ValueError("MLX model contains a link outside its model cache") from failure
+        for path in entries:
+            if path.is_symlink():
+                try:
+                    target = path.resolve()
+                except OSError as failure:
+                    raise ValueError("MLX model contains a link outside its model cache") from failure
+                if not target.is_relative_to(allowed):
+                    raise ValueError("MLX model contains a link outside its model cache")
+                if path.is_dir():
+                    pending.append(path)
+            elif path.is_dir():
+                pending.append(path)
+
+
 def _copy_tree(source: Path, target: Path, *, follow_links: bool = False) -> None:
     if sys.platform == "darwin":
         copy = subprocess.run(["/bin/cp", "-cRL" if follow_links else "-cR", str(source), str(target)],
@@ -52,9 +87,7 @@ def stage_mlx_runtime(mlx_python: Path, mlx_model: Path, runtime_dir: Path, *,
     if not model.is_dir():
         raise ValueError("--mlx-model must be a local model directory")
     allowed_links = model.parent.parent if model.parent.name == "snapshots" else model
-    for path in model.rglob("*"):
-        if path.is_symlink() and not path.resolve().is_relative_to(allowed_links):
-            raise ValueError("MLX model contains a link outside its model cache")
+    _links_outside_cache(model, allowed_links)
     target_venv = runtime_dir / "mlx-venv"
     target_model = runtime_dir / "mlx-models" / model.name
     manifest_path = runtime_dir / MANIFEST

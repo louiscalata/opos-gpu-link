@@ -270,22 +270,57 @@ def degenerate_text(text: str) -> str | None:
             "ngram_loop": "answer ends in a repeating loop"}.get(reason, reason)
 
 
+def finished_answer_ok(done, data, failed) -> bool:
+    """A full answer counts only when it finished with text and the read did not fail."""
+    return bool(done) and bool(data) and not failed
+
+
+def resume_grew(done, failed, data, partial) -> bool:
+    """A resume counts only when it finished, did not fail, and added bytes after the saved partial."""
+    return bool(done) and not failed and data.startswith(partial) and len(data) > len(partial)
+
+
+def answer_lane(lane_id, result):
+    """One concurrent-answer receipt row. `finished` is false when the read failed."""
+    text = result["data"].decode("utf-8", "replace")
+    words = len(text.split())
+    elapsed = result["elapsed"]
+    return {"lane": lane_id, "words": words,
+            "finished": finished_answer_ok(result["done"], result["data"], result["failed"]),
+            "first_text_s": round(result["first"] or -1, 3),
+            "seconds": round(elapsed, 2),
+            "words_per_s": round(words / max(elapsed, 0.01), 1),
+            "degenerate": degenerate_text(text)}
+
+
+def unplug_lane(lane_id, cut, resumed):
+    """One unplug/replug row. A finished, empty, or failed cut is not a saved partial."""
+    partial = cut["data"]
+    # A completed answer is not an interrupted partial, even when a later answer starts with it.
+    saved = not cut["failed"] and not cut["done"] and bool(partial)
+    grew = saved and resume_grew(resumed["done"], resumed["failed"], resumed["data"], partial)
+    return {"lane": lane_id, "partial_bytes": len(partial), "resumed_bytes": len(resumed["data"]),
+            "resume_finished": grew,
+            "resume_starts_with_partial": saved and resumed["data"].startswith(partial)}
+
+
 def stream(link, lane, partial, stop_after_bytes=None, timeout=180, *, model_backend=LLAMACPP):
     checked, lock = set(), threading.Lock()
     source = link.LazyServerSource({"question": QUESTION, "partial": partial}, lane["url"], lane["id"],
                                    checked, lock, backend=model_backend)
     start = time.monotonic()
-    first, data, done = None, b"", False
+    first, data, done, failed = None, b"", False, False
     while time.monotonic() - start < timeout:
-        data, done = source.snapshot()[:2]
+        snap = source.snapshot()
+        data, done, failed = snap[0], snap[1], snap[-1]
         if data and first is None:
             first = time.monotonic() - start
-        if done or (stop_after_bytes and len(data) >= stop_after_bytes):
+        if done or failed or (stop_after_bytes and len(data) >= stop_after_bytes):
             break
         time.sleep(0.01)
     elapsed = time.monotonic() - start
     source.close()
-    return {"data": data, "done": done, "first": first, "elapsed": elapsed}
+    return {"data": data, "done": done, "failed": failed, "first": first, "elapsed": elapsed}
 
 
 def parallel(fn, lanes):
@@ -374,27 +409,19 @@ def _run(args, out_path, receipt_file) -> int:
         receipt["preflight"] = pre
         ok &= all(p["ok"] for p in pre)
         full, wall = parallel(lambda l: stream(link, l, "", model_backend=model_backend), rt.lanes)
-        receipt["answers_concurrent"] = {
-            "wall_seconds": round(wall, 2),
-            "lanes": [{"lane": l["id"], "words": len(r["data"].decode("utf-8", "replace").split()),
-                       "finished": r["done"], "first_text_s": round(r["first"] or -1, 3),
-                       "seconds": round(r["elapsed"], 2),
-                       "words_per_s": round(len(r["data"].decode("utf-8", "replace").split()) / max(r["elapsed"], 0.01), 1),
-                       "degenerate": degenerate_text(r["data"].decode("utf-8", "replace"))}
-                      for l, r in zip(rt.lanes, full)]}
-        ok &= all(r["done"] and r["data"] for r in full)
-        ok &= not any(l["degenerate"] for l in receipt["answers_concurrent"]["lanes"])
+        lanes_out = [answer_lane(lane["id"], result) for lane, result in zip(rt.lanes, full)]
+        receipt["answers_concurrent"] = {"wall_seconds": round(wall, 2), "lanes": lanes_out}
+        ok &= all(row["finished"] for row in lanes_out)
+        ok &= not any(row["degenerate"] for row in lanes_out)
         cut, _ = parallel(lambda l: stream(link, l, "", stop_after_bytes=400,
                                           model_backend=model_backend), rt.lanes)
         resumed, _ = parallel(lambda l: stream(
             link, l, next(c for c, ln in zip(cut, rt.lanes) if ln is l)["data"].decode("utf-8", "replace"),
             model_backend=model_backend), rt.lanes)
-        replug = []
-        for lane, c, r in zip(rt.lanes, cut, resumed):
-            replug.append({"lane": lane["id"], "partial_bytes": len(c["data"]), "resumed_bytes": len(r["data"]),
-                           "resume_finished": r["done"], "resume_starts_with_partial": r["data"].startswith(c["data"])})
+        replug = [unplug_lane(lane["id"], cut_row, resumed_row)
+                  for lane, cut_row, resumed_row in zip(rt.lanes, cut, resumed)]
         receipt["unplug_replug"] = replug
-        ok &= all(x["resume_finished"] and x["resume_starts_with_partial"] for x in replug)
+        ok &= all(row["resume_finished"] and row["resume_starts_with_partial"] for row in replug)
         parsed = link.arguments(a.companion_args(args, rt, info, Path("adb"), "FAKE123"))
         receipt["companion_args_accepted"] = {"extra_models": [m["id"] for m in parsed.extra_models],
                                               "model_servers": sorted(parsed.model_servers)}
