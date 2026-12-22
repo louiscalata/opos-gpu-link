@@ -48,6 +48,23 @@ final class ComposeFocusState {
         return phase == Phase.EXPANDING || phase == Phase.FOCUSED;
     }
 
+    /**
+     * Back closes the focused editor before Notes. The editor is the surface being
+     * typed into, and Notes stays open behind it. Returns false when neither is open.
+     */
+    static boolean takeBack(boolean editing, boolean notesOpen,
+                            Runnable closeEditor, Runnable dismissNotes) {
+        if (editing) {
+            closeEditor.run();
+            return true;
+        }
+        if (notesOpen) {
+            dismissNotes.run();
+            return true;
+        }
+        return false;
+    }
+
     /** Anything other than the plain card: the scrim and editor layer are shown. */
     boolean visible() {
         return phase != Phase.CARD;

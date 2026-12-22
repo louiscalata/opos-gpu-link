@@ -1,7 +1,10 @@
 package os.opos.launcher;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 public final class ComposeFocusStateTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         ComposeFocusState state = new ComposeFocusState();
         equal(ComposeFocusState.Phase.CARD, state.phase());
         check(!state.visible() && !state.editing());
@@ -249,7 +252,57 @@ public final class ComposeFocusStateTest {
         // Nothing laid out yet, or no floor: no reading.
         check(!ComposeFocusState.imeVisibleOnApi29(0, 0, 0, 0, floor));
         check(!ComposeFocusState.imeVisibleOnApi29(900, 0, 2000, 1000, 0));
+        editorClosesBeforeNotes();
         System.out.println("ComposeFocusStateTest: OK");
+    }
+
+    private static void editorClosesBeforeNotes() throws Exception {
+        StringBuilder ran = new StringBuilder();
+        check(ComposeFocusState.takeBack(true, true,
+                () -> ran.append("editor"), () -> ran.append("notes")));
+        equal("editor", ran.toString());
+        ran.setLength(0);
+        check(ComposeFocusState.takeBack(false, true,
+                () -> ran.append("editor"), () -> ran.append("notes")));
+        equal("notes", ran.toString());
+        ran.setLength(0);
+        check(!ComposeFocusState.takeBack(false, false,
+                () -> ran.append("editor"), () -> ran.append("notes")));
+        equal("", ran.toString());
+        String source = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/MainActivity.java"));
+        String callback = between(source, "private void registerFocusBack()",
+                "private void unregisterFocusBack()");
+        String pressed = between(source, "public void onBackPressed()",
+                "private LinearLayout pageRoot()");
+        for (String site : new String[]{callback, pressed}) {
+            String args = callArgs(site, "ComposeFocusState.takeBack");
+            int close = args.indexOf("closeComposeFocus(false)");
+            int notes = args.indexOf("dismissNotesLayer()");
+            if (close < 0 || notes < close) {
+                throw new AssertionError("Back must close the focused editor, not the notes page");
+            }
+        }
+    }
+
+    private static String callArgs(String site, String name) {
+        int call = site.indexOf(name + "(");
+        if (call < 0) throw new AssertionError("Missing " + name);
+        int start = call + name.length() + 1;
+        int depth = 1;
+        for (int i = start; i < site.length(); i++) {
+            char c = site.charAt(i);
+            if (c == '(') depth++;
+            else if (c == ')' && --depth == 0) return site.substring(start, i);
+        }
+        throw new AssertionError("Unclosed " + name);
+    }
+
+    private static String between(String source, String start, String end) {
+        int from = source.indexOf(start);
+        int to = source.indexOf(end, from + start.length());
+        if (from < 0 || to < 0) throw new AssertionError("Missing " + start);
+        return source.substring(from, to);
     }
 
     private static void check(boolean value) {

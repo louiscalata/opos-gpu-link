@@ -1,5 +1,7 @@
 package os.opos.launcher;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -8,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 public final class NoteActionsTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         NotebookStore.Note note = new NotebookStore.Note("1", "1", 1, "Title", "First line",
                 List.of(), List.of());
 
@@ -82,7 +84,42 @@ public final class NoteActionsTest {
         equal("", NoteActions.summaryQuestion(List.of(note("1", " ")), prompt));
 
         refused(() -> note("note", "x"));
+        moveAndTagLimits();
         System.out.println("NoteActionsTest: OK");
+    }
+
+    private static void moveAndTagLimits() throws Exception {
+        check(!NoteActions.canMove(false, 3));
+        check(!NoteActions.canMove(true, 1));
+        check(!NoteActions.canMove(true, 0));
+        check(NoteActions.canMove(true, 2));
+        String ascii = "x".repeat(NotebookStore.MAX_TAG_BYTES);
+        check(NoteActions.tagFits(ascii));
+        check(!NoteActions.tagFits(ascii + "x"));
+        check(!NoteActions.tagFits("é".repeat(33)));
+        check(!NoteActions.tagFits("字".repeat(22)));
+        NotebookStore.Note note = new NotebookStore.Note("1", "1", 1, "Title", "Body",
+                List.of(), List.of());
+        refused(() -> NoteActions.tag(note, ascii + "x"));
+        check(note.tags.isEmpty());
+        String source = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/MainActivity.java"));
+        int menu = source.indexOf("private void showNoteMenu()");
+        int edit = source.indexOf("private void editNoteAction(");
+        if (menu < 0 || edit < menu) throw new AssertionError("Missing note menu");
+        String menuBody = source.substring(menu, edit);
+        if (!menuBody.contains("NoteActions.canMove(savedNote, books == null ? 0 : books.size())")
+                || !menuBody.contains("which -> which == 0 ? canMove : savedNote || which < 2 || which > 4")) {
+            throw new AssertionError("Move must stay disabled until the note is stored and another notebook exists");
+        }
+        int link = source.indexOf("private void linkNotebookNote()", edit);
+        String editor = source.substring(edit, link);
+        if (!editor.contains("LengthFilter(NotebookStore.MAX_TEXT_BYTES)")
+                || !editor.contains("NoteActions.tagFits(value)")
+                || !editor.contains("R.string.notes_tag_too_long")
+                || editor.contains("NotebookStore.MAX_TAG_BYTES")) {
+            throw new AssertionError("The tag field must not shorten a paste before its length error");
+        }
     }
 
     private static void appendAndRestore(NotebookStore.Note original) {

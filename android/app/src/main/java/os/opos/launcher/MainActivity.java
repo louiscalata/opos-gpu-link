@@ -245,6 +245,9 @@ public final class MainActivity extends Activity {
                             SystemClock.elapsedRealtime());
                 }
             }
+            // Open model rows read this cable flag. Refresh them with the info page,
+            // or a picker that is already open stays on Ready until the next snapshot.
+            updateModelSelectionRows();
             renderStatus();
             renderAnswers(true);
             updateButtons();
@@ -1650,6 +1653,7 @@ public final class MainActivity extends Activity {
         String lastRenderedState = "";
         boolean repeatsParentAnswer;
         String archivedState;
+        String repeatedAnswerNote = "";
         TextView recoveryPrompt;
         LinearLayout titleRow;
 
@@ -3483,6 +3487,7 @@ public final class MainActivity extends Activity {
                 case SAVED -> 0;
                 case MISSING_RIGHT -> R.string.notebook_correction_missing_right;
                 case SAME_WORDING -> R.string.notebook_correction_same_wording;
+                case TOO_LONG -> R.string.notebook_correction_too_long;
                 case NOT_MEASURED -> R.string.notebook_not_measured;
             };
             if (error == R.string.notebook_not_measured) {
@@ -3493,8 +3498,11 @@ public final class MainActivity extends Activity {
             }
             message.setVisibility(View.GONE);
             if (error != 0) {
-                right.setError(getString(error));
-                right.requestFocus();
+                EditText field = error == R.string.notebook_correction_too_long
+                        && NotebookMemory.bytes(wrong.getText().toString().trim())
+                        > NotebookCorrections.MAX_TEXT_BYTES ? wrong : right;
+                field.setError(getString(error));
+                field.requestFocus();
                 return;
             }
             dialog.dismiss();
@@ -3507,8 +3515,9 @@ public final class MainActivity extends Activity {
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
         field.setSingleLine(true);
         field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        // Wider than a correction may be, so Save sees an oversized paste and says so.
         field.setFilters(new android.text.InputFilter[] {
-                new android.text.InputFilter.LengthFilter(NotebookCorrections.MAX_TEXT_BYTES)
+                new android.text.InputFilter.LengthFilter(NotebookStore.MAX_TEXT_BYTES)
         });
         field.setMinimumHeight(dp(48));
         field.setHint(hint);
@@ -3588,9 +3597,12 @@ public final class MainActivity extends Activity {
         if (coverMode) actions.add(getString(R.string.notes_read_preview));
         List<NotebookStore.Note> rows = notebookActionNotes(activeNotebookId);
         boolean savedNote = findActionNote(rows, activeNoteId) != null;
+        List<NotebookStore.Notebook> books = notebookStore == null ? null
+                : NotebookTabs.readOrUnknown(notebookStore::notebooks);
+        boolean canMove = NoteActions.canMove(savedNote, books == null ? 0 : books.size());
         int message = savedNote ? 0 : noteActionUnavailableMessage(rows);
         showNoteChoices(R.string.notes_editor_menu_title, actions, message,
-                which -> savedNote || which < 2 || which > 4,
+                which -> which == 0 ? canMove : savedNote || which < 2 || which > 4,
                 which -> {
             switch (which) {
                 case 0 -> moveNoteToNotebook();
@@ -3747,6 +3759,10 @@ public final class MainActivity extends Activity {
             String value = input.getText().toString();
             if (value.trim().isEmpty()) {
                 dialog.dismiss();
+                return;
+            }
+            if (!multiline && !NoteActions.tagFits(value)) {
+                input.setError(getString(R.string.notes_tag_too_long));
                 return;
             }
             try {
@@ -4510,7 +4526,8 @@ public final class MainActivity extends Activity {
     }
 
     private String nextNoteId() {
-        return noteIds.next(System.currentTimeMillis());
+        return noteIds.nextUnused(System.currentTimeMillis(),
+                id -> notebookStore != null && notebookStore.hasNoteId(id));
     }
 
     private void openNote(NotebookStore.Note note) {
@@ -4730,13 +4747,15 @@ public final class MainActivity extends Activity {
             NotebookStore.Note updated = new NotebookStore.Note(noteId, notebookId,
                     prior.createdAtMs, prior.title, text, prior.tags, prior.linkIds);
             noteCache.put(updated.id, updated);
+            if (notes != null) notes.setError(null);
             noteSaveQueue.enqueue(updated);
             handler.removeCallbacks(noteSaveFlush);
             if (immediate) flushPendingNoteSave();
             else handler.postDelayed(noteSaveFlush, 350);
             updateNoteRow(updated);
         } catch (IllegalArgumentException tooLarge) {
-            if (error != null) error.setText(R.string.notes_note_too_long);
+            // The next status poll replaces the ask line, so the note field keeps this warning.
+            if (notes != null) notes.setError(getString(R.string.notes_note_too_long));
         }
     }
 
@@ -5026,7 +5045,9 @@ public final class MainActivity extends Activity {
                     AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
                 CharSequence state = article.state.getText();
-                info.setContentDescription(strokeContentDescription(state));
+                String described = strokeContentDescription(article.heading.getText(), state, false);
+                info.setContentDescription(article.repeatedAnswerNote.isEmpty() ? described
+                        : described + ", " + article.repeatedAnswerNote);
             }
         });
         page.addView(expandedState);
@@ -5188,7 +5209,8 @@ public final class MainActivity extends Activity {
         expandedFollowUp.setVisibility(canFollowUp(article) ? View.VISIBLE : View.GONE);
         setIfChanged(expandedTitle, article.heading.getText().toString());
         copyByline(expandedByline, article.byline);
-        setIfChanged(expandedState, "");
+        // The outer screens hide the card, so the reader shows the note too.
+        setIfChanged(expandedState, article.repeatedAnswerNote);
         boolean changed = expandedBlocks.update(article.rawAnswer,
                 PcPausePolicy.openState(article.lastRenderedState), provisionalAnswer(article.answer), !coverMode);
         boolean done = article.lastRenderedState.equals("done");
@@ -5260,6 +5282,8 @@ public final class MainActivity extends Activity {
         if (SEND_LANE.busy()) {
             updateButtons();
         }
+        // The cable can change while the app is hidden, and an open picker outlives that.
+        updateModelSelectionRows();
         schedule(0);
     }
 
@@ -7287,7 +7311,7 @@ public final class MainActivity extends Activity {
         FollowUpContext.LaneStatus status = new FollowUpContext.LaneStatus(stateWords, stateNote);
         if (extra) {
             setLiveSpeed(article, LiveSpeedLabel.text(paneName, pane.opt("live_speed"), state,
-                    answerShown(paneName, answer), status.display(), getString(R.string.streaming)));
+                    answerShown(paneName, answer), status.archived(), getString(R.string.streaming)));
         }
         setLaneState(stateView, article.card, status);
         if (extra && ("queued".equals(state) || "waiting".equals(state)
@@ -8167,7 +8191,8 @@ public final class MainActivity extends Activity {
     }
 
     private void setLaneState(TextView stateView, View card, FollowUpContext.LaneStatus status) {
-        String text = status.display();
+        // The note is not a lane state. Classifying it would mark a finished answer Queued.
+        String text = status.archived();
         PaneViews matchingArticle = null;
         for (PaneViews article : paneViews.values()) {
             if (article.state == stateView) {
@@ -8187,8 +8212,10 @@ public final class MainActivity extends Activity {
         if (card != null) applyLaneFrameStroke(card, text, UiPalette.tone(text) == UiPalette.Tone.PAUSED);
         if (matchingArticle != null) {
             boolean paused = UiPalette.tone(text) == UiPalette.Tone.PAUSED;
-            if (paused) setIfChanged(matchingArticle.recoveryPrompt, pausePrompt(matchingArticle.pane));
-            setVisibilityIfNeeded(matchingArticle.recoveryPrompt, paused ? View.VISIBLE : View.GONE);
+            String prompt = paused ? pausePrompt(matchingArticle.pane) : status.note();
+            matchingArticle.repeatedAnswerNote = status.note();
+            setIfChanged(matchingArticle.recoveryPrompt, prompt);
+            setVisibilityIfNeeded(matchingArticle.recoveryPrompt, prompt.isEmpty() ? View.GONE : View.VISIBLE);
         }
         // Waiting -> answering -> Done / Stopped / Paused: the new line fades in once. Words
         // and seconds inside one kind change silently, so streaming never flickers.
@@ -9281,7 +9308,9 @@ public final class MainActivity extends Activity {
         long attemptOwner = 0;
         if (sentQuestion != null && !needsReconcile) {
             SharedPreferences preferences = getPreferences(MODE_PRIVATE);
-            String notebookAtSubmission = activeNotebookId;
+            // A main-screen ask uses Home, which can differ from the notebook selected in Notes.
+            String notebookAtSubmission = submitted.notebookId.isEmpty()
+                    ? activeNotebookId : submitted.notebookId;
             FollowUpSubmission metadata = retrying && latestFollowUp != null
                     && latestFollowUp.matches(sentQuestion) ? latestFollowUp : followUp;
             SendState.Marker marker = new SendState.Marker() {
@@ -9711,7 +9740,7 @@ public final class MainActivity extends Activity {
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
         boolean ownSubmission = preferences.getLong("submitted_notebook_at", 0) == submittedAtWallMs;
         if (!retrying) {
-            latestNotebookId = ownSubmission
+            latestNotebookId = !notebookId.isEmpty() ? notebookId : ownSubmission
                     ? preferences.getString("submitted_notebook_id", NotebookMigration.DEFAULT_NOTEBOOK_ID)
                     : NotebookMigration.DEFAULT_NOTEBOOK_ID;
         }
@@ -10517,9 +10546,10 @@ public final class MainActivity extends Activity {
     private void registerFocusBack() {
         if (Build.VERSION.SDK_INT < 33 || focusBackCallback != null) return;
         android.window.OnBackInvokedCallback callback = () -> {
-            if (notesPageRoot != null) {
-                dismissNotesLayer();
-            } else closeComposeFocus(false);
+            if (!ComposeFocusState.takeBack(composeFocus.editing(), notesPageRoot != null,
+                    () -> closeComposeFocus(false), () -> dismissNotesLayer())) {
+                closeComposeFocus(false);
+            }
         };
         focusBackCallback = callback;
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -10537,12 +10567,8 @@ public final class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         // API 29-32 path; API 33+ uses the OnBackInvokedCallback registered while focused.
-        if (notesPageRoot != null) {
-            dismissNotesLayer();
-            return;
-        }
-        if (composeFocus.editing()) {
-            closeComposeFocus(false);
+        if (ComposeFocusState.takeBack(composeFocus.editing(), notesPageRoot != null,
+                () -> closeComposeFocus(false), () -> dismissNotesLayer())) {
             return;
         }
         super.onBackPressed();
@@ -10808,9 +10834,7 @@ public final class MainActivity extends Activity {
             TextView meta = modelMetaViews.get(pane);
             if (meta != null) setIfChanged(meta, modelDetails(pane, view));
             TextView hint = modelReadyHints.get(pane);
-            if (hint != null) setIfChanged(hint, reachable && !offline
-                    && view != null && view.optBoolean("ready")
-                    ? getString(R.string.ready_to_ask) : getString(R.string.model_not_ready));
+            if (hint != null) setIfChanged(hint, infoModelReadiness(pane, view));
             TextView toggle = modelToggles.get(pane);
             if (toggle == null) continue;
             boolean on = laneSelection.isOn(available, ready, pane);
@@ -10908,9 +10932,10 @@ public final class MainActivity extends Activity {
     private void fillFoldHistory() {
         if (foldHistory == null) return;
         foldHistory.removeAllViews();
-        List<HistoryStore.Issue> issues = historyStore.list();
-        foldHistory.setVisibility(issues.isEmpty() ? View.GONE : View.VISIBLE);
-        if (issues.isEmpty()) return;
+        // The same guard as the history dialog: a non-text index throws from getString.
+        List<HistoryStore.Issue> issues = NotebookTabs.readOrUnknown(historyStore::list);
+        foldHistory.setVisibility(issues == null || issues.isEmpty() ? View.GONE : View.VISIBLE);
+        if (issues == null || issues.isEmpty()) return;
         foldHistory.addView(labelText(getString(R.string.history_title)));
         for (int i = 0; i < Math.min(4, issues.size()); i++) {
             HistoryStore.Issue issue = issues.get(i);
@@ -11482,10 +11507,10 @@ public final class MainActivity extends Activity {
     }
 
     private String infoModelReadiness(String pane, JSONObject model) {
-        boolean cableReady = !PaneKeys.pc(pane)
-                || !Boolean.FALSE.equals(cableConnected) && !awaitingReplugSnapshot;
-        return reachable && !offline && cableReady && model != null && model.optBoolean("ready")
-                ? getString(R.string.ready_to_ask) : getString(R.string.model_not_ready);
+        boolean ready = ModelReadiness.askReady(reachable, offline, PaneKeys.pc(pane),
+                cableConnected, awaitingReplugSnapshot,
+                model != null && model.optBoolean("ready"));
+        return getString(ready ? R.string.ready_to_ask : R.string.model_not_ready);
     }
 
     private void updateInfoModelRows(Dialog dialog) {
@@ -12019,7 +12044,7 @@ public final class MainActivity extends Activity {
             laneStrokeAnimations.put(card, animator);
             animator.start();
         }
-        card.setContentDescription(strokeContentDescription(state, stroke.paused));
+        card.setContentDescription(strokeContentDescription(cardModelName(state), state, stroke.paused));
         for (PaneViews pane : paneViews.values()) {
             if (pane.card != card) continue;
             boolean done = stroke.kind == LaneFrameStroke.Kind.DONE;
@@ -12028,22 +12053,19 @@ public final class MainActivity extends Activity {
             pane.byline.setTextColor(onGreen ? Color.WHITE : DesignTokens.active != null
                     ? themeColor(R.color.you_asked_label) : themeColor(R.color.newspaper_ink));
             pane.answer.setTextColor(onGreen ? Color.WHITE : themeColor(R.color.newspaper_ink));
+            pane.recoveryPrompt.setTextColor(onGreen ? Color.WHITE : themeColor(R.color.newspaper_ink));
             break;
         }
     }
 
-    private String strokeContentDescription(CharSequence state, boolean paused) {
+    private String strokeContentDescription(CharSequence model, CharSequence state, boolean paused) {
         LaneFrameStroke stroke = LaneFrameStroke.fromText(state);
         String label = paused ? "paused" : stroke.kind == LaneFrameStroke.Kind.ACTIVE ? "answering"
                 : stroke.kind == LaneFrameStroke.Kind.DONE ? "done"
                 : stroke.kind == LaneFrameStroke.Kind.ERROR ? "error"
                 : stroke.kind == LaneFrameStroke.Kind.STOPPED ? "stopped" : "queued";
         if (WorkingIndicator.preparing(state)) label = state.toString();
-        return cardModelName(state) + ", " + label;
-    }
-
-    private String strokeContentDescription(CharSequence state) {
-        return strokeContentDescription(state, false);
+        return model + ", " + label;
     }
 
     private String cardModelName(CharSequence state) {

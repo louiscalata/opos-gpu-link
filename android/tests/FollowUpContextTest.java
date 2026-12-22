@@ -1,13 +1,15 @@
 package os.opos.launcher;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 public final class FollowUpContextTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         HistoryStore.Issue anchor = turn("3", "2", "1", "typed anchor", "anchor answer");
         HistoryStore.Issue parent = turn("2", "3", "1", "typed parent", "parent answer");
         HistoryStore.Issue recent = turn("4", "", "9", "recent question", "recent answer");
@@ -86,7 +88,26 @@ public final class FollowUpContextTest {
         equal("typed only", FollowUpContext.pack("typed only", FollowUpContext.Source.CHAIN,
                 invalid, "", List.of(), "", List.of()));
         repeatedAnswerRemainsInHistory();
+        repeatedAnswerStaysDoneOnTheScoreboard();
         System.out.println("FollowUpContextTest: OK");
+    }
+
+    private static void repeatedAnswerStaysDoneOnTheScoreboard() throws Exception {
+        String note = "Same as the previous answer";
+        String done = "Done · 1.2 s";
+        NewspaperSummary.Lane finished = new NewspaperSummary.Lane("Phone model", "answer",
+                new FollowUpContext.LaneStatus(done, note).archived(), 1200L, 1200L, true, 4, false, null,
+                false, "phone");
+        equal(ScoreboardLedger.State.DONE, ScoreboardLedger.state(finished));
+        NewspaperSummary.Lane shownAsQueued = new NewspaperSummary.Lane("Phone model", "answer",
+                note, 1200L, 1200L, true, 4, false, null, false, "phone");
+        equal(ScoreboardLedger.State.QUEUED, ScoreboardLedger.state(shownAsQueued));
+        String source = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/MainActivity.java"));
+        if (!source.contains("String text = status.archived();")
+                || !source.contains("setIfChanged(expandedState, article.repeatedAnswerNote);")) {
+            throw new AssertionError("A repeated answer keeps its Done state, and its note stays visible");
+        }
     }
 
     private static void repeatedAnswerRemainsInHistory() {
@@ -100,7 +121,7 @@ public final class FollowUpContextTest {
 
         String note = "Same as the previous answer";
         FollowUpContext.LaneStatus status = new FollowUpContext.LaneStatus("Done · 1 s", note);
-        equal(note, status.display());
+        equal(note, status.note());
         Map<String, String> values = new HashMap<>();
         HistoryStore history = new HistoryStore(new HistoryStore.Store() {
             public String get(String key) { return values.get(key); }
