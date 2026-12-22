@@ -15,7 +15,7 @@ The signed APK tested on Flip6 main came from `67d885552174ac0dcc277a5d828af23b3
 ## Before publishing
 
 - Run the full facts check, `python3 site/check.py`, and review the three drafts together.
-- After the owner enables **Settings → Security → Advanced Security → Private vulnerability reporting** and verifies the form, set `security_status.value` to `enabled` in the facts file. In the opening paragraph of `SECURITY.md` and the “Report a vulnerability” section of `site/security.html`, replace the disabled notice and public issue instructions with “Report vulnerabilities privately through GitHub security advisories.” Link “GitHub security advisories” to the repository’s advisory form. Render the studio draft again. The README and contributing guide already link to the policy.
+- After the owner enables **Settings → Security → Advanced Security → Private vulnerability reporting** and verifies the form, set `security_status.value` to `enabled` in the facts file. In the opening paragraph of `SECURITY.md` and the “Report a vulnerability” section of `site/security.html`, replace the disabled notice and public issue instructions with “Report vulnerabilities privately through GitHub security advisories.” Link “GitHub security advisories” to the repository’s advisory form. Point the Security report contact link in `.github/ISSUE_TEMPLATE/config.yml` at that form and replace its disabled notice with the same sentence. Render the studio draft again. The README and contributing guide already link to the policy.
 - Apply the studio copy and assets by hand. Check image alt text and SVG support.
 - Apply the release body and GitHub About copy by hand. Keep the historical tag and its assets intact.
 
