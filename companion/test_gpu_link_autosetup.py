@@ -1713,7 +1713,7 @@ class NoPhoneTests(unittest.TestCase):
 
 
 class StopReportTests(unittest.TestCase):
-    def test_owned_server_stop_failure_changes_the_exit_code(self):
+    def check_stop_failure(self, *, main_error=None):
         import opos_gpu_link as link
 
         args = SimpleNamespace(detect_only=False, prefetch=False, no_phone=False,
@@ -1733,42 +1733,20 @@ class StopReportTests(unittest.TestCase):
                 patch.object(link, "computer_noun", return_value="MacBook"), \
                 patch("gpu_link_salad.configure") as configure, \
                 patch("gpu_link_salad.warm") as warm, \
-                patch.object(link, "main", return_value=0):
+                patch.object(link, "main", return_value=0, side_effect=main_error):
             self.assertEqual(a.run(args), 2)
         configure.assert_called_once_with(args.runtime_dir, rt.server_binary)
         warm.assert_called_once_with()
         rt.stop.assert_called_once_with()
         self.assertIn("Error: Model server did not stop. Check the running server.", output.getvalue())
         self.assertNotIn("private stop detail", output.getvalue())
+        return output.getvalue()
+
+    def test_owned_server_stop_failure_changes_the_exit_code(self):
+        self.check_stop_failure()
 
     def test_requested_stop_with_server_stop_failure_has_failure_exit_code(self):
-        import opos_gpu_link as link
-
-        args = SimpleNamespace(detect_only=False, prefetch=False, no_phone=False,
-                               runtime_dir=Path("/unused/runtime"), adb=None, no_download=True,
-                               serial="fixture", data_dir=Path("/unused/data"),
-                               models_dir=Path("/unused/models"), keep_server=False)
-        info = {"gpu": {"name": "Fixture GPU"}}
-        rt = SimpleNamespace(lanes=[], server_binary=Path("/fixture/llama-server"), stop=Mock(side_effect=OSError("private stop detail")))
-        with contextlib.redirect_stdout(io.StringIO()) as output, \
-                patch.object(a, "install_term_handler"), \
-                patch.object(a, "plan", return_value=info), \
-                patch.object(a, "start_runtime", return_value=rt), \
-                patch.object(a, "ensure_adb", return_value=Path("/unused/adb")), \
-                patch.object(a, "ready_lines", return_value=[]), \
-                patch.object(a, "banner"), \
-                patch.object(a, "companion_args", return_value=[]), \
-                patch.object(link, "computer_noun", return_value="MacBook"), \
-                patch("gpu_link_salad.configure") as configure, \
-                patch("gpu_link_salad.warm") as warm, \
-                patch.object(link, "main", side_effect=a.Terminated):
-            self.assertEqual(a.run(args), 2)
-        configure.assert_called_once_with(args.runtime_dir, rt.server_binary)
-        warm.assert_called_once_with()
-        rt.stop.assert_called_once_with()
-        self.assertIn("Stopping.", output.getvalue())
-        self.assertIn("Error: Model server did not stop. Check the running server.", output.getvalue())
-        self.assertNotIn("private stop detail", output.getvalue())
+        self.assertIn("Stopping.", self.check_stop_failure(main_error=a.Terminated))
 
 
 class Rx580OldMacProfile(unittest.TestCase):
@@ -1890,45 +1868,38 @@ class OfflineTests(unittest.TestCase):
                 self.assertNotEqual(raised.exception.code, 0)
                 self.assertIn("run --prefetch while online, then start with --offline", stderr.getvalue())
 
-    def test_start_script_argv_contract(self):
-        self.assertEqual(a.start_script_argv([]), ["--offline"])
-        self.assertEqual(a.start_script_argv(["--gpu", "nvidia"]), ["--offline"])
-        self.assertEqual(a.start_script_argv(["--prefetch"]), [])
-        self.assertEqual(a.start_script_argv(["--offline"]), [])
-        self.assertEqual(a.start_script_argv(["--no-download", "--no-phone"]), [])
+    def test_frozen_offline_default_respects_download_flags(self):
+        self.assertTrue(a.should_default_offline([], frozen=True))
+        self.assertTrue(a.should_default_offline(["--gpu", "nvidia"], frozen=True))
+        self.assertFalse(a.should_default_offline(["--prefetch"], frozen=True))
+        self.assertFalse(a.should_default_offline(["--offline"], frozen=True))
+        self.assertFalse(a.should_default_offline(["--no-download", "--no-phone"], frozen=True))
+
+    def assert_download_blocked(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("urllib.request.urlopen", side_effect=AssertionError) as urlopen:
+            dest = Path(tmp) / "file.bin"
+            with self.assertRaisesRegex(RuntimeError, "--offline"):
+                a.download("https://example.invalid/file.bin", dest, "test-asset", "ab" * 32, 10)
+            urlopen.assert_not_called()
+            self.assertFalse(dest.exists())
 
     def test_offline_blocks_download_without_urlopen(self):
         os.environ[a.OFFLINE_ENV] = "1"
-        called = []
-
-        def fake_urlopen(*args, **kwargs):
-            called.append((args, kwargs))
-            raise AssertionError("urlopen must not be called when --offline")
-
-        dest = Path(tempfile.mkdtemp()) / "file.bin"
-        with patch("urllib.request.urlopen", fake_urlopen):
-            with self.assertRaises(RuntimeError) as raised:
-                a.download("https://example.invalid/file.bin", dest, "test-asset",
-                           "ab" * 32, 10)
-        self.assertIn("--offline", str(raised.exception))
-        self.assertEqual(called, [])
-        self.assertFalse(dest.exists())
+        self.assert_download_blocked()
 
     def test_ensure_model_offline_no_urlopen(self):
         args = a.arguments(["--offline"])
         self.assertTrue(args.no_download)
-        called = []
-        with patch("urllib.request.urlopen", lambda *x, **y: called.append(1)):
-            with self.assertRaises(RuntimeError) as raised:
+        with tempfile.TemporaryDirectory() as tmp, patch("urllib.request.urlopen", side_effect=AssertionError) as urlopen:
+            with self.assertRaisesRegex(RuntimeError, "downloads are disabled"):
                 a.ensure_model(
                     "catalog",
                     {"repo": "someone/model", "file": "x.gguf", "label": "X",
                      "sha256": "ab" * 32, "size": 10},
-                    Path(tempfile.mkdtemp()),
+                    Path(tmp),
                     allow_download=not args.no_download,
                 )
-        self.assertIn("downloads are disabled", str(raised.exception))
-        self.assertEqual(called, [])
+            urlopen.assert_not_called()
 
     def _record_start_script(self, script: Path, extra_args):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1965,7 +1936,6 @@ class OfflineTests(unittest.TestCase):
         result, argv = self._record_start_script(script, ["--prefetch"])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(argv, ["-B", "gpu_link_autosetup.py", "--prefetch"])
-        self.assertNotIn("--offline", argv)
 
     @unittest.skipUnless(os.name != "nt", "bash start scripts")
     def test_start_mac_script_prepending_offline(self):
@@ -1992,7 +1962,6 @@ class OfflineTests(unittest.TestCase):
 
     def test_frozen_prefetch_does_not_default_offline(self):
         with patch.object(a, "FROZEN", True):
-            self.assertFalse(a.should_default_offline(["--prefetch"], frozen=True))
             args = a.arguments(["--prefetch", "--detect-only"])
             self.assertFalse(args.offline)
             self.assertFalse(args.no_download)
@@ -2010,20 +1979,7 @@ class OfflineTests(unittest.TestCase):
         with patch.object(a, "FROZEN", True):
             args = a.arguments(["--detect-only"])
             self.assertTrue(args.offline)
-            called = []
-
-            def fake_urlopen(*a2, **k2):
-                called.append((a2, k2))
-                raise AssertionError("urlopen must not be called when frozen defaults to --offline")
-
-            dest = Path(tempfile.mkdtemp()) / "file.bin"
-            with patch("urllib.request.urlopen", fake_urlopen):
-                with self.assertRaises(RuntimeError) as raised:
-                    a.download("https://example.invalid/file.bin", dest, "test-asset",
-                               "ab" * 32, 10)
-            self.assertIn("--offline", str(raised.exception))
-            self.assertEqual(called, [])
-            self.assertFalse(dest.exists())
+            self.assert_download_blocked()
 
 
 class ServedLeadLabelTests(unittest.TestCase):

@@ -170,3 +170,57 @@ class SyncFactsTests(unittest.TestCase):
             self.assertEqual(list(check_diagram_labels(root)), [])
             page.write_text(svg.replace(">Phone<", ">Other<") + svg * 3 + caption, encoding="utf-8")
             self.assertIn("SVG text labels differ", next(check_diagram_labels(root)))
+
+    def test_issue_contact_link_follows_security_status(self):
+        from sync_facts import ADVISORY_FORM, ISSUE_CONTACT, PUBLIC_ISSUE, SECURITY_COPY, check_security
+
+        policy = "[security policy](SECURITY.md) for vulnerability reporting.\n"
+
+        def populate(root, state, url, about):
+            copy = SECURITY_COPY[state]
+            if state == "enabled":
+                prose = ("Report vulnerabilities privately through "
+                         f"[GitHub security advisories]({ADVISORY_FORM}).\n")
+                html = ("<p>Report vulnerabilities privately through "
+                        f'<a href="{ADVISORY_FORM}">GitHub security advisories</a>.</p>\n')
+            else:
+                prose = copy + "\n"
+                html = f"<p>{copy}</p>\n"
+            (root / "SECURITY.md").write_text(prose, encoding="utf-8")
+            (root / "site").mkdir(exist_ok=True)
+            (root / "site/security.html").write_text(html, encoding="utf-8")
+            studio = root / "docs/studio"
+            studio.mkdir(parents=True, exist_ok=True)
+            (studio / "gpu-link-page-draft.md").write_text(copy + "\n", encoding="utf-8")
+            (root / "README.md").write_text(policy, encoding="utf-8")
+            (root / "CONTRIBUTING.md").write_text(policy, encoding="utf-8")
+            path = root / ISSUE_CONTACT
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                "blank_issues_enabled: true\n"
+                "contact_links:\n"
+                "  - name: Security report\n"
+                f"    url: {url}\n"
+                f"    about: {about}\n",
+                encoding="utf-8",
+            )
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cases = (
+                ("disabled", PUBLIC_ISSUE, SECURITY_COPY["disabled"], True),
+                ("disabled", ADVISORY_FORM, SECURITY_COPY["enabled"], False),
+                ("enabled", ADVISORY_FORM, SECURITY_COPY["enabled"], True),
+                ("enabled", PUBLIC_ISSUE, SECURITY_COPY["disabled"], False),
+            )
+            for state, url, about, accepted in cases:
+                with self.subTest(state=state, accepted=accepted):
+                    populate(root, state, url, about)
+                    errors = list(check_security(root, state))
+                    if accepted:
+                        self.assertEqual(errors, [])
+                    else:
+                        self.assertEqual(errors, [
+                            f"{ISSUE_CONTACT}: reporting instructions must match security_status={state}",
+                            f"{ISSUE_CONTACT}: contact link must match security_status={state}",
+                        ])

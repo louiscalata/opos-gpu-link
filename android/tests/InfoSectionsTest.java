@@ -41,17 +41,7 @@ final class InfoSectionsTest {
         equal("Layout", sections.get(2).rows.get(2).label);
         check(sections.get(2).rows.stream().noneMatch(row ->
                 "Answer progress".equals(row.label) || "Connection view".equals(row.label)));
-        UiSettings settings = new UiSettings(new UiSettings.Store() {
-            private final java.util.Map<String, String> values = new java.util.HashMap<>();
-
-            @Override public String get(String key, String fallback) {
-                return values.getOrDefault(key, fallback);
-            }
-
-            @Override public void put(String key, String value) {
-                values.put(key, value);
-            }
-        });
+        UiSettings settings = new UiSettings(new MemoryUiSettingsStore());
         for (String theme : java.util.List.of(
                 UiSettings.THEME_LIGHT, UiSettings.THEME_SYSTEM, UiSettings.THEME_DARK)) {
             check(settings.setTheme(theme));
@@ -216,7 +206,10 @@ final class InfoSectionsTest {
                 new String[]{"Ready to ask", "Not ready"}, "1.0", "System font scale: 100%",
                 "Dark", "Layout",
                 "Pair again", "Forget this MacBook", controls,
-                InfoSections.credits(id -> creditsText.get(id).replace("\\n", "\n")));
+                InfoSections.credits(id -> creditsText.get(id).replace("\\n", "\n")),
+                new InfoSections.Copy("This MacBook", "Models", "Display", "Name", "ID", "Status",
+                        "Pairing", "Pairing setup", "App version", "Pair again", "Forget",
+                        "Text size", "Theme", "Layout"));
     }
 
     private static void assertPartialModels(android.content.Context context,

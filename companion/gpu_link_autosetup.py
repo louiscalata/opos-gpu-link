@@ -188,13 +188,6 @@ def user_opted_out_of_offline_default(user_argv):
     return any(a in ("--prefetch", "--offline", "--no-download") for a in argv)
 
 
-def start_script_argv(user_argv):
-    """Return the offline flag when the start scripts need to add it."""
-    if user_opted_out_of_offline_default(user_argv):
-        return []
-    return ["--offline"]
-
-
 def should_default_offline(user_argv, frozen=None):
     """Frozen one-file apps default to --offline, same contract as the start scripts."""
     if frozen is None:
@@ -202,7 +195,6 @@ def should_default_offline(user_argv, frozen=None):
     if not frozen:
         return False
     return not user_opted_out_of_offline_default(user_argv)
-
 
 
 def describe_gpu(name):
@@ -224,10 +216,6 @@ def pci_gpus(text):
             gpu = describe_gpu(re.sub(r"\s*\(rev [\da-f]+\)\s*$", "", name, flags=re.I).strip())
             if gpu:
                 yield slot.lower(), gpu
-
-
-def parse_lspci(text):
-    return [gpu for _, gpu in pci_gpus(text)]
 
 
 def read_int(path, base=10):
@@ -286,10 +274,6 @@ def parse_rocm_cards(text):
             if total is not None:
                 cards[card] = {"total_mb": total, "used_mb": bytes_to_mb(fields.get("VRAM Total Used Memory (B)"))}
     return cards
-
-
-def parse_rocm_smi(text):
-    return list(parse_rocm_cards(text).values())
 
 
 def parse_vulkaninfo_summary(text):
@@ -446,20 +430,6 @@ def fake_driver_version(environ=None):
     environ = os.environ if environ is None else environ
     value = (environ.get(FAKE_DRIVER_ENV) or "").strip()
     return value if re.fullmatch(r"\d{1,4}(\.\d{1,4}){0,2}", value) else None
-
-
-def _vulkan_gpu(vendor, name, memory=None):
-    """A Vulkan-backend GPU. `memory` is a measured {total_mb, used_mb} (Windows/Linux) or None.
-
-    With a measured dedicated size the budget is the memory that is really free minus the usual margin, like
-    NVIDIA. Without a measurement (or on an iGPU) the old fixed 3.5 GB is kept."""
-    gpu = {"vendor": vendor, "name": name, "total_mb": None, "free_mb": None, "driver": "",
-           "backend": "vulkan", "budget_mb": 3500}
-    if memory and (memory.get("total_mb") or 0) >= MIN_MEASURED_VRAM_MB and memory.get("used_mb") is not None:
-        free = max(0, memory["total_mb"] - memory["used_mb"])
-        gpu.update(total_mb=memory["total_mb"], free_mb=free, budget_mb=max(0, free - VRAM_MARGIN_MB),
-                   memory_source=memory.get("source", "measured"))
-    return gpu
 
 
 def _detect_mac(runner, machine, hidden=False):

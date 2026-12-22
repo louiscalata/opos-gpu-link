@@ -125,13 +125,7 @@ public final class LayoutPreferenceTest {
         eq("‖", drawnMark(macRow));
         eq("✓", drawnMark(phoneRow));
 
-        UiSettings readerSettings = new UiSettings(new UiSettings.Store() {
-            private final Map<String, String> values = new HashMap<>();
-            @Override public String get(String key, String fallback) {
-                return values.getOrDefault(key, fallback);
-            }
-            @Override public void put(String key, String value) { values.put(key, value); }
-        });
+        UiSettings readerSettings = new UiSettings(new MemoryUiSettingsStore());
         readerSettings.setReaderMode(true);
         Typography typography = new Typography(context);
         typography.useReader(readerSettings);
