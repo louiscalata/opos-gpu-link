@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Length-cap sentence trimming; no network, no models."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -183,11 +184,8 @@ class LengthCapDisplay(unittest.TestCase):
         self.assertEqual(shown["finish"], "length")
         self.assertEqual(shown["text"], first.rstrip())
         # The stored record keeps the hanging tail for exact USB acks.
-        raw = (self.root / f"ai-answer-{ident}.json")
-        # store writes a wrapper; just confirm get trim does not quarantine
-        self.assertTrue(any(self.root.iterdir()))
-        self.assertFalse(any(path.name.endswith(suffix) for path in self.root.iterdir()
-                             for suffix in () if ".bad-" in path.name))
+        saved = json.loads((self.root / f"ai-answer-{ident}.json").read_text())
+        self.assertIn(rest, saved["answer"]["text"])
         self.assertFalse(any(".bad-" in path.name for path in self.root.iterdir()))
 
 

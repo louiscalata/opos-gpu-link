@@ -6,6 +6,8 @@ import json
 import os
 import random
 import re
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -52,6 +54,20 @@ class SaladUnit(unittest.TestCase):
         self.assertIsNone(salad.salad_reason(salad_of(PROSE)[:900], FakeJudge()))
         self.assertIsNone(salad.salad_reason(salad_of(PROSE), None))
         self.assertIsNone(salad.score("x" * 10, FakeJudge()))
+
+    def test_non_numeric_ratio_falls_back_and_import_survives(self):
+        env = os.environ.copy()
+        env["OPOS_GPU_LINK_SALAD_RATIO"] = "no"
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        done = subprocess.run(
+            [sys.executable, "-B", "-c", "import gpu_link_salad"],
+            cwd=str(Path(__file__).resolve().parent),
+            env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for raw in ("no", "", "nan", "inf"):
+            with patch.dict(os.environ, {"OPOS_GPU_LINK_SALAD_RATIO": raw}):
+                self.assertEqual(salad._ratio_threshold(), 10.0)
 
     def test_kill_switch(self):
         with patch.dict(os.environ, {"OPOS_GPU_LINK_SALAD": "0"}):

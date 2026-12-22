@@ -22,6 +22,15 @@ import gpu_link_worker  # noqa: E402
 PHONES = ("flip", "fold")
 
 
+def _cable_pull_problem(online, waiting_phone, waiting):
+    """Why a pull is stuck, or None when the other phone can still take the turn."""
+    if not online[waiting_phone] and all(not up for up in online.values()):
+        return "cable pull paused both phones"
+    if not online[waiting_phone] or waiting_phone not in waiting:
+        return "cable pull stopped the waiting phone"
+    return None
+
+
 class FakeModelServer:
     """Deterministic response source; no network or device access."""
 
@@ -46,42 +55,111 @@ class MultiPhoneSoak:
         self.stuck: list[str] = []
         self.events: list[str] = []
 
+    def _drop_unpaired(self, phone, stop, ticket):
+        """An unpaired phone leaves the queue. Another phone's ticket stays active."""
+        if self.paired[phone]:
+            return
+        if ticket is not None and self.queue.active is ticket:
+            self.queue.release(ticket)
+            return
+        if phone in self.queue.waiting_phones():
+            stop.set()
+
+    def _answer(self, phone, index, ticket) -> bool:
+        """Count a completion only while this paired phone holds the model turn."""
+        if not self.paired[phone] or not self.online[phone] or ticket is None or self.queue.active is not ticket:
+            self.stuck.append(f"round {index}: {phone} answered without a model turn")
+            return False
+        self.server.answer(phone, index)
+        self.completed[phone] += 1
+        return True
+
+    def _acquire(self, phone, stop):
+        """Record only the time blocked inside the turn queue."""
+        started = time.monotonic()
+        ticket = self.queue.acquire(phone, stop)
+        if ticket is not None:
+            self.waits[phone].append(max(0.0, time.monotonic() - started))
+        return ticket
+
+    def _resume_flip(self, index, stop, pulled) -> bool:
+        """Take flip's next turn. Return False when fold never releases the model."""
+        if not pulled:
+            return True
+        if stop.is_set():
+            resume = None
+        else:
+            found: list[Any] = []
+
+            def acquire():
+                found.append(self._acquire(PHONES[0], stop))
+
+            # Same one-second bound as fold's acquire; a held ticket must not wait forever.
+            worker = threading.Thread(target=acquire, daemon=True)
+            worker.start()
+            worker.join(1)
+            if worker.is_alive():
+                self.stuck.append(f"round {index}: flip resume turn stuck")
+                stop.set()
+                worker.join(1)
+                return False
+            resume = found[0] if found else None
+        if not self._answer(PHONES[0], index, resume):
+            self.stuck.append(f"round {index}: flip resumed without a model turn")
+        if resume is not None:
+            self.queue.release(resume)
+        return True
+
+    def _queue_fold(self, index, stop, late):
+        """Queue fold after it is plugged in. Hot-plug must not enter the queue early."""
+        second_ticket: list[Any] = []
+
+        def acquire_second():
+            # Stay out of the queue until this phone is plugged in and paired.
+            while not (self.online[PHONES[1]] and self.paired[PHONES[1]]):
+                if stop[PHONES[1]].is_set():
+                    return
+                time.sleep(0.05)
+            second_ticket.append(self._acquire(PHONES[1], stop[PHONES[1]]))
+
+        second_thread = threading.Thread(target=acquire_second, daemon=True)
+        second_thread.start()
+        if late:
+            time.sleep(0.05)
+            if PHONES[1] in self.queue.waiting_phones() or second_ticket:
+                self.stuck.append(f"round {index}: fold queued before hot-plug")
+            self.online[PHONES[1]] = True
+            self.events.append(f"round {index}: fold hot-plugged after initial answer")
+        deadline = time.monotonic() + 1
+        while PHONES[1] not in self.queue.waiting_phones() and time.monotonic() < deadline:
+            time.sleep(0.0001)
+        return second_thread, second_ticket, PHONES[1] in self.queue.waiting_phones()
+
     def round(self, index: int) -> None:
         # One phone may be introduced after the other has already begun work.
         late = index % 9 == 0
-        self.online = {PHONES[0]: True, PHONES[1]: True}
-        if late:
-            self.online[PHONES[1]] = False
+        self.online = {PHONES[0]: True, PHONES[1]: not late}
         self.paired = {phone: True for phone in PHONES}
         stop = {phone: threading.Event() for phone in PHONES}
-        first = self.queue.acquire(PHONES[0], stop[PHONES[0]])
+        first = self._acquire(PHONES[0], stop[PHONES[0]])
         if first is None:
             self.stuck.append(f"round {index}: {PHONES[0]} initial acquire")
             return
         start = time.monotonic()
-        second_ready = False
-        # Deterministically simulate the second phone arriving during first answer.
-        self.online[PHONES[1]] = True
-        second_wait_start = time.monotonic()
-        second_ticket: list[Any] = []
-        second_thread = threading.Thread(target=lambda: second_ticket.append(
-            self.queue.acquire(PHONES[1], stop[PHONES[1]])), daemon=True)
-        second_thread.start()
-        deadline = time.monotonic() + 1
-        while PHONES[1] not in self.queue.waiting_phones() and time.monotonic() < deadline:
-            time.sleep(0.0001)
-        second_ready = PHONES[1] in self.queue.waiting_phones()
-        self.waits[PHONES[0]].append(0.0)
+        second_thread, second_ticket, second_ready = self._queue_fold(index, stop, late)
 
-        # Cable pull pauses this phone's model turn. The other queued phone still gets the turn.
-        if self.random.random() < 0.5:
+        # A cable pull drops flip. Fold must still be online and waiting, then it takes the turn.
+        pulled = self.random.random() < 0.5
+        if pulled:
             self.online[PHONES[0]] = False
             self.events.append(f"round {index}: flip cable pulled")
-            if self.online[PHONES[0]] or not self.online[PHONES[1]]:
-                self.stuck.append(f"round {index}: cable pull paused both phones")
-        self.server.answer(PHONES[0], index)
-        self.completed[PHONES[0]] += 1
-        self.queue.release(first)
+            problem = _cable_pull_problem(self.online, PHONES[1], self.queue.waiting_phones())
+            if problem:
+                self.stuck.append(f"round {index}: {problem}")
+            self.queue.release(first)
+        else:
+            self._answer(PHONES[0], index, first)
+            self.queue.release(first)
 
         second_thread.join(1)
         if second_thread.is_alive():
@@ -91,31 +169,33 @@ class MultiPhoneSoak:
         if not second_ready:
             self.stuck.append(f"round {index}: fold failed to queue")
         ticket = second_ticket[0] if second_ticket else None
-        if ticket is None:
+        if ticket is None or self.queue.active is not ticket:
             self.stuck.append(f"round {index}: fold received no model turn")
             return
-        # Pair while fold owns the model turn, then resume the disconnected phone afterward.
-        was_late = index % 9 == 0
+        # Unpair the idle phone while fold holds the turn. That must not drop fold's ticket.
         self.paired[PHONES[0]] = False
-        self.paired[PHONES[0]] = True
-        if self.queue.active is not ticket:
+        self._drop_unpaired(PHONES[0], stop[PHONES[0]], first)
+        if not self._answer(PHONES[1], index, ticket):
             self.stuck.append(f"round {index}: pairing interrupted fold stream")
-        if was_late:
-            self.events.append(f"round {index}: fold hot-plugged after initial answer")
-        # Replug/resume restores the same phone session after the other stream completes.
-        self.queue.release(ticket)
-        self.online[PHONES[0]] = True
-        self.server.answer(PHONES[0], index)
-        self.events.append(f"round {index}: flip resumed after fold stream")
-        self.completed[PHONES[1]] += 1
         self.events.append(f"round {index}: pairing on flip while fold streams")
-        self.waits[PHONES[1]].append(max(0.0, time.monotonic() - second_wait_start))
+        self.queue.release(ticket)
+        self.paired[PHONES[0]] = True
+        self.online[PHONES[0]] = True
+        if not self._resume_flip(index, stop[PHONES[0]], pulled):
+            return
+        self.events.append(f"round {index}: flip resumed after fold stream")
         if time.monotonic() < start:
             self.stuck.append(f"round {index}: clock moved backwards")
 
     def run(self, rounds: int) -> dict[str, Any]:
+        finished = 0
         for index in range(1, rounds + 1):
             self.round(index)
+            if self.queue.active is not None or self.queue.waiting_phones():
+                self.stuck.append(f"round {index}: the model turn was not released")
+            if self.stuck:
+                break  # A held ticket would block the next acquire forever.
+            finished = index
         waits = [value for values in self.waits.values() for value in values]
         ordered = sorted(waits)
         def percentile(p: float) -> float:
@@ -124,7 +204,7 @@ class MultiPhoneSoak:
             self.stuck.append("fairness: phone completion counts differ")
         if not all(self.waits.values()):
             self.stuck.append("fairness: a phone had no measured wait samples")
-        return {"rounds": rounds, "p50_wait_seconds": percentile(0.50),
+        return {"rounds": finished, "p50_wait_seconds": percentile(0.50),
                 "p95_wait_seconds": percentile(0.95), "wait_samples": len(waits),
                 "completed": self.completed.copy(), "stuck": self.stuck}
 

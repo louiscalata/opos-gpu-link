@@ -535,6 +535,41 @@ class CrashReceiptTests(unittest.TestCase):
                 self.assertEqual(receipt["pass"], exit_code is not None)
                 rt.stop.assert_called_once_with()
 
+    def test_part_a_does_not_pass_when_the_resume_fails_on_the_saved_partial(self):
+        partial = b"one two three " * 25
+        original = server(-signal.SIGKILL, port=38600)
+        original.process.configure_mock(pid=100, args=["llama-server", "--port", "38600"])
+        restarted = server(0, port=38600)
+        restarted.process.pid = 101
+        rt = runtime(servers=[original], failed_children=[], watchdog=object(),
+                     lanes=[{"url": "fixture", "id": "fixture"}])
+        first = Mock()
+        second = Mock(**{"snapshot.return_value": (partial, True, True)})
+
+        def crash_child(pid, sig, rt=rt, restarted=restarted):
+            rt.servers[0] = restarted
+
+        first.snapshot.side_effect = [(partial, False, False), (partial, False, True)]
+        with patch.object(crash.a, "plan"), patch.object(crash.a, "start_runtime", return_value=rt), \
+             patch("opos_gpu_link.LazyServerSource", side_effect=[first, second]), \
+             patch.object(crash, "garble_reason", return_value=None), \
+             patch.object(crash.os, "kill", side_effect=crash_child), \
+             patch.object(crash, "health", return_value=True), patch.object(crash.time, "sleep"):
+            receipt = crash.part_a(SimpleNamespace())
+        self.assertNotIn("exercise_error", receipt)
+        self.assertTrue(receipt["resumed_starts_with_partial"])
+        self.assertIsNone(receipt["resumed_garble_reason"])
+        self.assertFalse(receipt["resumed_finished"])
+        self.assertFalse(receipt["pass"])
+
+    def test_resume_continued_needs_growth_and_no_failure(self):
+        saved = b"one two three " * 25
+        extra = saved + b"four"
+        self.assertTrue(crash.resume_continued(True, False, extra, saved))
+        self.assertFalse(crash.resume_continued(True, True, extra, saved))
+        self.assertFalse(crash.resume_continued(True, False, saved, saved))
+        self.assertFalse(crash.resume_continued(False, False, extra, saved))
+
     def test_part_a_reports_exercise_error_and_stops_runtime(self):
         active = server(0, port=1234)
         rt = runtime(servers=[active], failed_children=[], watchdog=object())
@@ -546,6 +581,46 @@ class CrashReceiptTests(unittest.TestCase):
         self.assertTrue(receipt["servers_exited"])
         self.assertEqual(receipt["exercise_error"], "AssertionError")
         self.assertFalse(receipt["pass"])
+
+
+class AnswerCheckTests(unittest.TestCase):
+    def test_finished_answer_requires_text_and_a_clean_read(self):
+        self.assertTrue(e2e.finished_answer_ok(True, b"hello", False))
+        self.assertFalse(e2e.finished_answer_ok(True, b"hello", True))
+        self.assertFalse(e2e.finished_answer_ok(True, b"", False))
+        self.assertFalse(e2e.finished_answer_ok(False, b"hello", False))
+
+    def test_failed_read_and_empty_cut_do_not_pass(self):
+        failed = {"data": b"", "done": True, "failed": True, "first": None, "elapsed": 0.2}
+        fresh = {"data": b"a fresh answer", "done": True, "failed": False, "first": 0.1, "elapsed": 0.4}
+        self.assertFalse(e2e.answer_lane("lane", failed)["finished"])
+        failed_text = dict(failed, data=b"partial answer", first=0.1)
+        self.assertFalse(e2e.answer_lane("lane", failed_text)["finished"])
+        replug = e2e.unplug_lane("lane", failed, fresh)
+        self.assertFalse(replug["resume_finished"])
+        self.assertFalse(replug["resume_starts_with_partial"])
+        saved = {"data": b"hello ", "done": False, "failed": False}
+        resumed = {"data": b"hello world", "done": True, "failed": False}
+        good = e2e.unplug_lane("lane", saved, resumed)
+        self.assertTrue(good["resume_finished"])
+        self.assertTrue(good["resume_starts_with_partial"])
+        clean = {"data": b"hello world", "done": True, "failed": False, "first": 0.1, "elapsed": 0.4}
+        self.assertTrue(e2e.answer_lane("lane", clean)["finished"])
+
+    def test_a_finished_answer_is_not_a_saved_partial(self):
+        finished = {"data": b"0123456789abcdef", "done": True, "failed": False}
+        longer = {"data": finished["data"] + b" and more", "done": True, "failed": False}
+        row = e2e.unplug_lane("lane", finished, longer)
+        self.assertEqual(len(finished["data"]), 16)
+        self.assertFalse(row["resume_finished"])
+        self.assertFalse(row["resume_starts_with_partial"])
+
+    def test_resume_requires_bytes_beyond_the_saved_partial(self):
+        partial = b"saved partial"
+        self.assertTrue(e2e.resume_grew(True, False, partial + b" more", partial))
+        self.assertFalse(e2e.resume_grew(True, True, partial + b" more", partial))
+        self.assertFalse(e2e.resume_grew(True, False, partial, partial))
+        self.assertFalse(e2e.resume_grew(False, False, partial + b" more", partial))
 
     def run_part_b(self, *, healthy=True, wait_result=0, child_exited=True, ready=True, ack=(102, 38620),
                    group_probe=None, kill_result=None, after_kill=(ProcessLookupError,), sleep=None):

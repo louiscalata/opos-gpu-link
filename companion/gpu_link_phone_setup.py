@@ -51,6 +51,18 @@ def is_arm(machine: str) -> bool:
     return machine.lower() in ("arm64", "aarch64")
 
 
+def nvidia_smi_present(system: str, environ=None) -> bool:
+    """True when nvidia-smi is on PATH or, on Windows, installed under System32."""
+    if shutil.which("nvidia-smi"):
+        return True
+    if system != "Windows":
+        return False
+    # A driver install can leave nvidia-smi.exe in System32 without adding it to PATH.
+    environ = os.environ if environ is None else environ
+    root = environ.get("SystemRoot") or os.environ.get("SystemRoot", r"C:\Windows")
+    return (Path(root) / "System32" / "nvidia-smi.exe").exists()
+
+
 def runtime_archives(names, system: str, machine: str, has_nvidia: bool):
     """The llama.cpp archives this computer can use: its OS and CPU type; CUDA only with an NVIDIA driver."""
     tag, arm = LLAMA_TAG[system], is_arm(machine)
@@ -256,16 +268,21 @@ def main(argv=None) -> int:
         return 0
     src = args.source.resolve()
     dest = (args.dest or install_dir(system, home)).resolve()
-    has_nvidia = shutil.which("nvidia-smi") is not None
-    archives = runtime_archives([f.name for f in (src / "runtime").iterdir()], system, machine, has_nvidia)
-    tools = src / "runtime" / f"platform-tools-{OS_TAG[system]}.zip"
+    runtime = src / "runtime"
+    try:
+        names = [item.name for item in runtime.iterdir()]
+    except FileNotFoundError:
+        names = None  # same incomplete phone folder as a missing tools archive
+    has_nvidia = nvidia_smi_present(system)
+    archives = runtime_archives(names or [], system, machine, has_nvidia)
+    tools = runtime / f"platform-tools-{OS_TAG[system]}.zip"
     models = sorted((src / "models").glob("*.gguf"))
     model = pick_model(models)
     print(f"GPU Link: {system} {machine}, NVIDIA driver {'found' if has_nvidia else 'not found'}")
     print(f"GPU Link: installing into {dest}")
     print("GPU Link: runtime " + (", ".join(archives) or "none"))
     print("GPU Link: model " + (model.name if model else "none on the phone"))
-    if not tools.is_file():
+    if names is None or not tools.is_file():
         print(f"GPU Link: {tools.name} is missing from the phone's folder.")
         return 2
     cmd = companion_command(sys.executable, dest, system, dest / "models" / model.name if model else None)

@@ -40,6 +40,7 @@ def make_archive(tmp: Path, files=FILES):
     """Build an artifact the way pack_noavx_vulkan does; returns (archive path, pin)."""
     stage = tmp / "stage"
     make_tree(stage, files)
+    (stage / "MANIFEST.json").write_text("{}\n")  # packed, but not on the pinned list
     blob = pack.tar_bytes(stage, DIR)
     archive = tmp / f"{DIR}.tar.gz"
     archive.write_bytes(blob)
@@ -79,6 +80,15 @@ class UnpackThePinnedArtifact(unittest.TestCase):
         self.assertEqual(a.ensure_noavx_vulkan(self.rt, pin=self.pin, archive=self.tmp / "gone.tar.gz"),
                          self.rt / DIR / "bin" / "llama-server")
 
+    def test_a_judge_the_user_added_is_kept(self):
+        archive, pin = make_archive(self.tmp)
+        server = a.ensure_noavx_vulkan(self.rt, pin=pin, archive=archive)
+        judge = server.with_name("llama-perplexity")
+        judge.write_text("judge")
+        (self.rt / DIR / ".DS_Store").write_bytes(b"finder")
+        self.assertEqual(a.ensure_noavx_vulkan(self.rt, pin=pin, archive=archive), server)
+        self.assertTrue(judge.is_file())
+
     def test_a_modified_file_is_replaced_from_the_archive(self):
         a.ensure_noavx_vulkan(self.rt, pin=self.pin, archive=self.archive)
         (self.rt / DIR / "lib" / "libMoltenVK.dylib").write_bytes(b"evil")
@@ -98,12 +108,13 @@ class UnpackThePinnedArtifact(unittest.TestCase):
         self.assertFalse((self.rt / DIR).exists())
 
     def test_files_not_on_the_pinned_list_are_refused(self):
-        archive, pin = make_archive(self.tmp / "other", dict(FILES, **{"bin/extra": b"x"}))
-        pin = dict(pin, files={k: v for k, v in pin["files"].items() if k != "bin/extra"} | {"bin/llama-server": "0" * 64})
-        with self.assertRaisesRegex(RuntimeError, "do not match"):
-            a.ensure_noavx_vulkan(self.rt, pin=pin, archive=archive)
-        self.assertFalse((self.rt / DIR).exists())
-        self.assertEqual(list(self.rt.iterdir()), [])  # staging removed
+        for number, extra in enumerate(("bin/extra", "bin/llama-perplexity")):
+            archive, pin = make_archive(self.tmp / f"other{number}", dict(FILES, **{extra: b"x"}))
+            pin = dict(pin, files={k: v for k, v in pin["files"].items() if k != extra})
+            with self.subTest(extra), self.assertRaisesRegex(RuntimeError, "do not match"):
+                a.ensure_noavx_vulkan(self.rt, pin=pin, archive=archive)
+            self.assertFalse((self.rt / DIR).exists())
+            self.assertEqual(list(self.rt.iterdir()), [])  # staging removed
 
     def test_path_escape_in_the_archive_is_refused(self):
         evil = self.tmp / "evil.tar.gz"
@@ -185,6 +196,45 @@ class LauncherChoosesIt(unittest.TestCase):
         with patch.object(a, "bundled_noavx_archive", return_value=None), \
                 patch.object(a, "find_llama_server", return_value=Path("/x/llama-server")):
             self.assertEqual(a.ensure_llama_server(self.rt, GPU, "Darwin", "x86_64"), Path("/x/llama-server"))
+
+    def test_a_rejected_cache_is_not_selected_when_the_archive_is_gone(self):
+        binary = a.ensure_llama_server(self.rt, GPU, "Darwin", "x86_64", allow_download=False)
+        (self.rt / DIR / "bin" / "libllama.0.dylib").write_bytes(b"evil")
+        link = self.tmp / "path-llama-server"
+        link.symlink_to(binary)
+        # Pin the PATH lookup so an unrelated llama-server on the machine cannot satisfy this search.
+        with patch.object(a, "bundled_noavx_archive", return_value=None), \
+                patch.object(a.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "llama-server not found"):
+                a.ensure_llama_server(self.rt, GPU, "Darwin", "x86_64", allow_download=False)
+        with patch.object(a, "bundled_noavx_archive", return_value=None), \
+                patch.object(a.shutil, "which", return_value=str(link)):
+            with self.assertRaisesRegex(RuntimeError, "llama-server not found"):
+                a.ensure_llama_server(self.rt, GPU, "Darwin", "x86_64", allow_download=False)
+        self.assertIsNone(a.find_llama_server(self.rt, which=lambda _: None, gpu=GPU,
+                                              system="Darwin", machine="x86_64"))
+        self.assertIsNone(a.find_llama_server(self.rt, which=lambda _: str(link), gpu=GPU,
+                                              system="Darwin", machine="x86_64"))
+        self.assertIsNone(a.find_llama_server(self.rt, which=lambda _: str(binary), gpu=GPU,
+                                              system="Darwin", machine="x86_64"))
+        respelled = self.rt / DIR.upper() / "bin" / "llama-server"
+        if respelled.exists():  # only where the disk ignores letter case
+            self.assertIsNone(a.find_llama_server(self.rt, which=lambda _: str(respelled), gpu=GPU,
+                                                  system="Darwin", machine="x86_64"))
+        other = self.tmp / "other-llama-server"
+        other.write_text("other")
+        self.assertEqual(a.find_llama_server(self.rt, which=lambda _: str(other), gpu=GPU,
+                                             system="Darwin", machine="x86_64"), other)
+        manual = self.rt / "my-llama-build" / "llama-server"
+        manual.parent.mkdir()
+        manual.write_text("placed")
+        self.assertEqual(a.find_llama_server(self.rt, which=lambda _: None, gpu=GPU,
+                                             system="Darwin", machine="x86_64"), manual)
+        manual.unlink()
+        manual.symlink_to(binary)
+        self.assertIsNone(a.find_llama_server(self.rt, which=lambda _: None, gpu=GPU,
+                                              system="Darwin", machine="x86_64"))
+        self.assertTrue(binary.is_file())
 
     def test_a_corrupt_bundle_stops_instead_of_running_it(self):
         (self.tmp / "res" / "bundled" / self.pin["name"]).write_bytes(b"corrupt")

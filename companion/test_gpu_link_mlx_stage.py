@@ -66,6 +66,31 @@ class MlxStageTests(unittest.TestCase):
             self.assertFalse((copied / "config.json").is_symlink())
             self.assertEqual((copied / "config.json").read_text(), "{}\n")
 
+    def test_directory_symlink_cannot_hide_a_link_outside_the_cache(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            venv = root / "venv"
+            python = venv / "bin" / "python"
+            python.parent.mkdir(parents=True)
+            python.write_text("#!/bin/sh\nexit 0\n")
+            python.chmod(0o755)
+            (venv / "pyvenv.cfg").write_text("home = /usr/bin\n")
+            cache = root / "cache"
+            blobs = cache / "blobs"
+            blobs.mkdir(parents=True)
+            outside = root / "secret.txt"
+            outside.write_bytes(b"secret-bytes")
+            (blobs / "evil").symlink_to(outside)
+            model = cache / "snapshots" / "revision"
+            model.mkdir(parents=True)
+            (model / "extra").symlink_to(blobs)
+            runtime = root / "deployment" / "runtime"
+            with self.assertRaisesRegex(ValueError, "outside its model cache"):
+                stage_mlx_runtime(python, model, runtime)
+            if runtime.exists():
+                leaked = [path for path in runtime.rglob("*") if path.is_file() and path.read_bytes() == b"secret-bytes"]
+                self.assertEqual(leaked, [])
+
     def test_manifest_cannot_escape_runtime_tree(self):
         with tempfile.TemporaryDirectory() as temp:
             runtime = Path(temp)

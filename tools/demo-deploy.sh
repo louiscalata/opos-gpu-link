@@ -110,7 +110,7 @@ while i < len(args):
     i += 1
 backend = sys.argv[2] or keys["--backend"] or "llamacpp"
 if backend == "llamacpp" and "--no-extras" not in args:
-    sys.exit("ERROR: llama.cpp redeploy requires --no-extras or an explicit extra-model mapping")
+    sys.exit("ERROR: llama.cpp redeploy requires --no-extras on the current agent")
 print("\n".join([python] + [keys[k] for k in ("--port", "--serial", "--adb", "--model-path",
                                              "--log-dir", "--backend", "--mlx-python", "--mlx-model")]))
 PY

@@ -80,7 +80,15 @@ class ForceAmd(unittest.TestCase):
 
     def test_igpu_with_tiny_dedicated_memory_keeps_the_fixed_budget(self):
         small = json.dumps([{"name": "AMD Radeon(TM) Graphics", "total_mb": 512, "used_mb": 100}])
-        gpu, _ = self.detect("amd", memory=small, names="AMD Radeon(TM) Graphics\n")
+        real_read = Path.read_text
+
+        def read_text(path, *args, **kwargs):
+            if Path(path) == Path("/proc/meminfo"):
+                return "MemAvailable: 999999999 kB\n"
+            return real_read(path, *args, **kwargs)
+
+        with patch.object(Path, "read_text", read_text):
+            gpu, _ = self.detect("amd", memory=small, names="AMD Radeon(TM) Graphics\n")
         self.assertEqual(gpu["budget_mb"], 3500)
 
     def test_budget_never_negative_when_the_card_is_full(self):
