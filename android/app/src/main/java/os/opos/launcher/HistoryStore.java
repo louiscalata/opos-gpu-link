@@ -147,7 +147,13 @@ final class HistoryStore {
         ids.sort((a, b) -> a.length() == b.length()
                 ? b.compareTo(a) : Integer.compare(b.length(), a.length()));
         List<String> removals = new ArrayList<>();
-        while (ids.size() > MAX_ISSUES) removals.add(PREFIX + ids.remove(ids.size() - 1));
+        // A clock behind the stored ids sorts this issue last. Drop an older one instead.
+        while (ids.size() > MAX_ISSUES) {
+            int victim = ids.size() - 1;
+            if (issue.id.equals(ids.get(victim))) victim--;
+            if (victim < 0) break;
+            removals.add(PREFIX + ids.remove(victim));
+        }
         Map<String, String> writes = new HashMap<>();
         writes.put(PREFIX + issue.id, payload);
         writes.put(INDEX, String.join("\n", ids));

@@ -8,6 +8,10 @@ import java.util.List;
 final class InfoSections {
     static final int MODELS_SECTION = 1;
 
+    enum Role {
+        PLAIN, NAME, ID, STATUS, PAIRING, THEME, LAYOUT, PAIR_AGAIN, FORGET
+    }
+
     static final class Row {
         final String label;
         final String value;
@@ -16,13 +20,24 @@ final class InfoSections {
         final boolean readerSwitch;
         final UiSettings.ReaderFont readerFont;
         final boolean checked;
+        final Role role;
 
         Row(String label, String value, boolean mono, boolean action) {
-            this(label, value, mono, action, false, null, false);
+            this(label, value, mono, action, Role.PLAIN);
+        }
+
+        Row(String label, String value, boolean mono, boolean action, Role role) {
+            this(label, value, mono, action, false, null, false, role);
         }
 
         private Row(String label, String value, boolean mono, boolean action,
                     boolean readerSwitch, UiSettings.ReaderFont readerFont, boolean checked) {
+            this(label, value, mono, action, readerSwitch, readerFont, checked, Role.PLAIN);
+        }
+
+        private Row(String label, String value, boolean mono, boolean action,
+                    boolean readerSwitch, UiSettings.ReaderFont readerFont, boolean checked,
+                    Role role) {
             this.label = clean(label);
             this.value = clean(value);
             this.mono = mono;
@@ -30,6 +45,7 @@ final class InfoSections {
             this.readerSwitch = readerSwitch;
             this.readerFont = readerFont;
             this.checked = checked;
+            this.role = role == null ? Role.PLAIN : role;
         }
     }
 
@@ -77,16 +93,16 @@ final class InfoSections {
                                 String textSize, String theme, String layoutValue, String pairAgainLabel,
                                 String forgetLabel, List<Row> readerRows, Section credits, Copy copy) {
         List<Row> computer = new ArrayList<>();
-        computer.add(new Row(copy.name, computerName, false, false));
-        computer.add(new Row(copy.id, computerId, true, false));
-        computer.add(new Row(copy.status, computerStatus, false, false));
-        computer.add(new Row(copy.pairing, pairingStatus, false, false));
+        computer.add(new Row(copy.name, computerName, false, false, Role.NAME));
+        computer.add(new Row(copy.id, computerId, true, false, Role.ID));
+        computer.add(new Row(copy.status, computerStatus, false, false, Role.STATUS));
+        computer.add(new Row(copy.pairing, pairingStatus, false, false, Role.PAIRING));
         if (controlsError && !clean(pairingControls).isEmpty()) {
             computer.add(new Row(copy.pairingSetup, pairingControls, false, false));
         }
         computer.add(new Row(copy.appVersion, appVersion, false, false));
-        computer.add(new Row(copy.pairAgain, pairAgainLabel, false, true));
-        computer.add(new Row(copy.forget, forgetLabel, false, true));
+        computer.add(new Row(copy.pairAgain, pairAgainLabel, false, true, Role.PAIR_AGAIN));
+        computer.add(new Row(copy.forget, forgetLabel, false, true, Role.FORGET));
 
         List<Row> models = new ArrayList<>();
         int count = Math.max(modelNames == null ? 0 : modelNames.length,
@@ -100,8 +116,8 @@ final class InfoSections {
 
         List<Row> display = new ArrayList<>();
         display.add(new Row(copy.textSize, textSize, false, false));
-        display.add(new Row(copy.theme, theme, false, false));
-        display.add(new Row(copy.layout, layoutValue, false, false));
+        display.add(new Row(copy.theme, theme, false, false, Role.THEME));
+        display.add(new Row(copy.layout, layoutValue, false, false, Role.LAYOUT));
         display.addAll(readerRows);
 
         List<Section> result = new ArrayList<>();

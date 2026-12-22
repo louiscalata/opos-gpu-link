@@ -100,8 +100,11 @@ final class InfoPageBuilder {
                 if (row.action) {
                     TextView action = text(context, row.value, ink, typography.bodySp());
                     typography.retry(action);
-                    action.setId("Pair again".equals(row.label)
-                            ? R.id.info_pair_again : R.id.info_forget_pc);
+                    if (row.role == InfoSections.Role.PAIR_AGAIN) {
+                        action.setId(R.id.info_pair_again);
+                    } else if (row.role == InfoSections.Role.FORGET) {
+                        action.setId(R.id.info_forget_pc);
+                    }
                     action.setGravity(android.view.Gravity.CENTER_VERTICAL);
                     action.setPadding(dp(context, 12), 0, dp(context, 12), 0);
                     action.setMinHeight(dp(context, 48));
@@ -118,7 +121,7 @@ final class InfoPageBuilder {
                     root.addView(action);
                     continue;
                 }
-                if ("Layout".equals(row.label)) {
+                if (row.role == InfoSections.Role.LAYOUT) {
                     TextView label = text(context, row.label, muted, typography.labelSp());
                     label.setId(R.id.info_layout_label_text);
                     typography.kicker(label);
@@ -138,7 +141,7 @@ final class InfoPageBuilder {
                     TextView label = text(context, row.label, section.credits ? ink : muted,
                             typography.labelSp());
                     typography.kicker(label);
-                    label.setId(labelId(row.label));
+                    label.setId(labelId(row.role));
                     label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     line.addView(label);
                 }
@@ -149,7 +152,7 @@ final class InfoPageBuilder {
                     value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 }
                 typography.body(value, typography.bodySp());
-                if (!section.credits) value.setId(valueId(row.label));
+                if (!section.credits) value.setId(valueId(row.role));
                 if (row.mono) value.setTypeface(typography.metrics);
                 line.addView(value);
                 setRowValue(value, row.label, row.value);
@@ -204,26 +207,23 @@ final class InfoPageBuilder {
         toggle.setTrackTintList(ColorStateList.valueOf(muted));
     }
 
-    private static int labelId(String label) {
-        switch (label) {
-            case "Name": return R.id.info_pc_label_text;
-            case "ID": return R.id.info_pc_id_label_text;
-            case "Status": return R.id.info_pc_status_label_text;
-            case "Pairing": return R.id.info_pairing_label_text;
+    private static int labelId(InfoSections.Role role) {
+        switch (role) {
+            case NAME: return R.id.info_pc_label_text;
+            case ID: return R.id.info_pc_id_label_text;
+            case STATUS: return R.id.info_pc_status_label_text;
+            case PAIRING: return R.id.info_pairing_label_text;
             default: return View.NO_ID;
         }
     }
 
-    private static int valueId(String label) {
-        switch (label) {
-            case "Name": return R.id.info_pc;
-            case "ID": return R.id.info_pc_id;
-            case "Status": return R.id.info_pc_status;
-            case "Pairing": return R.id.info_pairing;
-            case "Theme": return R.id.info_theme_value;
-            case "Keep screen on": return R.id.info_keep_screen_on;
-            case "Screen timeout": return R.id.info_screen_timeout;
-            case "Cover layout": return R.id.info_cover_layout;
+    private static int valueId(InfoSections.Role role) {
+        switch (role) {
+            case NAME: return R.id.info_pc;
+            case ID: return R.id.info_pc_id;
+            case STATUS: return R.id.info_pc_status;
+            case PAIRING: return R.id.info_pairing;
+            case THEME: return R.id.info_theme_value;
             default: return View.NO_ID;
         }
     }

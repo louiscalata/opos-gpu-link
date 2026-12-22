@@ -94,8 +94,7 @@ final class CodeBlocks {
                 provisional, 0, 0, source.starts[start]));
     }
 
-    private static int fenceLength(String line, char expected, int minimum,
-                                   boolean closing) {
+    static int fenceLength(String line, char expected, int minimum, boolean closing) {
         int start = 0;
         while (start < line.length() && start < 4 && line.charAt(start) == ' ') start++;
         if (start > 3 || start == line.length()) return 0;

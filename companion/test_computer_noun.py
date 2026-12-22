@@ -129,18 +129,12 @@ class ScreenWordsTest(unittest.TestCase):
         text_attr = "{http://schemas.android.com/apk/res/android}text"
         text = [view.get(text_attr, "") for view in layout.iter("TextView")]
         copy = " ".join(strings.get(value.removeprefix("@string/"), value) or "" for value in text)
-        self.assertEqual(copy.count("USB-C only."), 1)
+        # The page shell stays empty; InfoPageBuilder fills the body.
+        self.assertEqual(copy.count("USB-C only."), 0)
         self.assertNotIn("Wireless", copy)
         scroll = layout.find(".//ScrollView/LinearLayout")
         self.assertIsNotNone(scroll)
-        id_attr = "{http://schemas.android.com/apk/res/android}id"
-        label_attr = "{http://schemas.android.com/apk/res/android}labelFor"
-        views = list(scroll.iter("TextView"))
-        ids = [view.get(id_attr) for view in views]
-        self.assertLess(ids.index("@+id/info_about"), ids.index("@+id/info_phone_model_label_text"))
-        self.assertEqual(views[ids.index("@+id/info_about_label_text")].get(label_attr), "@id/info_about")
-        self.assertEqual(views[ids.index("@+id/info_phone_model_label_text")].get(label_attr),
-                         "@id/info_phone_model")
+        self.assertEqual(list(scroll), [])
 
     def test_ready_banner_names_the_mac(self):
         lanes = [{"label": "Nemotron 3.5 Bolt"}, {"label": "LFM2 1.2B (baseline)"}]
