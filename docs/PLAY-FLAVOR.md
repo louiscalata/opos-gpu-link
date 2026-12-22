@@ -378,7 +378,7 @@ its matching pin record. For a selected saved phone, a different certificate aft
 data clear, or Keystore key loss is a mismatch: the companion refuses the changed pin, asks the owner to Forget and pair again, and
 never silently re-pins. DNS-SD names, instance IDs, and addresses remain hints. The sideload store is keyed by
 `adb` serial and stores only the key. [KeyStore L481-L526](../companion/opos_gpu_link.py#L481-L526),
-[MainActivity.java L8045-L8066](../android/app/src/main/java/os/opos/launcher/MainActivity.java#L8045-L8066).
+[MainActivity.java L11633-L11712](../android/app/src/main/java/os/opos/launcher/MainActivity.java#L11633-L11712).
 
 A middle machine must commit its phone-side input before seeing `Np`; under fresh independent inputs, an
 undetected match is about one in a million **per challenge**, the mathematical bound of a six-digit code, not
