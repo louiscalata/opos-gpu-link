@@ -16,8 +16,9 @@ public final class HistoryStoreTest {
         HistoryStore.Store memory = new HistoryStore.Store() {
             public String get(String key) { return values.get(key); }
             public void update(Map<String, String> writes, List<String> removals) {
-                for (String key : removals) values.remove(key);
+                // The editor writes, then removes, so a key listed in both does not survive.
                 values.putAll(writes);
+                for (String key : removals) values.remove(key);
             }
         };
         HistoryStore history = new HistoryStore(memory);
@@ -135,6 +136,7 @@ public final class HistoryStoreTest {
         equal(2, history.list().size());
         history.clear();
         standaloneReplacement(history);
+        keepsOlderIssueWhenHistoryIsFull(history);
         System.out.println("HistoryStoreTest: OK");
     }
 
@@ -161,6 +163,21 @@ public final class HistoryStoreTest {
         equal(previous.id, saved.id);
         equal("Completed phone answer", saved.lanes.get(0).text);
         equal("Late computer answer", saved.lanes.get(1).text);
+    }
+
+    /** A full history must keep an issue whose id is older than the fifty already stored. */
+    private static void keepsOlderIssueWhenHistoryIsFull(HistoryStore history) {
+        history.clear();
+        for (int i = 0; i < HistoryStore.MAX_ISSUES; i++) {
+            history.upsert(issue(1_700_000_000_000L + i, "stored", "answer"));
+        }
+        HistoryStore.Issue older = issue(1_600_000_000_000L, "older", "kept");
+        check(history.archive(older, true, false));
+        check(history.contains(older.id));
+        equal(HistoryStore.MAX_ISSUES, history.list().size());
+        HistoryStore.Issue saved = history.read(older.id);
+        equal("kept", saved.lanes.get(0).text);
+        check(!history.contains("1700000000000"));
     }
 
     static String pauseVersionPayload() throws IOException {

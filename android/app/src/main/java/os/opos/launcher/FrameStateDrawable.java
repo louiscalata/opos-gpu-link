@@ -10,9 +10,9 @@ import android.graphics.drawable.Drawable;
 /** Draws a frame stroke from FrameStatePolicy without depending on lane UI classes. */
 final class FrameStateDrawable extends Drawable {
     static final int WHITE = 0xffffffff;
-    static final int GREEN = 0xff39b54a;
-    static final int DONE_FILL = 0xff23613e;
-    static final int RED = 0xffd32f2f;
+    static final int GREEN = UiPalette.argb(UiPalette.OK_DARK);
+    static final int DONE_FILL = UiPalette.argb(UiPalette.OK_LIGHT);
+    static final int RED = UiPalette.argb(UiPalette.ERROR_DARK);
     static final int DIM_GRAY = 0xff5c5c5c;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);

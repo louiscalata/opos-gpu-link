@@ -33,13 +33,22 @@ public final class NetworkSecurityConfigTest {
         equal("127.0.0.1", domain.getTextContent().trim(), "loopback only");
         equal("false", domain.getAttribute("includeSubdomains"), "no subdomain wildcard");
 
+        Document manifest = xml(Path.of("app/src/main/AndroidManifest.xml"));
+        Element application = (Element) manifest.getElementsByTagName("application").item(0);
+        equal("@xml/network_security_config",
+                application.getAttribute("android:networkSecurityConfig"),
+                "application installs this network security config");
+
         System.out.println("NetworkSecurityConfigTest: OK");
     }
 
     private static Document xml() throws Exception {
+        return xml(Path.of("app/src/main/res/xml/network_security_config.xml"));
+    }
+
+    private static Document xml(Path path) throws Exception {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        Path path = Path.of("app/src/main/res/xml/network_security_config.xml");
         return factory.newDocumentBuilder().parse(path.toFile());
     }
 

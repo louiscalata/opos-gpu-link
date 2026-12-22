@@ -18,6 +18,8 @@ import org.w3c.dom.NodeList;
 public final class PaletteHueTest {
     private static final Path ROOT = Path.of("app/src/main");
     private static final Pattern JAVA_STRING = Pattern.compile("\"(#[0-9A-Fa-f]{3,8})\"");
+    private static final Pattern JAVA_INT = Pattern.compile(
+            "(?<![0-9A-Fa-f])0x([0-9A-Fa-f]{8}|[0-9A-Fa-f]{6})(?![0-9A-Fa-f])");
 
     public static void main(String[] args) throws Exception {
         List<String> bad = new ArrayList<>();
@@ -61,6 +63,13 @@ public final class PaletteHueTest {
                     String hex = strings.group(1);
                     if (!UiPalette.allowedHex(hex)) {
                         bad.add(path + " string " + hex);
+                    }
+                }
+                Matcher ints = JAVA_INT.matcher(source);
+                while (ints.find()) {
+                    String hex = "#" + ints.group(1);
+                    if (!UiPalette.allowedHex(hex)) {
+                        bad.add(path + " literal " + hex);
                     }
                 }
             }

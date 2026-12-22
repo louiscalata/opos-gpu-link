@@ -1,5 +1,7 @@
 package os.opos.launcher;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -12,7 +14,7 @@ public final class CodeBlocksTest {
     private static final String WIDE = "````md\n**bold** # not heading\n```\ninner\n```\n````\nafter";
     private static final String WIDE_BODY = "**bold** # not heading\n```\ninner\n```";
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         for (boolean arriving : new boolean[] {false, true}) {
             check(ONE, arriving, false, "print(1)");
             check(ONE.replace('`', '~'), arriving, false, "print(1)");
@@ -126,6 +128,13 @@ public final class CodeBlocksTest {
         checkParser("~~~\nx\n~", true);
         checkParser("````\nx\n``", true);
         checkParser("  ```python\nif True:\n  print(1)\n  ```\nAfter", false);
+        String parser = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/AnswerMarkdownParser.java"));
+        String blocks = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/CodeBlocks.java"));
+        expect(true, parser.contains("CodeBlocks.fenceLength("));
+        expect(false, parser.contains("int fenceLength("));
+        expect(true, blocks.contains("static int fenceLength("));
         System.out.println("CodeBlocksTest: OK");
     }
 

@@ -179,10 +179,10 @@ final class AnswerMarkdownParser {
             String line = sourceLines[lineIndex];
             boolean provisionalLine = provisional && lineIndex == sourceLines.length - 1;
             if (fence != 0) {
-                if (provisionalLine && fenceLength(line, fence, 1, true) > 0) {
+                if (provisionalLine && CodeBlocks.fenceLength(line, fence, 1, true) > 0) {
                     addLine(blockText, lines, "", false, false, true, false, null, 0, 0,
                             mapping, lineIndex, 0);
-                } else if (fenceLength(line, fence, fenceWidth, true) > 0) {
+                } else if (CodeBlocks.fenceLength(line, fence, fenceWidth, true) > 0) {
                     fence = 0;
                     fenceWidth = 0;
                 } else {
@@ -192,7 +192,7 @@ final class AnswerMarkdownParser {
                 previousNestedOrNumbered = false;
                 continue;
             }
-            int openingWidth = fenceLength(line, (char) 0, 3, false);
+            int openingWidth = CodeBlocks.fenceLength(line, (char) 0, 3, false);
             if (openingWidth > 0) {
                 fence = LeadingWhitespace.strip(line).charAt(0);
                 fenceWidth = openingWidth;
@@ -204,7 +204,7 @@ final class AnswerMarkdownParser {
                 }
                 continue;
             }
-            if (provisionalLine && fenceLength(line, (char) 0, 1, true) > 0) {
+            if (provisionalLine && CodeBlocks.fenceLength(line, (char) 0, 1, true) > 0) {
                 addLine(blockText, lines, "", false, false, false, false, null, 0, 0,
                         mapping, lineIndex, 0);
                 continue;
@@ -483,19 +483,6 @@ final class AnswerMarkdownParser {
     private static void append(StringBuilder text, String source, int start, int end, SourceMap mapping) {
         text.append(source, start, end);
         if (mapping != null) mapping.kept.set(start, end);
-    }
-
-    private static int fenceLength(String line, char expected, int minimum,
-                                   boolean closing) {
-        int start = 0;
-        while (start < line.length() && start < 4 && line.charAt(start) == ' ') start++;
-        if (start > 3 || start == line.length()) return 0;
-        char marker = line.charAt(start);
-        if (expected == 0 ? marker != '`' && marker != '~' : marker != expected) return 0;
-        int end = start;
-        while (end < line.length() && line.charAt(end) == marker) end++;
-        if (end - start < minimum || closing && !line.substring(end).trim().isEmpty()) return 0;
-        return end - start;
     }
 
     private static List<String> tableCells(String line) {

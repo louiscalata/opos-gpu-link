@@ -47,8 +47,8 @@ import java.util.regex.Pattern;
  * </ul>
  *
  * <p>Headings such as "Here are the open questions:" or "Here's the plan:" are kept. Input
- * that is nothing but preamble returns an empty string, so a caller should fall back to
- * the raw text in that case.
+ * that is nothing but preamble returns an empty string. The rewrite caller treats that
+ * empty result as a failed rewrite.
  */
 final class RewritePostProcess {
     static final int MAX_PREAMBLE_LINES = 2;
