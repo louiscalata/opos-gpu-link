@@ -113,6 +113,19 @@ public final class DeviceLayoutPolicyTest {
             eq(labels[i], DeviceLayoutPolicy.linkLabel(states[i]));
             eq(descriptions[i], DeviceLayoutPolicy.description(states[i]));
         }
+        // Connection help and the right pane show every USB-C state on one line, spanned or not.
+        String[] names = {"device_link_connected", "device_link_cable_out", "device_link_paused",
+            "device_link_error", "device_link_waiting"};
+        for (String name : names) {
+            String label = TestStrings.string(name).replace("\\n", "\n");
+            eq(true, label.contains("\n"));
+            String flat = DeviceLayoutPolicy.oneLine(label);
+            eq(false, flat.contains("\n"));
+            eq(label.replace("\n", " "), flat);
+        }
+        eq("USB-C Cable out", DeviceLayoutPolicy.oneLine("USB-C\nCable out"));
+        eq("USB-C Paused", DeviceLayoutPolicy.oneLine("\nUSB-C \r\n Paused\n"));
+        eq("", DeviceLayoutPolicy.oneLine(null));
         eq("USB-C\\nConnected", TestStrings.string("device_link_connected"));
         eq("USB-C\\nCable out", TestStrings.string("device_link_cable_out"));
         eq("USB-C\\nPaused", TestStrings.string("device_link_paused"));

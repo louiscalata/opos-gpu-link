@@ -334,6 +334,7 @@ public final class MainActivity extends Activity {
     private final FoldingWindow foldingWindow = new FoldingWindow();
     private FoldingWindow.State foldingState = FoldingWindow.UNKNOWN;
     private WindowSizeClass.Split windowSplit;
+    private SpanStatsView spanStats;
     private boolean hasHingeSensor;
     private int contentWidthDp;
     private DeviceProfile.Kind panel;
@@ -1135,6 +1136,31 @@ public final class MainActivity extends Activity {
         params.setMargins(pane.leftPx(), pane.topPx(), split.windowWidthPx() - pane.rightPx(),
                 split.windowHeightPx() - pane.bottomPx());
         root.setLayoutParams(params);
+        mountSpanStats(split, (ViewGroup) root.getParent());
+    }
+
+    private void mountSpanStats(WindowSizeClass.Split split, ViewGroup content) {
+        if (split.orientation() != WindowSizeClass.Orientation.VERTICAL || split.gutterPx() <= 0) return;
+        WindowSizeClass.Pane pane = split.primaryPane() == split.first() ? split.second() : split.first();
+        spanStats = new SpanStatsView(this);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(pane.widthPx(), pane.heightPx(),
+                Gravity.TOP | Gravity.LEFT);
+        params.leftMargin = pane.leftPx();
+        params.topMargin = pane.topPx();
+        content.addView(spanStats, params);
+    }
+
+    private void refreshSpanStats() {
+        if (spanStats == null) return;
+        List<SpanStatsModel.Lane> lanes = new ArrayList<>();
+        for (String pane : paneOrder) {
+            PaneViews article = paneViews.get(pane);
+            if (article != null) {
+                lanes.add(new SpanStatsModel.Lane(article.kicker.getText().toString(),
+                        SpanStatsModel.laneStatus(article.state.getText().toString()), article.words));
+            }
+        }
+        spanStats.render(new SpanStatsModel(heatStatus, deviceLinkState, lanes));
     }
 
     private void fitDialogToPane(Window window) {
@@ -4845,6 +4871,7 @@ public final class MainActivity extends Activity {
         }
         refreshFoldAnswerColumns();
         updateNoSelectionCard();
+        refreshSpanStats();
         resultsScroll.post(() -> {
             revealVisible(!initialRevealDone);
         });
@@ -6962,6 +6989,7 @@ public final class MainActivity extends Activity {
         updateSummary();
         updateCompactLaneStatus();
         restorePageAnchor(snapshotAnchor, false);
+        refreshSpanStats();
     }
 
     private int yInScrollContent(View view) {
@@ -7693,6 +7721,7 @@ public final class MainActivity extends Activity {
                         || Boolean.FALSE.equals(cableConnected) && hasVisiblePcWork(), errorState,
                 hasVisibleStreamingPcAnswer()) : suppliedProjection;
         deviceLinkState = projection.band;
+        refreshSpanStats();
         setIfChanged(deviceComputerName, name);
         refreshColumnHeadings();
         setIfChanged(deviceLink, getString(DeviceLayoutPolicy.linkLabel(deviceLinkState)));
@@ -7927,6 +7956,7 @@ public final class MainActivity extends Activity {
     private void showHeat(int status) {
         heatStatus = status;
         refreshFrontPageMasthead();
+        refreshSpanStats();
         if (heatMeter == null) return;
         if (!HeatMeter.known(status)) {
             heatMeter.setVisibility(View.GONE);
@@ -8197,6 +8227,7 @@ public final class MainActivity extends Activity {
             View shown = matchingArticle == null ? stateView : matchingArticle.card;
             fadeIn(shown, MotionPolicy.Kind.STATE);
         }
+        refreshSpanStats();
     }
 
     /** Opacity only: no colour, size or position change, so nothing flashes or reflows. */
@@ -11911,6 +11942,7 @@ public final class MainActivity extends Activity {
         }
         refreshFrontPageMasthead();
         if (typography.readerEnabled()) readerTextStyle.apply(getWindow().getDecorView());
+        if (spanStats != null) spanStats.style(typography, palette);
         showHeat(heatStatus); // the meter's heat color follows the new theme
         JSONObject gpu = snapshot == null ? null : snapshot.optJSONObject("gpu");
         renderLinkBanner(pcConnection(gpu) == Connection.CONNECTED, hasVisiblePcWork());

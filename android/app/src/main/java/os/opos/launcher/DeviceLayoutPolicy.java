@@ -94,6 +94,11 @@ final class DeviceLayoutPolicy {
                 band == LinkState.CONNECTED ? "Connected" : "Waiting");
     }
 
+    /** The USB-C label on one line for every state. Resource strings break after "USB-C" for the narrow band. */
+    static String oneLine(String label) {
+        return label == null ? "" : label.replaceAll("[\\p{Z}\\s]+", " ").trim();
+    }
+
     static int linkLabel(LinkState state) {
         switch (state) {
             case CONNECTED: return R.string.device_link_connected;
