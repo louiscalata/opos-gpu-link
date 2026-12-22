@@ -5,8 +5,6 @@ import android.graphics.Typeface;
 import android.text.SpannableStringBuilder;
 import android.text.TextPaint;
 import android.text.style.TypefaceSpan;
-import java.util.HashMap;
-import java.util.Map;
 
 public final class AnswerMarkdownTest {
     public static void main(String[] args) {
@@ -32,17 +30,7 @@ public final class AnswerMarkdownTest {
     }
 
     private static void readerFaces() {
-        UiSettings settings = new UiSettings(new UiSettings.Store() {
-            private final Map<String, String> values = new HashMap<>();
-
-            @Override public String get(String key, String fallback) {
-                return values.getOrDefault(key, fallback);
-            }
-
-            @Override public void put(String key, String value) {
-                values.put(key, value);
-            }
-        });
+        UiSettings settings = new UiSettings(new MemoryUiSettingsStore());
         settings.setReaderMode(true);
         Context context = new Context();
         Typography typography = new Typography(context);

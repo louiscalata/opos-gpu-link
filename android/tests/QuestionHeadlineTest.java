@@ -5,7 +5,7 @@ public final class QuestionHeadlineTest {
         String prefix = "You asked: ";
         equal(11, QuestionHeadline.prefixLength("You asked: what is a GPU?", prefix));
         equal(11, QuestionHeadline.prefixLength("You asked: ", prefix));
-        // Headlines without the label must not lose their first 11 characters (finding 5).
+        // Headlines without the label must not lose their first 11 characters.
         equal(0, QuestionHeadline.prefixLength("Explain USB-C power delivery", prefix));
         equal(0, QuestionHeadline.prefixLength("You asked", prefix));
         equal(0, QuestionHeadline.prefixLength("you asked: lower case", prefix));

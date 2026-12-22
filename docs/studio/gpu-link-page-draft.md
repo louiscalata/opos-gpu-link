@@ -107,10 +107,10 @@ The replacement page ends at Licence and credits. Use the tagline for the hero. 
 | `docs/diagrams/pairing.svg` | How it works, second |
 | `docs/diagrams/question.svg` | How it works, third |
 | `docs/diagrams/privacy.svg` | What stays private |
-| `site/assets/flip6-dark-front-page.png` | The app in use, first, default Dark |
-| `site/assets/flip6-d2efd27-front-page.png` | First capture, earlier Light variant |
-| `site/assets/flip6-dark-retry.png` | The app in use, second, default Dark |
-| `site/assets/flip6-d2efd27-retry.png` | Second capture, earlier Light variant |
+| `docs/captures/flip6-dark-front-page.png` | The app in use, first, default Dark |
+| `docs/captures/flip6-d2efd27-front-page.png` | First capture, earlier Light variant |
+| `docs/captures/flip6-dark-retry.png` | The app in use, second, default Dark |
+| `docs/captures/flip6-d2efd27-retry.png` | Second capture, earlier Light variant |
 
 Use the alt text from the replacement copy. Embed the original SVG files as images and preserve their embedded styles. Set the studio page's CSS `color-scheme` to its active palette so the diagrams inherit the right scheme. **CONFIRM** that the studio preserves those styles and check the preview in light, dark and forced colors.
 

@@ -133,7 +133,7 @@ public final class ComposeFocusStateTest {
         check(ComposeFocusState.collapsesInstantly(true, false));
         check(!ComposeFocusState.collapsesInstantly(false, false));
 
-        // Codex #177: a pairing request during an in-flight Close / Send collapse ends that
+        // A pairing request during an in-flight Close / Send collapse ends that
         // collapse at once (no 200 ms shrink over Allow / Not now); an open editor closes; the
         // plain card has nothing to do.
         ComposeFocusState pair = new ComposeFocusState();

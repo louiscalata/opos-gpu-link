@@ -135,10 +135,3 @@ def security_headers(nonce: str | None = None) -> dict[str, str]:
     if nonce is not None:
         out["Content-Security-Policy"] = csp(nonce)
     return out
-
-
-def add_nonce(html: str, nonce: str) -> str:
-    """Attach nonce to inline script and style tags."""
-    if not _nonce_ok(nonce):
-        raise ValueError("bad nonce")
-    return html.replace("<script>", f'<script nonce="{nonce}">').replace("<style>", f'<style nonce="{nonce}">')

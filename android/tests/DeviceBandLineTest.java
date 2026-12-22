@@ -63,15 +63,7 @@ public final class DeviceBandLineTest {
         measure(band, 640);
         int standardWidth = status.getWidth();
         Object standardFace = status.getTypeface();
-        UiSettings settings = new UiSettings(new UiSettings.Store() {
-            private final Map<String, String> values = new HashMap<>();
-            @Override public String get(String key, String fallback) {
-                return values.getOrDefault(key, fallback);
-            }
-            @Override public void put(String key, String value) {
-                values.put(key, value);
-            }
-        });
+        UiSettings settings = new UiSettings(new MemoryUiSettingsStore());
         Typography typography = new Typography(context);
         ReaderTextStyle reader = new ReaderTextStyle(typography);
         settings.setReaderMode(true);

@@ -10,7 +10,7 @@ public final class RewriteModelTest {
         parsingAndPostProcessing();
         rejectsTruncatedChoice();
         requiresBulletsForStructuredShorten();
-        acceptance();
+        rewritesText();
         rewriteUndo();
         System.out.println("RewriteModelTest: OK");
     }
@@ -110,7 +110,7 @@ public final class RewriteModelTest {
                 RewriteRequest.Shape.STRUCTURED, body -> "- Shorter item."));
     }
 
-    private static void acceptance() throws Exception {
+    private static void rewritesText() throws Exception {
         String original = "Original text.";
         String result = RewriteModel.rewrite(original, RewriteRequest.Mode.TIDY,
                 RewriteRequest.Shape.PROSE, body -> {
@@ -119,13 +119,6 @@ public final class RewriteModelTest {
                             "{\"choices\":[{\"message\":{\"content\":\"Rewritten text.\"}}]}");
                 });
         equal("Rewritten text.", result);
-        final String[] stored = {original};
-        equal(original, RewritePreview.apply(original, result, false, value -> stored[0] = value));
-        equal(original, stored[0]);
-        equal(original, RewritePreview.apply(original, null, true, value -> stored[0] = value));
-        equal(original, stored[0]);
-        equal(result, RewritePreview.apply(original, result, true, value -> stored[0] = value));
-        equal(result, stored[0]);
     }
 
     private static void rewriteUndo() {

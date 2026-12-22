@@ -1,7 +1,6 @@
 package os.opos.launcher;
 
 import android.animation.AnimatorListenerAdapter;
-import android.animation.ArgbEvaluator;
 import android.animation.LayoutTransition;
 import android.animation.ValueAnimator;
 import android.app.Activity;
@@ -40,17 +39,12 @@ import android.os.SystemClock;
 import android.text.Editable;
 import android.text.Layout;
 import android.text.StaticLayout;
-import android.text.SpannableString;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
-import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.TextWatcher;
-import android.text.style.CharacterStyle;
-import android.text.style.ForegroundColorSpan;
 import android.text.style.AbsoluteSizeSpan;
 import android.text.style.TypefaceSpan;
-import android.text.style.UpdateAppearance;
 import android.util.TypedValue;
 import android.view.Display;
 import android.view.DragEvent;
@@ -111,14 +105,12 @@ import java.text.DateFormat;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import os.opos.launcher.SettingsPcState.Connection;
@@ -172,12 +164,9 @@ public final class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private final ExecutorService rewriteNetwork = Executors.newSingleThreadExecutor();
-    private Future<?> rewriteFuture;
     private PanelRewrite panelRewrite;
     private boolean rewritePreviewReady;
     private final Runnable checkPanelRewrite = this::finishPanelRewrite;
-    private final AtomicReference<HttpURLConnection> rewriteConnection = new AtomicReference<>();
-    private final AtomicBoolean rewriteCancelled = new AtomicBoolean();
     private final AiClient client = new AiClient();
     private final PhoneServiceConnection phoneConnection = new PhoneServiceConnection(
             this, PhoneServiceStartup.INSTANCE, new PhoneServiceConnection.Host() {
@@ -278,12 +267,6 @@ public final class MainActivity extends Activity {
     private LinearLayout resultsContent;
     private LinearLayout notesCard, notesDock, notesTabRow, notesTab, bottomDock;
     private List<NewspaperSummary.Lane> timingLanes;
-    /** Race headline under the rows of the timing card ("Fastest: MacBook · 28.4 s"). */
-    /** One animator draws every on-screen live line; text is never reset on a frame. */
-    private ValueAnimator workingAnimator;
-    private final ArrayList<PaneViews> animatedWorking = new ArrayList<>();
-    private final Rect workingViewport = new Rect();
-    private final Rect workingBounds = new Rect();
     private TextView heatMeter, batteryNotice;
     private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -330,8 +313,6 @@ public final class MainActivity extends Activity {
     private RewriteRequest.Mode rewriteMode = RewriteRequest.Mode.TIDY;
     private RewriteRequest.Shape rewriteShape = RewriteRequest.Shape.PROSE;
     private String rewriteSource = "", rewriteResult = "";
-    private String rewriteNoteId = "", rewriteNotebookId = "";
-    private long rewriteSourceRevision;
     private String rewritePanelSource = "", rewritePanelNoteId = "", rewritePanelNotebookId = "";
     private long rewritePanelSourceRevision;
     private TextView rewriteProgressLine;
@@ -413,11 +394,7 @@ public final class MainActivity extends Activity {
     private TextView phoneState, phoneAnswer, gpuHeading, gpuState, gpuAnswer;
     private String historyTiming = "";
     private String historyElapsed = "—";
-    private TextView
-            expandedState, expandedWorkingCount,
-            expandedStatus, expandedTitle, expandedByline;
-    private final WorkingSpans expandedWorkingSpans = new WorkingSpans();
-    private boolean expandedWorkingAnimated;
+    private TextView expandedState, expandedStatus, expandedTitle, expandedByline;
     private ScrollView expandedScroll;
     private Button expandedSaveToNotes;
     private Button expandedFollowUp;
@@ -515,7 +492,6 @@ public final class MainActivity extends Activity {
     private Button notebookPickerButton, addNotebookButton, addNoteButton, rewriteButton;
     private HorizontalScrollView notebookTimelineStrip;
     private LinearLayout notebookTimelineTicks;
-    private AlertDialog rewriteProgress;
     private TextView notebookTimeline;
     private String notebookTimelineFullLabel;
     private int selectedNoteIndex;
@@ -1646,10 +1622,6 @@ public final class MainActivity extends Activity {
         return composer instanceof LinearLayout ? (LinearLayout) composer : null;
     }
 
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
-    }
-
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -1704,13 +1676,8 @@ public final class MainActivity extends Activity {
         String lastRenderedState = "";
         boolean repeatsParentAnswer;
         String archivedState;
-        /** Live line replacing the plain state while the lane streams or thinks. */
         TextView recoveryPrompt;
         LinearLayout titleRow;
-        TextView working;
-        TextView workingCount;
-        LinearLayout workingRow;
-        final WorkingSpans workingSpans = new WorkingSpans();
 
         PaneViews(String pane, LinearLayout card, TextView kicker, TextView heading,
                   TextView byline,
@@ -1941,7 +1908,6 @@ public final class MainActivity extends Activity {
             coverInteractionMs = SystemClock.uptimeMillis();
             setHeaderCollapse(y);
             revealVisible(false);
-            syncWorkingAnimation();
             if (pageReader.settles()) scheduleDeviceBandSettle();
         });
         LinearLayout content = findViewById(R.id.content);
@@ -2680,7 +2646,6 @@ public final class MainActivity extends Activity {
             }
             article.state.setVisibility(View.GONE);
             article.speed.setVisibility(View.GONE);
-            article.workingRow.setVisibility(View.GONE);
         }
         FlipLedgerPageBuilder.updateInnerPage(innerAnswers,
                 FormFactorLayoutPolicy.flipLedgerInner(panel));
@@ -2880,29 +2845,6 @@ public final class MainActivity extends Activity {
         PaneViews paneView = new PaneViews(pane, card, kicker, heading, byline,
                 stateView, speed, answerView, null);
         paneView.titleRow = FlipLedgerPageBuilder.innerTitleRow(this, card, heading);
-        paneView.working = workingLine(stateView, paneView);
-        paneView.workingCount = workingCountLine();
-        paneView.workingRow = new LinearLayout(this);
-        paneView.workingRow.setOrientation(LinearLayout.HORIZONTAL);
-        paneView.workingRow.setGravity(Gravity.CENTER_VERTICAL);
-        paneView.workingRow.setVisibility(View.GONE);
-        paneView.workingRow.addView(paneView.working,
-                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
-        paneView.workingRow.addView(paneView.workingCount,
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        int stateIndex = card.indexOfChild(stateView);
-        ViewGroup.MarginLayoutParams stateMargins =
-                (ViewGroup.MarginLayoutParams) stateView.getLayoutParams();
-        LinearLayout.LayoutParams workingMargins = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        workingMargins.setMargins(stateMargins.leftMargin, stateMargins.topMargin,
-                stateMargins.rightMargin, stateMargins.bottomMargin);
-        card.addView(paneView.workingRow, stateIndex >= 0 ? stateIndex + 1 : card.getChildCount(),
-                workingMargins);
-        card.addOnLayoutChangeListener((view, left, top, right, bottom,
-                oldLeft, oldTop, oldRight, oldBottom) -> syncWorkingAnimation());
         View.OnClickListener open = view -> {
             if (pane.equals(suppressArticleClick)) {
                 suppressArticleClick = null;
@@ -2923,7 +2865,7 @@ public final class MainActivity extends Activity {
         if (!foldSplit()) addReveal(card);
         paneView.recoveryPrompt = bylineText("");
         paneView.recoveryPrompt.setVisibility(View.GONE);
-        card.addView(paneView.recoveryPrompt, card.indexOfChild(paneView.workingRow) + 1);
+        card.addView(paneView.recoveryPrompt, card.indexOfChild(stateView) + 1);
         addLaneRetryButton(pane, card, paneView.recoveryPrompt);
         wireNotesDrag(paneView);
         return paneView;
@@ -3093,7 +3035,7 @@ public final class MainActivity extends Activity {
             }
             if (notesPageRoot == null) {
                 notebookTimelineFullLabel = rows.isEmpty() ? getString(R.string.notes_timeline_empty)
-                        : timelineLabel(rows);
+                        : rebuildNotebookTimeline(rows);
                 notebookTimeline.setText(notebookTimelineFullLabel);
             }
             noteRows.clear();
@@ -3634,7 +3576,7 @@ public final class MainActivity extends Activity {
         return preview;
     }
 
-    private String timelineLabel(List<NotebookStore.Note> rows) {
+    private String rebuildNotebookTimeline(List<NotebookStore.Note> rows) {
         List<NotebookTimeline.Item> items = new ArrayList<>();
         for (NotebookStore.Note note : rows) {
             items.add(new NotebookTimeline.Item(NotebookTimeline.Kind.NOTE, note.id,
@@ -3660,20 +3602,6 @@ public final class MainActivity extends Activity {
             notebookTimeline.setTag(ticks);
         } else notebookTimeline.setTag(null);
         return labels;
-    }
-
-    @SuppressWarnings("unchecked")
-    private void jumpTimeline() {
-        List<NotebookTimeline.Tick> ticks = (List<NotebookTimeline.Tick>) notebookTimeline.getTag();
-        if (ticks == null || ticks.isEmpty()) return;
-        String[] labels = new String[ticks.size()];
-        for (int i = 0; i < ticks.size(); i++) labels[i] = timelineLabel(ticks.get(i));
-        showAlert(new AlertDialog.Builder(this).setTitle(R.string.notes_timeline)
-                .setItems(labels, (dialog, which) -> {
-                    int index = ticks.get(which).index;
-                    List<NotebookStore.Note> rows = notebookStore.notes(activeNotebookId);
-                    if (index >= 0 && index < rows.size()) openNote(rows.get(index));
-                }));
     }
 
     private void showNoteMenu() {
@@ -4085,9 +4013,6 @@ public final class MainActivity extends Activity {
         InputMethodManager keyboard = getSystemService(InputMethodManager.class);
         if (keyboard != null) keyboard.hideSoftInputFromWindow(notes.getWindowToken(), 0);
         rewriteSource = notes.getText().toString();
-        rewriteNoteId = activeNoteId;
-        rewriteNotebookId = activeNotebookId;
-        rewriteSourceRevision = noteTextRevision;
         rewritePanelSource = rewriteSource;
         rewritePanelNoteId = activeNoteId;
         rewritePanelNotebookId = activeNotebookId;
@@ -4195,7 +4120,7 @@ public final class MainActivity extends Activity {
     }
 
     private void runRewritePreset(RewriteRequest.Mode mode, RewriteRequest.Shape shape) {
-        if (panelRewrite != null || (rewriteFuture != null && !rewriteFuture.isDone())) return;
+        if (panelRewrite != null) return;
         rewriteMode = mode;
         rewriteShape = shape;
         rewriteResult = "";
@@ -4325,7 +4250,6 @@ public final class MainActivity extends Activity {
 
     private void closeRewritePanel() {
         cancelPanelRewrite();
-        if (rewriteFuture != null && !rewriteFuture.isDone()) cancelRewrite();
         if (rewritePanel != null) detach(rewritePanel);
         rewritePanel = null;
         rewriteActions = null;
@@ -4337,70 +4261,6 @@ public final class MainActivity extends Activity {
                     AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
         }
         rewriteReturnFocus = null;
-    }
-
-    private RadioButton rewriteChoice(int id, int label) {
-        RadioButton button = new RadioButton(this);
-        button.setId(id);
-        button.setText(label);
-        button.setTextColor(themeColor(R.color.newspaper_ink));
-        button.setMinHeight(dp(CoverScreenPolicy.MIN_ACTION_ROW_DP));
-        return button;
-    }
-
-    private void startRewrite(String source, RewriteRequest.Mode mode, RewriteRequest.Shape shape,
-                              AlertDialog choices, TextView errorLine) {
-        errorLine.setVisibility(View.GONE);
-        if (rewriteFuture != null && !rewriteFuture.isDone()) return;
-        rewriteCancelled.set(false);
-        AlertDialog progress = new AlertDialog.Builder(this, R.style.LinkDialogTheme)
-                .setTitle(R.string.rewrite_running)
-                .setMessage(R.string.rewrite_running_detail)
-                .setNegativeButton(R.string.rewrite_cancel, (dialog, which) -> cancelRewrite())
-                .setOnCancelListener(dialog -> cancelRewrite())
-                .create();
-        rewriteProgress = progress;
-        progress.setCanceledOnTouchOutside(false);
-        progress.setOnDismissListener(ignored -> openAlerts.remove(progress));
-        openAlerts.add(progress);
-        progress.show();
-        progress.getButton(AlertDialog.BUTTON_NEGATIVE).setId(R.id.notes_rewrite_cancel);
-        applyPaletteToAlert(progress);
-        // One dialog at a time: the choices return for an error or a cancel, and close on success.
-        choices.hide();
-        rewriteFuture = rewriteNetwork.submit(() -> {
-            long started = SystemClock.elapsedRealtime();
-            try {
-                String result = RewriteModel.rewrite(source, mode, shape, request -> {
-                    if (Thread.currentThread().isInterrupted()
-                            || SystemClock.elapsedRealtime() - started > 180_000) {
-                        throw new IOException("Rewrite timed out");
-                    }
-                    String reply = postRewriteRequest(request, rewriteConnection);
-                    return RewriteModel.parseReply(reply);
-                });
-                runOnUiThread(() -> {
-                    if (isFinishing()) return;
-                    progress.dismiss();
-                    if (rewriteCancelled.get()) {
-                        choices.show();
-                        return;
-                    }
-                    choices.dismiss();
-                    showRewritePreview(source, result, rewriteNoteId, rewriteNotebookId,
-                            rewriteSourceRevision);
-                });
-            } catch (IOException | RuntimeException failure) {
-                runOnUiThread(() -> {
-                    progress.dismiss();
-                    if (isFinishing()) return;
-                    choices.show();
-                    if (rewriteCancelled.get()) return;
-                    errorLine.setText(R.string.rewrite_unavailable);
-                    errorLine.setVisibility(View.VISIBLE);
-                });
-            }
-        });
     }
 
     private static String postRewriteRequest(String body,
@@ -4444,53 +4304,6 @@ public final class MainActivity extends Activity {
             }
             return new String(output.toByteArray(), StandardCharsets.UTF_8);
         }
-    }
-
-    private void cancelRewrite() {
-        rewriteCancelled.set(true);
-        HttpURLConnection connection = rewriteConnection.getAndSet(null);
-        if (connection != null) connection.disconnect();
-        if (rewriteFuture != null) rewriteFuture.cancel(true);
-        rewriteFuture = null;
-    }
-
-    private void showRewritePreview(String source, String preview, String sourceNoteId,
-                                    String sourceNotebookId, long sourceRevision) {
-        TextView result = bodyText(preview);
-        result.setId(R.id.notes_rewrite_preview);
-        result.setTextIsSelectable(true);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.addView(result);
-        AlertDialog dialog = new AlertDialog.Builder(this, R.style.LinkDialogTheme)
-                .setTitle(R.string.rewrite_preview_title)
-                .setView(scroll)
-                .setNegativeButton(R.string.rewrite_discard, (ignored, which) ->
-                        RewritePreview.apply(source, preview, false, accepted -> { }))
-                .setPositiveButton(R.string.rewrite_accept, (ignored, which) -> {
-                    if (!rewriteTargetIsCurrent(sourceNoteId, sourceNotebookId, source,
-                            sourceRevision)) {
-                        showRewriteConflict();
-                        return;
-                    }
-                    RewritePreview.apply(source, preview, true, accepted -> {
-                        notes.setText(accepted);
-                        notes.setSelection(notes.length());
-                        saveActiveNote(accepted, true);
-                    });
-                })
-                .create();
-        dialog.setOnDismissListener(ignored -> openAlerts.remove(dialog));
-        openAlerts.add(dialog);
-        dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setId(R.id.notes_rewrite_accept);
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setId(R.id.notes_rewrite_discard);
-        applyPaletteToAlert(dialog);
-    }
-
-    private boolean rewriteTargetIsCurrent() {
-        return rewriteTargetIsCurrent(rewriteNoteId, rewriteNotebookId, rewriteSource,
-                rewriteSourceRevision);
     }
 
     private boolean rewriteTargetIsCurrent(String sourceNoteId, String sourceNotebookId,
@@ -5061,7 +4874,6 @@ public final class MainActivity extends Activity {
         refreshSpanStats();
         resultsScroll.post(() -> {
             revealVisible(!initialRevealDone);
-            syncWorkingAnimation();
         });
     }
 
@@ -5200,16 +5012,9 @@ public final class MainActivity extends Activity {
     private void expandArticle(String pane, boolean busInspector, boolean restoring) {
         PaneViews article = paneViews.get(pane);
         if (article == null || articleDialog != null && articleDialog.isShowing()) return;
-        Dialog dialog = new Dialog(this, R.style.NewspaperDialogTheme) {
-            @Override public void onWindowFocusChanged(boolean hasFocus) {
-                super.onWindowFocusChanged(hasFocus);
-                syncWorkingAnimation();
-            }
-        };
+        Dialog dialog = new Dialog(this, R.style.NewspaperDialogTheme);
         articleDialog = dialog;
         expandedPane = pane;
-        // The spans belong to the previous dialog's TextView, even when its line is identical.
-        expandedWorkingSpans.line = "";
         expandedUserScrolled = false;
         expandedWasDone = false;
         expandedWasPaused = false;
@@ -5251,18 +5056,7 @@ public final class MainActivity extends Activity {
                 info.setContentDescription(strokeContentDescription(state));
             }
         });
-        expandedState.addOnLayoutChangeListener((view, left, top, right, bottom,
-                oldLeft, oldTop, oldRight, oldBottom) -> syncWorkingAnimation());
-        expandedWorkingCount = workingCountLine();
-        LinearLayout expandedStateRow = new LinearLayout(this);
-        expandedStateRow.setOrientation(LinearLayout.HORIZONTAL);
-        expandedStateRow.setGravity(Gravity.CENTER_VERTICAL);
-        expandedStateRow.addView(expandedState,
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        expandedStateRow.addView(expandedWorkingCount,
-                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
-        page.addView(expandedStateRow);
+        page.addView(expandedState);
         expandedScroll = new ScrollView(this) {
             private boolean resizing;
 
@@ -5354,7 +5148,6 @@ public final class MainActivity extends Activity {
                 articleDialog = null;
                 expandedPane = null;
                 expandedState = null;
-                expandedWorkingCount = null;
                 expandedStatus = null;
                 expandedTitle = null;
                 expandedByline = null;
@@ -5367,9 +5160,6 @@ public final class MainActivity extends Activity {
                 expandedUserScrolled = false;
                 expandedWasDone = false;
                 expandedWasPaused = false;
-                expandedWorkingSpans.line = "";
-                expandedWorkingAnimated = false;
-                syncWorkingAnimation();
             }
         });
         updateExpanded(article, !restoring);
@@ -5382,7 +5172,6 @@ public final class MainActivity extends Activity {
                     WindowManager.LayoutParams.MATCH_PARENT);
         }
         applyPaletteToDialog(dialog);
-        syncWorkingAnimation();
     }
 
     private void restoreExpandedReader() {
@@ -5426,8 +5215,6 @@ public final class MainActivity extends Activity {
         expandedFollowUp.setVisibility(canFollowUp(article) ? View.VISIBLE : View.GONE);
         setIfChanged(expandedTitle, article.heading.getText().toString());
         copyByline(expandedByline, article.byline);
-        expandedWorkingSpans.line = "";
-        setIfChanged(expandedWorkingCount, "");
         setIfChanged(expandedState, "");
         boolean changed = expandedBlocks.update(article.rawAnswer,
                 PcPausePolicy.openState(article.lastRenderedState), provisionalAnswer(article.answer), !coverMode);
@@ -5454,7 +5241,6 @@ public final class MainActivity extends Activity {
                 expandedProgrammaticScroll = false;
             });
         }
-        syncWorkingAnimation();
     }
 
     @Override
@@ -5531,7 +5317,6 @@ public final class MainActivity extends Activity {
         lastCollapseFraction = -1f;
         if (resultsScroll != null) setHeaderCollapse(resultsScroll.getScrollY());
         getSystemService(NotificationManager.class).cancel(LinkWatcherService.LINK_ID);
-        syncWorkingAnimation();
         startHeatMeter();
         // onRestoreInstanceState has finished before a retained result can clear the draft.
         SEND_LANE.attach(sendListener);
@@ -5542,7 +5327,6 @@ public final class MainActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        syncWorkingAnimation();
             if (!hasFocus) for (ValueAnimator animator : laneStrokeAnimations.values()) animator.pause();
         else for (ValueAnimator animator : laneStrokeAnimations.values()) animator.resume();
     }
@@ -5555,7 +5339,6 @@ public final class MainActivity extends Activity {
         if (busSpine != null) busSpine.removeCallbacks(busFrame);
         busFramePosted = false;
         stopHeatMeter();
-        stopWorkingAnimation();
         super.onPause();
     }
 
@@ -5565,7 +5348,6 @@ public final class MainActivity extends Activity {
         flushActiveNote();
         SEND_LANE.detach(sendListener);
         ACTION_LANE.detach(actionListener);
-        stopWorkingAnimation();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         visible = false;
         handler.removeCallbacks(checkPanelRewrite);
@@ -5829,7 +5611,6 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(poll);
         if (quitting) network.shutdown();
         else network.shutdownNow();
-        cancelRewrite();
         cancelPanelRewrite();
         rewriteNetwork.shutdown();
         if (menuPopup != null) menuPopup.dismiss();
@@ -7201,7 +6982,7 @@ public final class MainActivity extends Activity {
                     setLaneState(article.state, article.card, pcWords(R.string.gpu_paused));
                     article.lastRenderedState = "paused";
                     updateExpanded(article);
-                    updateWorking(article);
+                    article.state.setVisibility(View.GONE);
                 }
             }
         }
@@ -7559,7 +7340,7 @@ public final class MainActivity extends Activity {
                 AnswerRenderState.provisional(state, answer.optString("finish")));
         alignArticleScroll(article, textChanged, reachedDone, reachedPaused);
         updateExpanded(article);
-        updateWorking(article);
+        article.state.setVisibility(View.GONE);
     }
 
     private String answerWords(String pane, String state, String id,
@@ -8431,7 +8212,6 @@ public final class MainActivity extends Activity {
         }
         String kindBefore = MotionPolicy.stateKind(UiPalette.tone(stateView.getText()),
                 WorkingIndicator.working(stateView.getText()));
-        // For a stopped lane, set the new words while hidden; updateWorking reveals them.
         setIfChanged(stateView, text);
         applyTone(stateView);
         if (card != null) applyLaneFrameStroke(card, text, UiPalette.tone(text) == UiPalette.Tone.PAUSED);
@@ -8439,7 +8219,6 @@ public final class MainActivity extends Activity {
             boolean paused = UiPalette.tone(text) == UiPalette.Tone.PAUSED;
             if (paused) setIfChanged(matchingArticle.recoveryPrompt, pausePrompt(matchingArticle.pane));
             setVisibilityIfNeeded(matchingArticle.recoveryPrompt, paused ? View.VISIBLE : View.GONE);
-            updateWorking(matchingArticle);
         }
         // Waiting -> answering -> Done / Stopped / Paused: the new line fades in once. Words
         // and seconds inside one kind change silently, so streaming never flickers.
@@ -8448,7 +8227,6 @@ public final class MainActivity extends Activity {
             View shown = matchingArticle == null ? stateView : matchingArticle.card;
             fadeIn(shown, MotionPolicy.Kind.STATE);
         }
-        syncWorkingAnimation();
         refreshSpanStats();
     }
 
@@ -8463,125 +8241,6 @@ public final class MainActivity extends Activity {
         view.setAlpha(0f);
         view.animate().alpha(1f).setDuration(MotionPolicy.durationMs(kind, false))
                 .setInterpolator(new DecelerateInterpolator()).start();
-    }
-
-    private TextView workingLine(TextView stateView, PaneViews article) {
-        TextView view = new TextView(this);
-        typography.state(view); // the state slot (S5 face, tabular numbers), same size as above
-        view.setSingleLine(true);
-        view.setEllipsize(TextUtils.TruncateAt.END);
-        view.setIncludeFontPadding(stateView.getIncludeFontPadding());
-        view.setPadding(stateView.getPaddingLeft(), stateView.getPaddingTop(),
-                stateView.getPaddingRight(), stateView.getPaddingBottom());
-        view.setTextColor(themeColor(R.color.newspaper_ink));
-        // Read the latest count on focus without changing the live text on every word.
-        view.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-            @Override public void onInitializeAccessibilityNodeInfo(View host,
-                    AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(host, info);
-                info.setContentDescription(strokeContentDescription(article.state.getText()));
-            }
-        });
-        view.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        return view;
-    }
-
-    private TextView workingCountLine() {
-        TextView view = new TextView(this);
-        typography.state(view);
-        view.setTag(R.id.reader_metric, Boolean.TRUE);
-        view.setTextColor(themeColor(R.color.newspaper_ink));
-        view.setSingleLine(true);
-        view.setEllipsize(TextUtils.TruncateAt.END);
-        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        return view;
-    }
-
-    /** Color-only span: changing its alpha needs a draw, never a new text layout. */
-    private static final class AlphaColorSpan extends CharacterStyle implements UpdateAppearance {
-        private final int rgb;
-        private int alpha = 255;
-
-        AlphaColorSpan(int color) {
-            rgb = color & 0x00FFFFFF;
-        }
-
-        boolean setAlpha(float amount) {
-            int next = Math.round(255f * amount);
-            if (alpha == next) return false;
-            alpha = next;
-            return true;
-        }
-
-        @Override public void updateDrawState(TextPaint paint) {
-            paint.setColor(rgb | (alpha << 24));
-        }
-    }
-
-    private static final class WorkingSpans {
-        String line = "";
-        int ink;
-        AlphaColorSpan bullet;
-        final AlphaColorSpan[] dots = new AlphaColorSpan[WorkingIndicator.DOT_COUNT];
-    }
-
-    private void setWorkingText(TextView view, WorkingSpans spans, String line) {
-        // One helper normalises the line and computes every span range from that same text.
-        WorkingIndicator.Styling plan = WorkingIndicator.styling(line);
-        int ink = themeColor(R.color.newspaper_ink);
-        if (plan.text.equals(spans.line) && ink == spans.ink) return;
-        SpannableString styled = new SpannableString(plan.text);
-        spans.bullet = new AlphaColorSpan(ink);
-        int bulletEnd = plan.bulletEnd;
-        if (bulletEnd > 0) styled.setSpan(spans.bullet, 0, bulletEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        int[][] dotSpans = plan.dotSpans;
-        for (int dot = 0; dot < WorkingIndicator.DOT_COUNT; dot++) {
-            // A label without the ASCII dot run keeps unattached spans rather than crashing.
-            spans.dots[dot] = new AlphaColorSpan(ink);
-            if (dot >= dotSpans.length) continue;
-            styled.setSpan(spans.dots[dot], dotSpans[dot][0], dotSpans[dot][1],
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        view.setTextColor(ink);
-        view.setText(styled, TextView.BufferType.SPANNABLE);
-        spans.line = plan.text;
-        spans.ink = ink;
-    }
-
-    /** Shows or hides one lane's working line in ink. */
-    private void updateWorking(PaneViews article) {
-        if (article == null || article.working == null) return;
-        article.workingRow.setVisibility(View.GONE);
-        article.state.setVisibility(View.GONE);
-    }
-
-    private void drawWorkingFrame(TextView view, WorkingSpans spans, float frame, boolean still) {
-        if (view == null || spans.bullet == null) return;
-        boolean changed = spans.bullet.setAlpha(WorkingIndicator.bulletAlpha(frame, still));
-        for (int dot = 0; dot < WorkingIndicator.DOT_COUNT; dot++) {
-            changed |= spans.dots[dot].setAlpha(
-                    WorkingIndicator.trailingAlpha(frame, dot, still));
-        }
-        if (changed) view.invalidate();
-    }
-
-    private void drawWorkingFrame(PaneViews article, float frame, boolean still) {
-        drawWorkingFrame(article.working, article.workingSpans, frame, still);
-    }
-
-    private void stopWorkingAnimation() {
-        if (workingAnimator != null && workingAnimator.isStarted()) workingAnimator.cancel();
-        for (int i = 0; i < animatedWorking.size(); i++) {
-            drawWorkingFrame(animatedWorking.get(i), 0f, true);
-        }
-        drawWorkingFrame(expandedState, expandedWorkingSpans, 0f, true);
-        animatedWorking.clear();
-        expandedWorkingAnimated = false;
-    }
-
-    /** Only visible live lines receive frames; scrolling and layout changes resync the list. */
-    private void syncWorkingAnimation() {
-        stopWorkingAnimation();
     }
 
     private boolean setQuestionHeadline(QuestionHeadlineView view, String fullText) {
@@ -9560,56 +9219,6 @@ public final class MainActivity extends Activity {
                 current = client.getSnapshot();
             }
         }
-    }
-
-    /**
-     * Info row: one control_check round trip. It only rotates the host's challenge. The row is
-     * hidden unless the reachable host advertises control.required (see AppControl.infoRowBefore).
-     */
-    private void checkPairingControls(Dialog dialog) {
-        TextView row = dialog.findViewById(R.id.info_pairing_controls);
-        View label = dialog.findViewById(R.id.info_pairing_controls_label_text);
-        JSONObject latest = snapshot;
-        JSONObject control = controlOf(latest);
-        AppControl.InfoRow before = AppControl.infoRowBefore(reachable, control != null,
-                control != null && Boolean.TRUE.equals(control.opt("required")));
-        showPairingControls(label, row, before);
-        if (before == AppControl.InfoRow.HIDDEN) return;
-        network.execute(() -> {
-            boolean keyPresent = AppControl.readKey(getFilesDir()) != null;
-            boolean accepted = false;
-            boolean keyRefused = false;
-            if (keyPresent && AppControl.validChallenge(controlChallenge(latest))) {
-                try {
-                    postControl("control_check", "",
-                            proof -> withProof(action("control_check"), proof), latest);
-                    accepted = true;
-                } catch (ControlKeyMissing stale) {
-                    keyRefused = true;  // the key file is from an earlier pairing
-                } catch (IOException | JSONException | RuntimeException notAccepted) {
-                    accepted = false;
-                }
-            }
-            AppControl.InfoRow after = AppControl.infoRowAfter(before, keyPresent, accepted,
-                    keyRefused);
-            handler.post(() -> {
-                if (infoDialog != dialog || !dialog.isShowing()) return;
-                showPairingControls(label, row, after);
-            });
-        });
-    }
-
-    private void showPairingControls(View label, TextView row, AppControl.InfoRow state) {
-        int visibility = state == AppControl.InfoRow.HIDDEN ? View.GONE : View.VISIBLE;
-        if (label.getVisibility() != visibility) label.setVisibility(visibility);
-        if (row.getVisibility() != visibility) row.setVisibility(visibility);
-        if (state == AppControl.InfoRow.HIDDEN) return;
-        setIfChanged(row, getString(state == AppControl.InfoRow.READY
-                ? R.string.info_pairing_controls_ready
-                : state == AppControl.InfoRow.NOT_SET_UP
-                ? R.string.info_pairing_controls_not_set_up
-                : R.string.info_pairing_controls_checking));
-        applyTone(row);
     }
 
     private static boolean pcPairedIn(JSONObject snapshot) {
@@ -12392,10 +12001,6 @@ public final class MainActivity extends Activity {
         return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, cardStrokePx());
     }
 
-    private void applyCardStroke(View card, UiPalette.Tone tone) {
-        if (card != null) card.setBackground(panelDrawable(palette.cardStroke(tone)));
-    }
-
     private void applyLaneFrameStroke(View card, CharSequence state) {
         applyLaneFrameStroke(card, state, false);
     }
@@ -12480,11 +12085,6 @@ public final class MainActivity extends Activity {
             }
         }
         return getString(R.string.app_name);
-    }
-
-    private void detachLaneFrame(View card) {
-        ValueAnimator animator = laneStrokeAnimations.remove(card);
-        if (animator != null) animator.cancel();
     }
 
     private static final class LaneStrokeDrawable extends android.graphics.drawable.Drawable {
@@ -12939,12 +12539,7 @@ public final class MainActivity extends Activity {
             typography.tabular(pane.state);
             typography.state(pane.speed);
             typography.body(pane.answer, answerBodySp());
-            if (pane.working != null) {
-                typography.state(pane.working);
-                typography.state(pane.workingCount);
-                pane.workingSpans.line = "";
-                updateWorking(pane);
-            }
+            pane.state.setVisibility(View.GONE);
         }
         if (notes != null) typography.body(notes, typography.bodySp());
         if (noSelectionMessage != null) typography.body(noSelectionMessage, typography.bodySp());
@@ -13032,21 +12627,6 @@ public final class MainActivity extends Activity {
             }
         }
         return null;
-    }
-
-    private boolean canRestoreDockAccessibilityFocus(View target) {
-        if (!target.isAttachedToWindow() || !target.isShown()
-                || !target.isImportantForAccessibility()) return false;
-        boolean inDock = false;
-        for (View view = target; view != null; ) {
-            if (view == bottomDock) inDock = true;
-            if (view.getWidth() == 0 || view.getHeight() == 0
-                    || view.getImportantForAccessibility()
-                    == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return false;
-            ViewParent parent = view.getParent();
-            view = parent instanceof View ? (View) parent : null;
-        }
-        return inDock;
     }
 
     private int collapsedDockReserve() {

@@ -2631,8 +2631,8 @@ class FanoutTests(unittest.TestCase):
                 source.close()
 
 
-class R23WorkerLifecycleTests(unittest.TestCase):
-    """Neon r22 review findings 1, 2 and 4: lane_workers, shared stop deadline, extra_checked."""
+class WorkerLifecycleTests(unittest.TestCase):
+    """Lane worker publication, the shared stop deadline and extra_checked."""
 
     MODELS = ({"id": "m-one", "label": "One", "maker": "Maker", "gpu": None},
               {"id": "m-two", "label": "Two", "maker": "Maker", "gpu": None},
@@ -2666,7 +2666,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
     def companion(models=None):
         app = link.Companion.__new__(link.Companion)
         app.args = SimpleNamespace(server="http://127.0.0.1:1235/v1/chat/completions", model="main",
-                                   extra_models=list(models if models is not None else R23WorkerLifecycleTests.MODELS))
+                                   extra_models=list(models if models is not None else WorkerLifecycleTests.MODELS))
         app.running = True
         app.events = queue.SimpleQueue()
         app.worker = app.worker_stop = None
@@ -2691,7 +2691,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         if app.worker is not None:
             app.worker.join(3)
 
-    # --- finding 2: sequential joins ---
+    # --- sequential joins ---
     def test_join_within_uses_one_shared_deadline(self):
         now = [0.0]
 
@@ -2759,9 +2759,9 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         app._stop_worker()
         self.assertIsNone(app.worker)
         self.assertEqual(app.lane_workers, ())
-        self.assertEqual(app.extra_checked, set())  # finding 4: no stale "already loaded" claims
+        self.assertEqual(app.extra_checked, set())  # no stale "already loaded" claims
 
-    # --- finding 1: lane_workers publication ---
+    # --- lane_workers publication ---
     def test_lane_threads_are_only_visible_once_started(self):
         app = self.companion()
         pc = self.AdvertisingPC()
@@ -2861,7 +2861,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         self.assertEqual(app.lane_workers, ())
         self.assertEqual([name for name in started if name.startswith("opos-gpu-g")], [])
 
-    # --- finding 4: extra_checked ---
+    # --- extra_checked ---
     def test_start_worker_forgets_previous_session_checks(self):
         app = self.companion()
         app.extra_checked, app.extra_checked_lock = {"m-one"}, threading.Lock()
@@ -3020,62 +3020,53 @@ class R23WorkerLifecycleTests(unittest.TestCase):
             self.assertEqual(app.lane_workers, ())
             self.assertEqual(worker.call_args.kwargs["rate"], 4)
 
-    # --- finding 4: phone backend restart => advertise again ---
-    def test_phone_restart_readvertises_the_extra_models(self):
-        app = self.companion()
-        pc = self.AdvertisingPC()
-        first, second, go = threading.Event(), threading.Event(), threading.Event()
+    @contextlib.contextmanager
+    def worker_between_greetings(self, app, pc):
+        first, resume, second = threading.Event(), threading.Event(), threading.Event()
 
         def fake_worker(client, _source, **_kwargs):
             if client is not pc:
-                return SimpleNamespace(run=lambda stop: stop.wait(10))
+                return self.blocking_worker()
 
             def run(stop):
                 pc.hello()
                 first.set()
-                go.wait(5)
-                pc.hello()  # the companion reconnects and greets the restarted phone
+                resume.wait(5)
+                pc.hello()
                 second.set()
                 stop.wait(10)
             return SimpleNamespace(run=run)
 
         with patch.object(link, "AnswerWorker", side_effect=fake_worker):
             app._start_worker(pc)
-            self.assertTrue(first.wait(3))
+            try:
+                self.assertTrue(first.wait(3))
+                yield resume, second
+            finally:
+                resume.set()
+                self.stop_everything(app)
+
+    def test_phone_restart_readvertises_the_extra_models(self):
+        app = self.companion()
+        pc = self.AdvertisingPC()
+        with self.worker_between_greetings(app, pc) as (resume, second):
             self.assertEqual(pc.advertisements, 1)
             pc.hello()  # an unchanged epoch is not a restart
             self.assertEqual(pc.advertisements, 1)
             pc.state["epoch"] = b"\x02" * proto.EPOCH_BYTES  # the phone backend restarted
-            go.set()
+            resume.set()
             self.assertTrue(second.wait(3))
             self.assertEqual(pc.advertisements, 2)
             self.assertTrue(app.worker.is_alive())
             self.assertFalse(app.worker_stop.is_set())
-        self.stop_everything(app)
 
     def test_phone_restart_with_refused_readvertise_restarts_the_session(self):
         app = self.companion()
         pc = self.AdvertisingPC()
-        first, go = threading.Event(), threading.Event()
-
-        def fake_worker(client, _source, **_kwargs):
-            if client is not pc:
-                return SimpleNamespace(run=lambda stop: stop.wait(10))
-
-            def run(stop):
-                pc.hello()
-                first.set()
-                go.wait(5)
-                pc.hello()
-                stop.wait(10)
-            return SimpleNamespace(run=run)
-
-        with patch.object(link, "AnswerWorker", side_effect=fake_worker):
-            app._start_worker(pc)
-            self.assertTrue(first.wait(3))
+        with self.worker_between_greetings(app, pc) as (resume, _):
             pc.state["epoch"] = b"\x02" * proto.EPOCH_BYTES
             pc.state["advertise"] = 500
-            go.set()
+            resume.set()
             self.assertTrue(self.wait_for(lambda: app.worker_stop.is_set()))
             app.worker.join(3)
             self.assertFalse(app.worker.is_alive())
@@ -3088,7 +3079,6 @@ class R23WorkerLifecycleTests(unittest.TestCase):
     def test_phone_restart_with_legacy_rejection_restarts_the_session(self):
         app = self.companion()
         pc = self.AdvertisingPC()
-        first, go = threading.Event(), threading.Event()
         original_send = pc.send
 
         def send(method, target, body=b"", signed=True):
@@ -3098,42 +3088,24 @@ class R23WorkerLifecycleTests(unittest.TestCase):
             return original_send(method, target, body, signed)
 
         pc.send = send
-
-        def fake_worker(client, _source, **_kwargs):
-            if client is not pc:
-                return SimpleNamespace(run=lambda stop: stop.wait(10))
-
-            def run(stop):
-                pc.hello()
-                first.set()
-                go.wait(5)
-                pc.hello()
-                stop.wait(10)
-            return SimpleNamespace(run=run)
-
-        with patch.object(link, "AnswerWorker", side_effect=fake_worker):
-            app._start_worker(pc)
-            self.assertTrue(first.wait(3))
+        with self.worker_between_greetings(app, pc) as (resume, _):
             pc.state["epoch"] = b"\x02" * proto.EPOCH_BYTES
-            go.set()
+            resume.set()
             self.assertTrue(self.wait_for(lambda: app.worker_stop.is_set()))
             app.worker.join(3)
             self.assertFalse(app.worker.is_alive())
-        self.stop_everything(app)
+
+    class GreetingPC(link.PC):
+        def __init__(self):
+            self.host, self.port, self.key, self.label = "127.0.0.1", 18767, b"K" * 32, "Test PC"
+            self.epoch, self.request_limit = None, 1
+            self.current = b"\x07" * proto.EPOCH_BYTES
+
+        def send(self, method, target, body=b"", signed=True):
+            return 200, json.loads(proto.hello_body(self.label, self.current))
 
     def test_real_pc_hello_retries_a_failed_restart_callback(self):
-        from gpu_link_worker import PC as RealPC
-
-        class Greeting(RealPC):
-            def __init__(self):
-                self.host, self.port, self.key, self.label = "127.0.0.1", 18767, b"K" * 32, "Test PC"
-                self.epoch, self.request_limit = None, 1
-                self.current = b"\x07" * proto.EPOCH_BYTES
-
-            def send(self, method, target, body=b"", signed=True):
-                return 200, json.loads(proto.hello_body(self.label, self.current))
-
-        pc, calls = Greeting(), []
+        pc, calls = self.GreetingPC(), []
         pc.hello()
 
         def failing(epoch):
@@ -3150,18 +3122,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         self.assertEqual(calls, [b"\x08" * proto.EPOCH_BYTES] * 2)
 
     def test_real_pc_hello_reports_epoch_changes_only(self):
-        from gpu_link_worker import PC as RealPC
-
-        class Greeting(RealPC):
-            def __init__(self):
-                self.host, self.port, self.key, self.label = "127.0.0.1", 18767, b"K" * 32, "Test PC"
-                self.epoch, self.request_limit = None, 1
-                self.current = b"\x07" * proto.EPOCH_BYTES
-
-            def send(self, method, target, body=b"", signed=True):
-                return 200, json.loads(proto.hello_body(self.label, self.current))
-
-        pc, renewed = Greeting(), []
+        pc, renewed = self.GreetingPC(), []
         pc.on_new_epoch = renewed.append
         pc.hello()
         self.assertEqual(renewed, [])  # first greeting is not a restart
@@ -3173,7 +3134,7 @@ class R23WorkerLifecycleTests(unittest.TestCase):
         self.assertEqual(renewed, [b"\x08" * proto.EPOCH_BYTES])
 
 
-class R23ReplugWithLanesTests(unittest.TestCase):
+class ReplugWithLanesTests(unittest.TestCase):
     """Cable pull and backend restart through tick(), with the real worker and extra PC lanes."""
 
     class LanePhone(FakePC):
@@ -3182,19 +3143,19 @@ class R23ReplugWithLanesTests(unittest.TestCase):
 
         def send(self, method, target, body=b"", signed=True):
             if target == "/v1/advertise":
-                R23ReplugWithLanesTests.LanePhone.advertisements += 1
+                ReplugWithLanesTests.LanePhone.advertisements += 1
                 return 200, {"accepted": len(json.loads(body)["models"])}
             raise AssertionError(target)
 
     def test_replug_and_backend_restart_keep_lanes_consistent(self):
-        R23ReplugWithLanesTests.LanePhone.advertisements = 0
+        ReplugWithLanesTests.LanePhone.advertisements = 0
         with tempfile.TemporaryDirectory() as directory:
             fake = FakeAdb()
             fake.state = "device"
             fake.assigned = list(range(18767, 18800))
             now = [100.0]
             app = app_fixture(directory, fake, now)
-            app.args.extra_models = [dict(m) for m in R23WorkerLifecycleTests.MODELS[:2]]
+            app.args.extra_models = [dict(m) for m in WorkerLifecycleTests.MODELS[:2]]
             app._start_worker = lambda pc: link.Companion._start_worker(app, pc)
             app.keys.save_first_allow(bytes(range(32)))
             backend = [True]
@@ -3217,7 +3178,7 @@ class R23ReplugWithLanesTests(unittest.TestCase):
                     app.tick()
                     finish_preflight(app)
                     self.assertTrue(app.online)
-                    self.assertTrue(R23WorkerLifecycleTests.wait_for(lambda: len(app.lane_workers) == 2))
+                    self.assertTrue(WorkerLifecycleTests.wait_for(lambda: len(app.lane_workers) == 2))
                     first_lanes = app.lane_workers
                     for _ in range(5):  # steady state: ticks must not tear the session down
                         now[0] += 1
@@ -3225,7 +3186,7 @@ class R23ReplugWithLanesTests(unittest.TestCase):
                         self.assertTrue(app.online, app.lines[-1:])
                     self.assertEqual(app.lane_workers, first_lanes)
                     self.assertEqual(self.LanePhone.advertisements, 1)
-                    app.extra_checked.add(R23WorkerLifecycleTests.MODELS[0]["id"])
+                    app.extra_checked.add(WorkerLifecycleTests.MODELS[0]["id"])
 
                     # Cable pulled while the phone backend is dead as well.
                     fake.state = "offline"
@@ -3253,7 +3214,7 @@ class R23ReplugWithLanesTests(unittest.TestCase):
                     app.tick()
                     finish_preflight(app)
                     self.assertTrue(app.online)
-                    self.assertTrue(R23WorkerLifecycleTests.wait_for(lambda: len(app.lane_workers) == 2))
+                    self.assertTrue(WorkerLifecycleTests.wait_for(lambda: len(app.lane_workers) == 2))
                     self.assertTrue(set(app.lane_workers).isdisjoint(first_lanes))
                     self.assertTrue(app._workers_alive())
                     self.assertEqual(self.LanePhone.advertisements, 2)
