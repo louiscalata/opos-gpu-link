@@ -26,6 +26,16 @@ On candidate 7ada976, one soak ask timed out. The draft stayed in place. The cau
 
 On 4 December 2026, the Galaxy Z Flip6 main screen was tested on build 67d8855. The phone rows used NVIDIA AceInstruct 1.5B and Nemotron Mini 4B. The computer rows used NVIDIA Nemotron 3.5 Bolt and NVIDIA Llama 3.1 Nemotron Nano 4B. With airplane mode on, 3/3 asks reached Done on all four rows over USB-C. At each recorded check, Wi-Fi was off, the mobile network was disconnected, and Bluetooth was on. After airplane mode was turned off, the test reconnected to the companion and confirmed that Wi-Fi had returned. One more ask then reached Done on all four rows. On the third attempt, with TalkBack on, all nine checked labels were present and all four Done states were exposed to the screen reader. The run did not verify automatic spoken Done announcements or the unsent-Send notice under TalkBack. On the second attempt, on USB power, 10/10 asks reached Done on all four rows. The battery read 100% in every sample and its highest sampled temperature was 34.4 °C. No sample showed thermal throttling. Power draw was not measured.
 
+One of 15 Sends was unconfirmed in the 3 December 2026 soak on 67d8855, and tapping Send again recovered it. The 4 December 2026 soak had none in 15. In the 4 December 2026 prompt rehearsals on the same build, 2 of 55 first Sends on the Flip6 showed the unsent-Send notice, and one more tap on Send worked each time.
+
+In those prompt rehearsals every model on both phones answered all three prompts correctly (prompts 1 and 2 in two rounds, prompt 3 in three). The two computer rows showed Done first, in under 2 seconds. The slowest row was Nemotron Mini 4B on the phone. Time until all four rows showed Done:
+
+1. "What is 48 divided by 6? Reply with just the number." About 20 seconds on the Flip6 and 10 on the Fold.
+2. "A GPU is designed to do many similar calculations in parallel. A CPU is designed for a wide range of general-purpose tasks. Using those facts, how does a GPU differ from a CPU? Answer in one sentence." About 35 seconds on the Flip6 and 20 on the Fold.
+3. "In one sentence, name the planet closest to the Sun." About 20 seconds on the Flip6 and 10 on the Fold.
+
+Stop was rehearsed six times on 4 December 2026 with "What does a GPU do?", five seconds after Send. Left running, the phone rows took 70 to 125 seconds. Bolt had finished every time, AceInstruct stopped mid-answer with 22 to 53 words kept, Nemotron Mini stopped before its first word, and Nemotron Nano 4B ended as Done in three of the six runs. Retry after Stop was rehearsed on the Flip6: the stopped Nemotron Mini row reached Done in about 30 seconds (55 words), and the stopped AceInstruct row restarted at once and reached Done in about 60 seconds (243 and 266 words). The other three rows did not change and the question box stayed empty. On the Fold, Retry after Stop is not verified.
+
 On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip6 cover handshake, two physical phones at once, and wireless operation remain unverified.
 
 ## Credits and accessibility
