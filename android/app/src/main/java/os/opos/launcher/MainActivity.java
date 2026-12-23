@@ -5546,7 +5546,7 @@ public final class MainActivity extends Activity {
         }
         if (notesPageEditor && noteTitleInput != null) {
             if (SavedDraft.fits(noteTitleInput.getText(), NotebookStore.MAX_TITLE_BYTES)
-                    && SavedDraft.fits(notes.getText(), NotebookStore.MAX_TEXT_BYTES)) {
+                    && SavedDraft.fits(notes.getText(), SavedDraft.MAX_NOTE_BYTES)) {
                 saveNoteDraftState(state);
             } else {
                 state.putBoolean("note_draft_too_large", true);
@@ -8536,7 +8536,9 @@ public final class MainActivity extends Activity {
         if (followUpSource == FollowUpContext.Source.NOTEBOOK) flushPendingNoteSave();
         List<NotebookStore.Note> notes = followUpSource == FollowUpContext.Source.NOTEBOOK
                 ? notebookStore.notes(followUpNotebookId) : Collections.emptyList();
-        List<HistoryStore.Issue> issues = historyStore.list();
+        // A damaged index is unreadable, same as the history lists. The anchor still ships.
+        List<HistoryStore.Issue> issues = NotebookTabs.readOrUnknown(historyStore::list);
+        if (issues == null) issues = Collections.emptyList();
         boolean askedEarlier = FollowUpContext.askedEarlier(typed, followUpAnchor, issues);
         String wire = FollowUpContext.pack(typed, followUpSource, followUpAnchor, followUpPane,
                 issues, followUpNotebookId, notes);

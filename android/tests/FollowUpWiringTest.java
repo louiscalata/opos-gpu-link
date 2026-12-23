@@ -3,6 +3,7 @@ package os.opos.launcher;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 final class FollowUpWiringTest {
     public static void main(String[] args) throws Exception {
@@ -17,6 +18,29 @@ final class FollowUpWiringTest {
         require(source, "typedQuestion(lastSubmittedQuestion), historyTiming");
         require(source, "!lastSubmittedQuestion.equals(answer.optString(\"question\"))");
         require(source, "sendQuestion(followUp == null ? typed : followUp.wire(), true, false, followUp)");
+        int ask = source.indexOf("private boolean askModels(boolean compact)");
+        int retry = source.indexOf("private void retryFailed()", ask);
+        if (ask < 0 || retry < 0) throw new AssertionError("Missing askModels");
+        String askBody = source.substring(ask, retry);
+        if (!askBody.contains("NotebookTabs.readOrUnknown(historyStore::list)")
+                || askBody.contains("historyStore.list()")) {
+            throw new AssertionError("A follow-up must guard a damaged history index");
+        }
+        HistoryStore history = new HistoryStore(new HistoryStore.Store() {
+            @Override public String get(String key) {
+                if ("history_index_v1".equals(key)) throw new ClassCastException("history_index_v1");
+                return null;
+            }
+            @Override public void update(Map<String, String> values, List<String> removals) {}
+        });
+        List<HistoryStore.Issue> issues = NotebookTabs.readOrUnknown(history::list);
+        check(issues == null);
+        if (issues == null) issues = List.of();
+        HistoryStore.Issue damagedAnchor = new HistoryStore.Issue("7", 1, "Initial", "", "", List.of());
+        String guarded = FollowUpContext.pack("Why?", FollowUpContext.Source.HISTORY,
+                damagedAnchor, "", issues, "1", List.of());
+        check(guarded.contains("Why?"));
+        check(!FollowUpContext.askedEarlier("Why?", damagedAnchor, issues));
 
         FollowUpSubmission submission = new FollowUpSubmission(
                 "Earlier in this conversation:\nQ: Initial\nA: Answer\n\nQuestion:\nWhy?",
