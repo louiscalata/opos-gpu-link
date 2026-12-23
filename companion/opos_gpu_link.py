@@ -30,11 +30,12 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import Future, wait
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TypeVar
 
 import gpu_link_discover
-from gpu_link_backend import BACKENDS, LLAMACPP, MLX, add_backend_argument
+from gpu_link_backend import BACKENDS, LLAMACPP, MLX, add_backend_argument, chat_response
 from gpu_link_backend import MODEL_REPLY_CAP as MODEL_REPLY_CAP
 from gpu_link_paths import data_dir as _default_data_dir
 from gpu_link_worker import (
@@ -825,7 +826,6 @@ def model_server_preflight(url: str, model: str, cancelled=lambda: False,
     host, port, parsed = endpoint(url)
     connection_type = (http.client.HTTPSConnection if parsed.scheme == "https"
                        else http.client.HTTPConnection)
-    connection = connection_type(host, port, timeout=2)
     target = parsed.path + ("?" + parsed.query if parsed.query else "")
     request = {
         "model": model,
@@ -837,22 +837,15 @@ def model_server_preflight(url: str, model: str, cancelled=lambda: False,
     effort = os.environ.get("OPOS_GPU_LINK_REASONING_EFFORT", "none").strip()
     if effort and effort != "default":
         request["reasoning_effort"] = effort
-    payload = json.dumps(backend.chat_payload(request)).encode()
-    watchdog_stop = threading.Event()
     timed_out = threading.Event()
-    watchdog = None
-    deadline = None
-    try:
-        connection.connect()  # The two-second limit applies only to TCP connect.
-        if cancelled():
-            return False
-        connection.sock.settimeout(first_event_timeout)
-        wire = connection.sock  # HTTPResponse may take ownership and clear connection.sock.
-        connection.request("POST", target, payload, {
-            "Content-Type": "application/json", "Accept": "text/event-stream",
-            "Accept-Encoding": "identity", **server_auth_headers(),
-        })
-        deadline = [time.monotonic() + first_event_timeout]
+    deadline = wire = None
+
+    @contextmanager
+    def send(body):
+        nonlocal deadline, wire
+        connection = connection_type(host, port, timeout=2)
+        watchdog_stop = threading.Event()
+        watchdog = None
 
         def watch_wait():
             while not watchdog_stop.wait(0.1):
@@ -867,10 +860,32 @@ def model_server_preflight(url: str, model: str, cancelled=lambda: False,
                     connection.close()
                     return
 
-        watchdog = threading.Thread(target=watch_wait, name="opos-preflight-timeout", daemon=True)
-        watchdog.start()
-        with connection.getresponse() as response:
-            if response.status != 200 or response.getheader("Content-Encoding") not in (None, "identity"):
+        try:
+            connection.connect()  # The two-second limit applies only to TCP connect.
+            if cancelled():
+                yield None
+                return
+            connection.sock.settimeout(first_event_timeout)
+            wire = connection.sock  # HTTPResponse may take ownership and clear connection.sock.
+            connection.request("POST", target, json.dumps(body).encode(), {
+                "Content-Type": "application/json", "Accept": "text/event-stream",
+                "Accept-Encoding": "identity", **server_auth_headers(),
+            })
+            deadline = [time.monotonic() + first_event_timeout]
+            watchdog = threading.Thread(target=watch_wait, name="opos-preflight-timeout", daemon=True)
+            watchdog.start()
+            with connection.getresponse() as response:
+                yield response
+        finally:
+            watchdog_stop.set()
+            connection.close()
+            if watchdog is not None:
+                watchdog.join(1)
+
+    try:
+        with chat_response(backend, request, send) as response:
+            if (response is None or response.status != 200
+                    or response.getheader("Content-Encoding") not in (None, "identity")):
                 return False
             if response.getheader("Content-Type", "").split(";", 1)[0].strip() != "text/event-stream":
                 return False
@@ -929,11 +944,6 @@ def model_server_preflight(url: str, model: str, cancelled=lambda: False,
     except (OSError, ValueError, http.client.HTTPException, TypeError, AttributeError):
         return None if retry_on_timeout and not cancelled() and (
             timed_out.is_set() or deadline is not None and time.monotonic() >= deadline[0]) else False
-    finally:
-        watchdog_stop.set()
-        connection.close()
-        if watchdog is not None:
-            watchdog.join(1)
 
 
 class LazyServerSource:

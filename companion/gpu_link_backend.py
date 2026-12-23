@@ -36,6 +36,20 @@ class StreamError(ValueError):
     pass
 
 
+@contextmanager
+def chat_response(backend, body, send):
+    payload = backend.chat_payload(body)
+    added_options = (isinstance(backend, LlamaCppBackend) and "chat_template_kwargs" in payload
+                     and "chat_template_kwargs" not in body)
+    with send(payload) as response:
+        if not added_options or response is None or response.status not in (400, 422):
+            yield response
+            return
+    # Some compatible servers reject llama.cpp's template options before generation.
+    with send(body) as response:
+        yield response
+
+
 class ModelBackend(ABC):
     name: str
     capabilities: BackendCapabilities
@@ -127,28 +141,35 @@ class ModelBackend(ABC):
     def stream(self, host, port, url, body, headers, cancelled, attach_socket, first_byte_timeout):
         """Yield an SSE response. The caller can interrupt it via the attached socket."""
         connection_type = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
-        connection = connection_type(host, port, timeout=2)
-        try:
-            payload = json.dumps(self.chat_payload(body), ensure_ascii=False).encode()
-            connection.connect()
-            wire = connection.sock
-            attach_socket(wire)
-            wire.settimeout(first_byte_timeout)
-            if cancelled():
-                yield None
-                return
-            target = url.path + ("?" + url.query if url.query else "")
-            connection.request("POST", target, payload,
-                               {"Content-Type": "application/json", "Accept-Encoding": "identity", **headers})
-            with connection.getresponse() as response:
+
+        @contextmanager
+        def send(request):
+            connection = connection_type(host, port, timeout=2)
+            try:
+                payload = json.dumps(request, ensure_ascii=False).encode()
+                connection.connect()
+                wire = connection.sock
+                attach_socket(wire)
+                wire.settimeout(first_byte_timeout)
+                if cancelled():
+                    yield None
+                    return
+                target = url.path + ("?" + url.query if url.query else "")
+                connection.request("POST", target, payload,
+                                   {"Content-Type": "application/json", "Accept-Encoding": "identity", **headers})
+                with connection.getresponse() as response:
+                    yield response
+            finally:
+                connection.close()
+                attach_socket(None)
+
+        with chat_response(self, body, send) as response:
+            if response is not None:
                 if response.status != 200 or response.getheader("Content-Encoding") not in (None, "identity"):
                     raise StreamError("chat-completions server refused stream")
                 if response.getheader("Content-Type", "").split(";")[0] != "text/event-stream":
                     raise StreamError("chat-completions server must stream events")
-                yield response
-        finally:
-            connection.close()
-            attach_socket(None)
+            yield response
 
 
 def _model_file_names(name: str) -> set[str]:
@@ -180,6 +201,13 @@ class LlamaCppBackend(ModelBackend):
     health_path = "/health"
     capabilities = BackendCapabilities(prompt_cache=True, slots=False)
     uses_gguf_catalog = True
+
+    def chat_payload(self, body):
+        # Gemma can spend the entire token budget on hidden reasoning.
+        if body.get("reasoning_effort") == "none":
+            options = {**(body.get("chat_template_kwargs") or {}), "enable_thinking": False}
+            return {**body, "chat_template_kwargs": options}
+        return body
 
     def answers(self, get):
         return any(200 <= status < 300 for status, _ in get((self.health_path,), 1024))

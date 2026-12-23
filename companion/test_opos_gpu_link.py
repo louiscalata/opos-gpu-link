@@ -1170,7 +1170,8 @@ assert callable(worker.gpu_link_salad.default_judge)
             b'data: {"choices":[{"index":0,"delta":{},"finish_reason":"length"}], "model":"stage-model"}\n',
             b'data: [DONE]\n',
         ]))
-        with patch.object(link.http.client, "HTTPConnection", return_value=success) as factory:
+        with patch.dict(os.environ, {"OPOS_GPU_LINK_REASONING_EFFORT": "none"}), \
+                patch.object(link.http.client, "HTTPConnection", return_value=success) as factory:
             self.assertTrue(link.model_server_preflight(server, "stage-model"))
         factory.assert_called_once_with("127.0.0.1", 9001, timeout=2)
         method, target, payload, headers = success.request_args
@@ -1179,6 +1180,8 @@ assert callable(worker.gpu_link_salad.default_judge)
         body = json.loads(payload)
         self.assertEqual(body["model"], "stage-model")
         self.assertEqual(body["max_tokens"], 1)
+        self.assertEqual(body["reasoning_effort"], "none")
+        self.assertEqual(body.get("chat_template_kwargs"), {"enable_thinking": False})
         self.assertTrue(body["stream"])
         self.assertEqual(body["stream_options"], {"include_usage": True})
         self.assertEqual(success.read_timeouts, [90, 10])
@@ -1217,8 +1220,12 @@ assert callable(worker.gpu_link_salad.default_judge)
             b'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"model":"stage-model"}\n',
             b'data: [DONE]\n',
         ]))
-        with patch.object(link.http.client, "HTTPConnection", return_value=stop):
+        with patch.dict(os.environ, {"OPOS_GPU_LINK_REASONING_EFFORT": "medium"}), \
+                patch.object(link.http.client, "HTTPConnection", return_value=stop):
             self.assertTrue(link.model_server_preflight(server, "stage-model"))
+        body = json.loads(stop.request_args[2])
+        self.assertEqual(body["reasoning_effort"], "medium")
+        self.assertNotIn("chat_template_kwargs", body)
 
         # Reported LM Studio payload; the omitted fields in the report are a valid id here.
         gemma = Connection(Response([
@@ -1228,6 +1235,46 @@ assert callable(worker.gpu_link_salad.default_judge)
         ]))
         with patch.object(link.http.client, "HTTPConnection", return_value=gemma):
             self.assertTrue(link.model_server_preflight(server, "gemma-4-26b"))
+
+    def test_preflight_and_stream_retry_without_rejected_template_options(self):
+        from test_gpu_link_guard_stream import URL, FakeResponse
+
+        def connection(status):
+            conn = Mock()
+            response = FakeResponse([
+                b'data: {"model":"m","choices":[{"index":0,"delta":{"content":"OK"},"finish_reason":"stop"}]}\n',
+                b'data: [DONE]\n',
+            ])
+            response.status = status
+            conn.getresponse.return_value = response
+            return conn
+
+        connections = [connection(status) for status in (400, 200, 422, 200)]
+        with patch.dict(os.environ, {"OPOS_GPU_LINK_REASONING_EFFORT": "none", "OPOS_GPU_LINK_GUARD": "0"}), \
+                patch.object(link.http.client, "HTTPConnection", side_effect=connections):
+            self.assertTrue(link.model_server_preflight(URL, "m"))
+            source = ServerSource({"question": "q", "partial": ""}, URL, "m")
+            self.addCleanup(source.close)
+            source.worker.join(2)
+            self.assertFalse(source.worker.is_alive())
+            self.assertEqual(source.snapshot()[0], b"OK")
+            self.assertFalse(source.snapshot()[-1])
+        for initial, retry in (connections[:2], connections[2:]):
+            body = json.loads(initial.request.call_args.args[2])
+            self.assertEqual(body.pop("chat_template_kwargs"), {"enable_thinking": False})
+            self.assertEqual(json.loads(retry.request.call_args.args[2]), body)
+            initial.close.assert_called_once()
+
+        for backend, effort, options in ((link.LLAMACPP, "default", None), (link.MLX, "none", {"enable_thinking": False})):
+            rejected = connection(400)
+            with self.subTest(backend=backend.name), \
+                    patch.dict(os.environ, {"OPOS_GPU_LINK_REASONING_EFFORT": effort}), \
+                    patch.object(link.http.client, "HTTPConnection", return_value=rejected) as factory:
+                self.assertFalse(link.model_server_preflight(URL, "m", backend=backend))
+                factory.assert_called_once()
+                body = json.loads(rejected.request.call_args.args[2])
+                self.assertNotIn("reasoning_effort", body)
+                self.assertEqual(body.get("chat_template_kwargs"), options)
 
     def test_failed_preflight_retries_before_worker_is_ready(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -2617,6 +2664,8 @@ class FanoutTests(unittest.TestCase):
                 self.assertTrue(all(source.snapshot()[1] for source in sources))
             with lock:
                 self.assertTrue(all(request.get("reasoning_effort") == "none" for request in requests))
+                for request in requests:
+                    self.assertEqual(request.get("chat_template_kwargs"), {"enable_thinking": False})
                 resumed = [request for request in requests if any(
                     message.get("role") == "assistant" for message in request.get("messages", []))]
                 preflights = [request for request in requests if request.get("max_tokens") == 1]
