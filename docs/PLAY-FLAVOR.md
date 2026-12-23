@@ -24,7 +24,7 @@ answers. These are properties of the sideload setup, not protections to carry in
 | Flavor | Artifact and behavior | Source and build rule |
 | --- | --- | --- |
 | `sideload` | The existing debug APK and `adb`/phone-service behavior stay unchanged. | Keep `android/scripts/build-debug-apk.sh`: it builds debug APKs signed with the developer's debug keystore (CI supplies its own temporary debug keystore). Compile shared Java plus `android/app/src/sideload/java`. [build-debug-apk.sh L40-L70](../android/scripts/build-debug-apk.sh#L40-L70) |
-| `play` | A release Android App Bundle with a self-contained computer lane. | Add `android/scripts/build-play-bundle.sh` for shared Java plus `android/app/src/play/java`, `aapt2 --proto-format`, R8 shrinking, and `bundletool`. The release build is not debuggable. Retain the R8 mapping file for Play. Sign the upload bundle with an upload key accessed from the macOS Keychain; Google Play App Signing holds the app signing key. For Linux CI, accept explicit test-signing inputs from an ephemeral keystore generated for that job; inspect its signature and discard it after the job. Never use the upload key for CI test signing. Transform the main manifest, including permissions and the service. [AndroidManifest.xml L2-L11](../android/app/src/main/AndroidManifest.xml#L2-L11), [AndroidManifest.xml L40-L55](../android/app/src/main/AndroidManifest.xml#L40-L55) |
+| `play` | A release Android App Bundle with a self-contained computer lane. | Add `android/scripts/build-play-bundle.sh` for shared Java plus `android/app/src/play/java`, `aapt2 --proto-format`, R8 shrinking, and `bundletool`. The release build is not debuggable. Retain the R8 mapping file for Play. Sign the upload bundle with an upload key accessed from the macOS Keychain; Google Play App Signing holds the app signing key. For Linux CI, accept explicit test-signing inputs from an ephemeral keystore generated for that job; inspect its signature and discard it after the job. Never use the upload key for CI test signing. Transform the main manifest, including permissions and the service. [AndroidManifest.xml L2-L12](../android/app/src/main/AndroidManifest.xml#L2-L12), [AndroidManifest.xml L40-L55](../android/app/src/main/AndroidManifest.xml#L40-L55) |
 
 These repository builds invoke SDK tools directly, not Gradle; the release target is
 `android/scripts/build-play-bundle.sh`, not `bundleRelease`. Keep SDK, version, and manifest values in the two
@@ -51,8 +51,8 @@ answer persistence. Network enrolment requires companion code and its own protoc
 and text messages keep `PROTO = 2` signing. Port `g1`–`g3` work/status routes; Play refuses the phone-model
 `/v1/models/<sha256>` download and Range requests with a signed `model` error. Test that refusal without
 streaming; keep Python model-stream reply vectors for sideload. The Python protocol defines framing and signatures.
-[gpu_link_proto.py L12-L29](../phone-service/src/opos/gpu_link_proto.py#L12-L29),
-[gpu_link_proto.py L31-L44](../phone-service/src/opos/gpu_link_proto.py#L31-L44),
+[gpu_link_proto.py L12-L31](../phone-service/src/opos/gpu_link_proto.py#L12-L31),
+[gpu_link_proto.py L31-L46](../phone-service/src/opos/gpu_link_proto.py#L31-L46),
 [gpu_link_proto.py L57-L59](../phone-service/src/opos/gpu_link_proto.py#L57-L59),
 [gpu_link_proto.py L85-L145](../phone-service/src/opos/gpu_link_proto.py#L85-L145),
 [gpu_link_proto.py L242-L272](../phone-service/src/opos/gpu_link_proto.py#L242-L272),
@@ -186,9 +186,9 @@ Encrypt HMAC keys, pairing records, questions, and answers at rest with Android-
 companion keys and pins with an OS credential-store-backed encrypted record and fail closed if unavailable.
 Preserve `allowBackup=false` and the existing D2D extraction exclusions. Gate key generation, TLS handshake,
 same certificate after restart, and locked handshake on physical minSdk 29 and the highest supported Android API level.
-[AndroidManifest.xml L12-L21](../android/app/src/main/AndroidManifest.xml#L12-L21),
+[AndroidManifest.xml L12-L25](../android/app/src/main/AndroidManifest.xml#L12-L25),
 [data_extraction_rules.xml L1-L17](../android/app/src/main/res/xml/data_extraction_rules.xml#L1-L17),
-[build.gradle L10-L18](../android/app/build.gradle#L10-L18).
+[build.gradle L10-L20](../android/app/build.gradle#L10-L20).
 
 ### Owner-opened pairing
 
@@ -380,7 +380,7 @@ its matching pin record. For a selected saved phone, a different certificate aft
 data clear, or Keystore key loss is a mismatch: the companion refuses the changed pin, asks the owner to Forget and pair again, and
 never silently re-pins. DNS-SD names, instance IDs, and addresses remain hints. The sideload store is keyed by
 `adb` serial and stores only the key. [KeyStore L481-L526](../companion/opos_gpu_link.py#L481-L526),
-[MainActivity.java L11658-L11737](../android/app/src/main/java/os/opos/launcher/MainActivity.java#L11658-L11737).
+[MainActivity.java L11660-L11739](../android/app/src/main/java/os/opos/launcher/MainActivity.java#L11660-L11739).
 
 A middle machine must commit its phone-side input before seeing `Np`; under fresh independent inputs, an
 undetected match is about one in a million **per challenge**, the mathematical bound of a six-digit code, not
@@ -494,7 +494,7 @@ separate Play Console declaration rather than assuming it. Verify
 [Android local-network guidance](https://developer.android.com/privacy-and-security/local-network-permission)
 and applicable Console requirements; test permission denial, revocation, discovery, and listener acceptance
 on the target build. Local source establishes the configured SDK and manifest, not external policy.
-[build.gradle L10-L18](../android/app/build.gradle#L10-L18),
+[build.gradle L10-L20](../android/app/build.gradle#L10-L20),
 [AndroidManifest.xml L6](../android/app/src/main/AndroidManifest.xml#L6).
 
 The Play transform removes the `127.0.0.1` cleartext `domain-config` from `network_security_config.xml`.
@@ -601,7 +601,7 @@ existing two-phone claim covers simulation only. [README.md L112](../README.md#L
 Each row is a required pass criterion; all are **NOT RUN**. In the table, “highest supported” means the
 greatest publicly released Android API level supported by the Play build; include it in the physical
 qualification fleet and record its API level and OS build. Test on physical API 29, Android 14, and that level;
-the supported companion systems are macOS, Windows, and Linux. [build.gradle L10-L18](../android/app/build.gradle#L10-L18),
+the supported companion systems are macOS, Windows, and Linux. [build.gradle L10-L20](../android/app/build.gradle#L10-L20),
 [README.md L82](../README.md#L82).
 
 | Device / OS combination | Pass criterion | Status |
