@@ -21,6 +21,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+from gpu_link_backend import LLAMACPP
 from gpu_link_guard import garble_reason as _garble_reason
 
 HERE = Path(__file__).resolve().parent
@@ -151,17 +152,13 @@ def request_answer(url: str, model: str, prompt: dict[str, Any], system_prompt: 
     messages.append({"role": "user", "content": prompt["text"]})
     body = {"model": model, "messages": messages, "max_tokens": prompt["max_tokens"],
             "temperature": 0.2, "stream": False}
-    # Same as the lanes: no hidden thinking (a thinking model such as Gemma 4 otherwise spends the whole small
-    # token budget on reasoning_content and returns an empty answer; found in the first MacBook validator run).
     effort = os.environ.get("OPOS_GPU_LINK_REASONING_EFFORT", "none").strip()
     if effort and effort != "default":
         body["reasoning_effort"] = effort
-        if effort == "none":
-            body["chat_template_kwargs"] = {"enable_thinking": False}
     headers = {"Content-Type": "application/json"}
     if key:
         headers["Authorization"] = "Bearer " + key
-    request = Request(url, json.dumps(body).encode("utf-8"), headers, method="POST")
+    request = Request(url, json.dumps(LLAMACPP.chat_payload(body)).encode("utf-8"), headers, method="POST")
     start = time.monotonic()
     try:
         # Local and explicitly selected remote servers are contacted directly, never through an ambient proxy.

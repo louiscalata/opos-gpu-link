@@ -633,7 +633,7 @@ class FairModelQueueTest(unittest.TestCase):
     def test_capped_stream_continues_the_same_answer(self):
         fake = FakeHTTP(lambda _body, index: [event("First part. ", finish="length"), b"data: [DONE]\n"]
                         if index == 0 else [event("Last part.", finish="stop"), b"data: [DONE]\n"])
-        with patch.dict(os.environ, {"OPOS_GPU_LINK_GUARD": "0"}), \
+        with patch.dict(os.environ, {"OPOS_GPU_LINK_GUARD": "0", "OPOS_GPU_LINK_REASONING_EFFORT": "none"}), \
                 patch.object(worker.http.client, "HTTPConnection", fake):
             source = worker.ServerSource({"question": "A question", "partial": ""},
                                          "http://127.0.0.1:38101/v1/chat/completions", "model",
@@ -644,6 +644,8 @@ class FairModelQueueTest(unittest.TestCase):
                 self.assertEqual(source.snapshot()[0], b"First part. Last part.")
                 self.assertEqual(len(fake.requests), 2)
                 self.assertTrue(all(1 <= body["max_tokens"] <= 128 for body in fake.requests))
+                for body in fake.requests:
+                    self.assertEqual(body.get("chat_template_kwargs"), {"enable_thinking": False})
                 self.assertEqual(fake.requests[1]["messages"][-1],
                                  {"role": "assistant", "content": "First part. "})
             finally:
