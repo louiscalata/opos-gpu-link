@@ -3,6 +3,7 @@ package os.opos.launcher;
 /** Host-side checks for the parser's visible text and style ranges. */
 public final class AnswerMarkdownParserTest {
     public static void main(String[] args) {
+        codeSpansThatEndInABackslash();
         completedAnswers();
         unclosedListLeadBold();
         AnswerMarkdownParser.Result mixed = AnswerMarkdownParser.parse(
@@ -517,5 +518,11 @@ public final class AnswerMarkdownParserTest {
         if (!expected.equals(actual)) {
             throw new AssertionError("Expected " + expected + " but got " + actual);
         }
+    }
+
+    private static void codeSpansThatEndInABackslash() {
+        equal("C:\\", AnswerMarkdownParser.parse("`C:\\`", true, false).text);
+        equal("\\ and x", AnswerMarkdownParser.parse("`\\` and `x`", true, false).text);
+        equal("\\", AnswerMarkdownParser.parse("**`\\`**", true, false).text);
     }
 }
