@@ -11,12 +11,17 @@ def markdown_anchors(source):
     previous = ""
     for line in source.splitlines():
         if marker := re.match(r"^ {0,3}(`{3,}|~{3,})", line):
+            rest = line[marker.end():]
             if not fence:
-                fence = marker[1]
-            elif marker[1].startswith(fence) and not line[marker.end():].strip():
-                fence = ""
-            previous = ""
-            continue
+                if marker[1][0] == "~" or "`" not in rest:
+                    fence = marker[1]
+                    previous = ""
+                    continue
+            else:
+                if marker[1].startswith(fence) and not rest.strip():
+                    fence = ""
+                previous = ""
+                continue
         if fence:
             continue
         heading = re.match(r"^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)

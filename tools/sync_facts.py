@@ -96,23 +96,27 @@ def check_security(root, state):
     other = SECURITY_COPY["enabled" if state == "disabled" else "disabled"]
     for target in SECURITY_REPORTING_SURFACES:
         surface = (root / target).read_text(encoding="utf-8")
-        visible = re.sub(r"<[^>]+>|\[([^\]]+)\]\([^)]+\)",
-                         lambda match: match[1] or "", surface)
+        if target == STUDIO.as_posix():
+            surface = surface.partition("\n---\n")[0]
+        visible = " ".join(re.sub(r"<[^>]+>|\[([^\]]+)\]\([^)]+\)",
+                                  lambda match: match[1] or "", surface).split())
         if expected not in visible or other.split(".")[0] in visible:
             yield f"{target}: reporting instructions must match security_status={state}"
         if target != STUDIO.as_posix() and (ADVISORY_FORM in surface) != (state == "enabled"):
             yield f"{target}: advisory form link must match security_status={state}"
     for target in SECURITY_POLICY_SURFACES:
         surface = (root / target).read_text(encoding="utf-8")
-        if not re.search(r"\]\(SECURITY\.md\) for vulnerability reporting\.", surface):
+        normalized = " ".join(surface.split())
+        if not re.search(r"\]\(SECURITY\.md\) for vulnerability reporting\.", normalized):
             yield f"{target}: direct vulnerability reports to the security policy"
-        if state == "disabled" and (ADVISORY_FORM in surface or "Report vulnerabilities privately" in surface):
+        if state == "disabled" and (ADVISORY_FORM in surface or "Report vulnerabilities privately" in normalized):
             yield f"{target}: private reporting is disabled"
     # The new-issue page shows this contact link even when the policy pages already match.
     contact = (root / ISSUE_CONTACT).read_text(encoding="utf-8")
+    contact_text = " ".join(contact.split())
     contact_url = ADVISORY_FORM if state == "enabled" else PUBLIC_ISSUE
     stale_url = PUBLIC_ISSUE if state == "enabled" else ADVISORY_FORM
-    if expected not in contact or other.split(".")[0] in contact:
+    if expected not in contact_text or other.split(".")[0] in contact_text:
         yield f"{ISSUE_CONTACT}: reporting instructions must match security_status={state}"
     if contact_url not in contact or stale_url in contact:
         yield f"{ISSUE_CONTACT}: contact link must match security_status={state}"
@@ -164,7 +168,7 @@ def check(root, facts, release, studio, *, forbidden=None):
                 fields = {**values, "value": values[key]}
                 pattern = render(rule, {name: re.escape(value) for name, value in fields.items()})
                 surface = texts[path]
-                if target == STUDIO.as_posix():
+                if path == root / STUDIO:
                     surface = surface.partition("\n---\n")[0]
                 if path.suffix == ".html":
                     surface = re.sub(r'<span class="keep-together">([^<]+)</span>', r"\1", surface)
@@ -172,7 +176,10 @@ def check(root, facts, release, studio, *, forbidden=None):
                     errors.append(f"{name}: "
                                   f"{key} expected {render(rule, fields)!r} ({fact['source']})")
 
-    if texts.get(root / STUDIO) != studio:
+    studio_path = root / STUDIO
+    if studio_path not in texts and studio_path.is_file():
+        texts[studio_path] = studio_path.read_text(encoding="utf-8")
+    if texts.get(studio_path) != studio:
         errors.append(f"{STUDIO}: differs from generated copy; run render-studio")
     errors.extend(check_visuals(root))
     errors.extend(check_diagram_labels(root))
