@@ -131,6 +131,31 @@ def phone_folder(root: Path, system: str) -> Path:
     return src
 
 
+def pinned_to(src: Path, system: str):
+    """Pin the fixture's platform-tools zip, as the released one is pinned."""
+    archive = src / "runtime" / f"platform-tools-{s.OS_TAG[system]}.zip"
+    pin = {"sha256": hashlib.sha256(archive.read_bytes()).hexdigest()}
+    return mock.patch.dict(s.pins.PLATFORM_TOOLS, {s.OS_TAG[system]: pin})
+
+
+class PlatformToolsPin(unittest.TestCase):
+    def test_a_zip_that_does_not_match_the_pin_is_not_unpacked(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = phone_folder(Path(d), "Linux")
+            target = Path(d) / "unpacked"
+            with self.assertRaises(RuntimeError):
+                s.extract_platform_tools(src / "runtime" / "platform-tools-linux.zip", target, "Linux")
+            self.assertFalse(target.exists())
+
+    def test_a_pinned_zip_is_unpacked(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = phone_folder(Path(d), "Linux")
+            target = Path(d) / "unpacked"
+            with pinned_to(src, "Linux"):
+                s.extract_platform_tools(src / "runtime" / "platform-tools-linux.zip", target, "Linux")
+            self.assertEqual((target / "platform-tools" / "adb").read_bytes(), b"adb")
+
+
 class WindowsStartupEntry(unittest.TestCase):
     def test_empty_appdata_falls_back_to_the_home_folder(self):
         home = Path("/h")
@@ -198,7 +223,7 @@ class AutostartFailure(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             src = phone_folder(root, "Linux")
-            with mock.patch("platform.system", return_value="Linux"), \
+            with pinned_to(src, "Linux"), mock.patch("platform.system", return_value="Linux"), \
                     mock.patch.object(s.Path, "home", return_value=root / "home"), \
                     mock.patch.object(s, "install_autostart", return_value=autostart), \
                     mock.patch("builtins.print") as shown:
@@ -222,7 +247,7 @@ class Foreground(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             src = phone_folder(root, system)
-            with mock.patch("platform.system", return_value=system), \
+            with pinned_to(src, system), mock.patch("platform.system", return_value=system), \
                     mock.patch.object(s.Path, "home", return_value=root / "home"), \
                     mock.patch.dict(os.environ, {"APPDATA": str(root / "appdata")}), \
                     mock.patch.object(s.subprocess, "Popen"), \
