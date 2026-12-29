@@ -1434,13 +1434,19 @@ def find_llama_server(runtime_dir: Path, which=None, gpu=None, system=None, mach
 def library_dirs(binary: Path, extra_roots=()):
     """Every directory next to/under the runtime that holds shared libraries."""
     dirs = []
-    roots = [binary.parent, binary.parent.parent, *extra_roots]
+    roots = [binary.parent]
+    if not _RUNTIME_DIR.match(binary.parent.name):
+        roots.append(binary.parent.parent)
+    roots.extend(extra_roots)
     for root in roots:
         root = Path(root)
         if not root.is_dir():
             continue
         for candidate in [root, *[p for p in root.iterdir() if p.is_dir()]]:
             if candidate.name.startswith(".unpack-"):
+                continue
+            # Another downloaded runtime's libraries must not leak into this one.
+            if _RUNTIME_DIR.match(candidate.name) and candidate not in (binary.parent, *binary.parents):
                 continue
             try:
                 names = os.listdir(candidate)
@@ -1666,12 +1672,15 @@ def ensure_llama_server(runtime_dir: Path, gpu, system=None, machine=None, allow
         binary = ensure_noavx_vulkan(runtime_dir, allow_download)
         if binary is not None:
             return binary
-    binary = find_llama_server(runtime_dir, gpu=gpu, system=system, machine=machine)
+    binary = find_llama_server(runtime_dir, which=lambda _: None, gpu=gpu, system=system, machine=machine)
     if binary is not None:
         return binary
     bundled = ensure_bundled_llama_archives(runtime_dir, gpu, system, machine)
     if bundled is not None:
         return bundled
+    binary = find_llama_server(runtime_dir, gpu=gpu, system=system, machine=machine)
+    if binary is not None:
+        return binary
     names = llama_archive_names(system, machine, gpu)
     # Archives already beside the runtime (copied from the phone's OPOS-GPU-Link folder) need no download;
     # download() checks each one against its pin.
@@ -2042,7 +2051,7 @@ def verify_gpu(server: LaunchedServer, gpu, runner=subprocess.run, devices=None,
     else:
         evidence.append("no GPU model buffer in the log")
     on_gpu = gpu_buffer
-    if gpu["vendor"] == "NVIDIA" and gpu.get("backend") != "cpu":
+    if gpu["vendor"] == "NVIDIA" and gpu.get("backend") == "cuda":
         used = nvidia_pid_memory(server.process.pid, runner)
         if used is not None:
             evidence.append(f"nvidia-smi: {used} MiB for this server")
@@ -2052,7 +2061,7 @@ def verify_gpu(server: LaunchedServer, gpu, runner=subprocess.run, devices=None,
             if now is not None:
                 rise = now - used_before
                 evidence.append(f"nvidia-smi: total VRAM rose {rise} MiB after loading (per-process VRAM not reported)")
-                on_gpu = rise > 256
+                on_gpu = on_gpu and rise > 256
     elif gpu.get("backend") == "vulkan" and used_before is not None:
         now = vram_used_mb(gpu, runner)
         if now is not None:
@@ -2296,7 +2305,11 @@ def ensure_adb(runtime_dir: Path, explicit=None, allow_download=True, system=Non
         if selected.is_file():
             return selected
         raise _adb_missing_error(explicit)
-    for path in adb_candidates():
+    candidates = list(adb_candidates())
+    custom_adb = Path(runtime_dir) / "platform-tools" / _exe("adb", system)
+    if custom_adb not in candidates:
+        candidates.insert(-1, custom_adb)
+    for path in candidates:
         if path.is_file():
             if RESOURCES in path.parents:
                 ensure_exec(path)
@@ -2317,7 +2330,7 @@ def ensure_adb(runtime_dir: Path, explicit=None, allow_download=True, system=Non
     extract(archive, runtime_dir)
     archive.unlink(missing_ok=True)
     _sidecar(archive).unlink(missing_ok=True)
-    adb = runtime_dir / "platform-tools" / _exe("adb")
+    adb = runtime_dir / "platform-tools" / _exe("adb", system)
     if not adb.is_file():
         raise RuntimeError("platform-tools download did not contain adb")
     return prefer_running_adb_server(adb, runner=runner, system=system)
@@ -2592,10 +2605,12 @@ def plan(args, runner=subprocess.run):
     if not args.own_server:
         result["existing"] = find_existing_servers(args.strict_ports, runner)
     if result["existing"] and not args.own_server:
-        backend = result["existing"][0]
-        result["runtime"] = {"type": "existing", "url": backend["url"], "kind": backend["kind"]}
-        result["model"] = {"id": choose_server_model(backend, gpu["budget_mb"])}
-        return result
+        for backend in result["existing"]:
+            model_id = choose_server_model(backend, gpu["budget_mb"])
+            if model_id and served_model_label(model_id):
+                result["runtime"] = {"type": "existing", "url": backend["url"], "kind": backend["kind"]}
+                result["model"] = {"id": model_id}
+                return result
     binary = find_llama_server(args.runtime_dir, gpu=gpu)
     result["runtime"] = {"type": "llama-server", "binary": str(binary) if binary else None,
                          "download": binary is None,
@@ -3420,6 +3435,7 @@ def start_runtime(args, info, runner=subprocess.run):
                                          rt.key_file, alias, profile=profile, device=device)
             rt.servers.append(server)
             healthy = wait_healthy(server)
+            fell_back_cpu = False
             if not healthy and index == 0 and gpu["backend"] != "cpu":
                 # Usually the GPU's memory is taken by another program. Answer on the CPU rather than not at all.
                 say(f"{gpu['name']} could not load {label} (GPU memory busy?); using the CPU for it instead.")
@@ -3431,6 +3447,7 @@ def start_runtime(args, info, runner=subprocess.run):
                                              rt.key_file, alias, profile=profile)
                 rt.servers.append(server)
                 healthy = wait_healthy(server)
+                fell_back_cpu = True
             if not healthy:
                 if index == 0:
                     raise RuntimeError(f"llama-server did not become ready; see {server.log_path}")
@@ -3438,13 +3455,16 @@ def start_runtime(args, info, runner=subprocess.run):
                 server.stop(quiet=True)
                 rt.servers.pop()
                 continue
-            on_gpu, evidence = verify_gpu(server, gpu, runner, devices, used_before=used_before)
+            if fell_back_cpu:
+                on_gpu, evidence = False, [f"{gpu['name']} could not load {label}; running on CPU instead"]
+            else:
+                on_gpu, evidence = verify_gpu(server, gpu, runner, devices, used_before=used_before)
             if devices and index == 0:
                 evidence.insert(0, "devices: " + "; ".join(devices))
             if index == 0:
                 rt.on_gpu, rt.evidence = on_gpu, evidence
             gpu_output_bad = False
-            if on_gpu and gpu["backend"] != "cpu":
+            if on_gpu and gpu["backend"] != "cpu" and not fell_back_cpu:
                 good, why = check_lane_output(port, rt.key, alias)
                 if not good:
                     gpu_output_bad = True
@@ -3471,6 +3491,8 @@ def start_runtime(args, info, runner=subprocess.run):
                 say(f"{label} is ready on the GPU.")
             elif gpu_output_bad:
                 say(f"{label} is on the CPU (the GPU backend returned blank text).")
+            elif fell_back_cpu:
+                say(f"{label} is on the CPU.")
             elif gpu["backend"] != "cpu":
                 banner([f"RUNNING ON CPU - the GPU is NOT being used for {label}.", *evidence,
                         f"Log: {server.log_path}"])

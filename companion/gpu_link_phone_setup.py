@@ -143,7 +143,11 @@ def mac_plist(cmd, dest: Path) -> bytes:
     return plistlib.dumps({
         "Label": MAC_LABEL, "ProgramArguments": cmd, "RunAtLoad": True,
         "KeepAlive": {"SuccessfulExit": False}, "ProcessType": "Interactive",
+        # Keep owned llama-server processes in this job so launchd can stop them
+        # after a crash (see gpu_link_autosetup.server_session_options).
+        "ExitTimeOut": 30,
         "EnvironmentVariables": {"PYTHONUNBUFFERED": "1",
+                                 "OPOS_GPU_LINK_JOB_GROUP": "1",
                                  "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"},
         "StandardOutPath": str(dest / "logs" / "companion.log"),
         "StandardErrorPath": str(dest / "logs" / "companion.log"),
