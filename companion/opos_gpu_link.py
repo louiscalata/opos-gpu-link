@@ -941,9 +941,11 @@ def model_server_preflight(url: str, model: str, cancelled=lambda: False,
                     return False
             return None if retry_on_timeout and not cancelled() and (
                 timed_out.is_set() or time.monotonic() >= deadline[0]) else False
-    except (OSError, ValueError, http.client.HTTPException, TypeError, AttributeError):
+    except (OSError, ValueError, http.client.HTTPException, TypeError, AttributeError) as error:
         return None if retry_on_timeout and not cancelled() and (
-            timed_out.is_set() or deadline is not None and time.monotonic() >= deadline[0]) else False
+            timed_out.is_set()
+            or deadline is not None and (isinstance(error, TimeoutError) or time.monotonic() >= deadline[0])
+        ) else False
 
 
 class LazyServerSource:
@@ -1140,6 +1142,8 @@ class RuntimeSource:
                     status = self.runtime.record_failure(self.lane_id, self.job, "model_start")
                     if status == "fallback_failed":
                         self.code = "fallback_failed"
+                    elif status == "server_failed":
+                        self.code = "model_start"
                     elif status in {"swapping", "start_deferred", "restarting"}:
                         return self.job["partial"].encode(), False, "stop", None, False
                 return self.job["partial"].encode(), True, "stop", None, True
@@ -1153,6 +1157,8 @@ class RuntimeSource:
             except (OSError, ValueError, TypeError, ToolError):
                 self.source = FailedSource(self.job)
                 self.source.error_code = "model_start"
+            self.recorded = self.defer_resolution = False
+            self.code = None
             self.crash_version = self.runtime.crashes.get(self.lane_id, 0)
         snapshot = self.source.snapshot()
         if self.recorded and self.defer_resolution and self.lane_id in self.runtime.pending:
@@ -1584,6 +1590,7 @@ class Companion:
 
     def wait_for_phone_allow(self, pc: PC, deadline: float) -> bool:
         """Wait until the phone approves; one check after the deadline settles a late approval."""
+        self.detached_polls_at_final_check = None
         code = proto.code(pc.label, pc.key)
 
         def check_phone(final: bool, active: Callable[[], bool]) -> bool:

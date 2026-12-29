@@ -530,6 +530,7 @@ class ServerSource:
         self.data = job["partial"].encode()
         self.partial_bytes = len(self.data)
         self.done, self.finish, self.tokens, self.error = False, "stop", None, False
+        self.prior_tokens, self.turn_tokens = 0, None
         self.error_code = "server"
         self.guard_enabled = os.environ.get("OPOS_GPU_LINK_GUARD", "1") != "0"
         self.retry_budget = retry_budget if retry_budget is not None else GuardRetryBudget()
@@ -554,10 +555,10 @@ class ServerSource:
     def _event(self, value):
         if "model" in value and value["model"] != self.model:
             raise ToolError("wrong model in server stream")
-        choices = value.get("choices", [])
+        choices = value.get("choices") or []
         if choices:
             choice = choices[0]
-            piece = choice.get("delta", {}).get("content") or ""
+            piece = (choice.get("delta") or {}).get("content") or ""
             if not isinstance(piece, str):
                 raise ToolError("invalid server stream")
             with self.lock:
@@ -585,7 +586,9 @@ class ServerSource:
         tokens = usage.get("completion_tokens")
         if type(tokens) is int and 0 <= tokens <= proto.MAX_WHOLE:
             with self.lock:
-                self.tokens = tokens
+                self.turn_tokens = tokens
+                if self.prior_tokens is not None:
+                    self.tokens = min(proto.MAX_WHOLE, self.prior_tokens + tokens)
         return False
 
     def _read(self, response):
@@ -619,10 +622,10 @@ class ServerSource:
             value = json.loads(data)
             if self._event(value):
                 return
-            ended = ended or any(c.get("finish_reason") for c in value.get("choices", []))
+            ended = ended or any(c.get("finish_reason") for c in (value.get("choices") or []))
             if self.scheduler is not None and not ended:
-                streamed_chars += sum(len(c.get("delta", {}).get("content") or "")
-                                      for c in value.get("choices", []))
+                streamed_chars += sum(len((c.get("delta") or {}).get("content") or "")
+                                      for c in (value.get("choices") or []))
                 if not streamed_chars:
                     continue
                 now = time.monotonic()
@@ -638,6 +641,12 @@ class ServerSource:
         def attach_socket(wire):
             with self.lock:
                 self.sock = wire
+                stopped = self.stop.is_set()
+            if stopped and wire is not None:
+                try:
+                    wire.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
 
         prompt = self.job.get("notebook_context") or self.job["question"]
         messages = default_system_message([{"role": "user", "content": prompt}])
@@ -680,11 +689,12 @@ class ServerSource:
                 self.guard = GuardState(initial_text=self.data.decode(), max_bytes=proto.MAX_ANSWER_BYTES,
                                         salad=self._new_salad()) if self.guard_enabled else None
                 self.generated_bytes = len(self.data)
+                self.prior_tokens, self.turn_tokens = 0, None
             while not self.stop.is_set():
                 with self.lock:
                     prefix = self.guard.text if self.guard is not None else self.data.decode()
                     self.attempt_reason = None
-                    self.tokens, self.finish = None, "stop"
+                    self.tokens, self.turn_tokens, self.finish = None, None, "stop"
                 ticket = self.scheduler.acquire(self.phone, self.stop) if self.scheduler is not None else None
                 if self.scheduler is not None and ticket is None:
                     return
@@ -718,6 +728,11 @@ class ServerSource:
                             with self.lock:
                                 self.error = True
                             return
+                        with self.lock:
+                            if self.prior_tokens is not None and self.turn_tokens is not None:
+                                self.prior_tokens = min(proto.MAX_WHOLE, self.prior_tokens + self.turn_tokens)
+                            else:
+                                self.prior_tokens = None
                         turns += 1
                         continue
                     return
@@ -729,6 +744,7 @@ class ServerSource:
                 self.seed, self.safer_sampling = seed, True
                 turns, empty_turns = 0, 0
                 with self.lock:
+                    self.prior_tokens, self.turn_tokens, self.tokens = 0, None, None
                     self.guard = GuardState(initial_text=self.data.decode(), max_bytes=proto.MAX_ANSWER_BYTES,
                                             salad=self._new_salad()) if self.guard_enabled else None
                     self.generated_bytes = len(self.data)

@@ -125,9 +125,10 @@ def check_answer(prompt: dict[str, Any], text: str, finish_reason: str | None = 
 def completion_url(server: str) -> str:
     try:
         u = urlsplit(server)
-        port = u.port or (443 if u.scheme == "https" else 80)
-        if (u.scheme not in ("http", "https") or not u.hostname or u.username or u.password
-                or u.query or u.fragment or port in FORBIDDEN_PORTS):
+        port = u.port if u.port is not None else (443 if u.scheme == "https" else 80)
+        if (u.scheme not in ("http", "https") or not u.hostname or u.username is not None
+                or u.password is not None or u.query or u.fragment
+                or not 1 <= port <= 65535 or port in FORBIDDEN_PORTS):
             raise ValueError
         path = u.path.rstrip("/")
         if not path:
@@ -174,9 +175,12 @@ def request_answer(url: str, model: str, prompt: dict[str, Any], system_prompt: 
         if not isinstance(choice, dict) or not isinstance(choice.get("message"), dict):
             raise TypeError
         answer = choice["message"]["content"]
+        reasoning = str(choice["message"].get("reasoning_content") or "").strip()
+        if answer is None and reasoning:
+            answer = ""
         if not isinstance(answer, str):
             raise TypeError
-        reasoning_only = not answer.strip() and bool(str(choice["message"].get("reasoning_content") or "").strip())
+        reasoning_only = not answer.strip() and bool(reasoning)
         usage = data.get("usage") or {}
         if not isinstance(usage, dict):
             raise TypeError
@@ -294,7 +298,10 @@ def _safe(value: Any, key: str | None = None) -> Any:
     """Do not persist credentials echoed back by an endpoint; keep terminal output inert."""
     if isinstance(value, str):
         value = value.replace(key, "[REDACTED]") if key else value
-        return "".join(ch if ch in "\n\t" or (ord(ch) >= 32 and ord(ch) != 127) else "?" for ch in value)
+        return "".join(
+            ch if ch in "\n\t" or (ord(ch) >= 32 and not 0x7F <= ord(ch) <= 0x9F and not 0xD800 <= ord(ch) <= 0xDFFF) else "?"
+            for ch in value
+        )
     if isinstance(value, list):
         return [_safe(item, key) for item in value]
     if isinstance(value, dict):
