@@ -114,6 +114,22 @@ class CompleteSentences(unittest.TestCase):
         self.assertEqual(ai_answers.complete_sentences(""), "")
 
 
+class SentenceEndsAfterDigits(unittest.TestCase):
+    def test_a_one_digit_answer_on_its_own_line_is_kept(self):
+        self.assertEqual(ai_answers.complete_sentences("What is 1 + 1?\n2."), "What is 1 + 1?\n2.")
+
+    def test_a_cut_off_list_item_is_still_trimmed(self):
+        for text in ("First sentence.\n2. incomplete", "First sentence. 2. incomplete"):
+            with self.subTest(text=text):
+                self.assertEqual(ai_answers.complete_sentences(text), "First sentence.")
+
+    def test_a_question_or_exclamation_after_a_digit_ends_a_sentence(self):
+        for end in ("Is the count 5?", "Pick 3!"):
+            with self.subTest(end=end):
+                kept = "First sentence is complete. " + end
+                self.assertEqual(ai_answers.complete_sentences(kept + " Hanging"), kept)
+
+
 class LengthCapDisplay(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

@@ -1660,5 +1660,60 @@ class DrainTests(unittest.TestCase):
             self.assertEqual(handler.request.shutdown.call_args_list, [call(socket.SHUT_WR), call(socket.SHUT_RD)])
 
 
+class LaneEndings(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(dir=Path(__file__).parent)
+        self.addCleanup(temp.cleanup)
+        self.store = Store(Path(temp.name))
+        self.answers = AnswerStore(self.store)
+        self.clock = Clock()
+        self.link = LinkService(self.answers, store=self.store, clock=self.clock, app_control_required=False)
+        self.addCleanup(self.link.close)
+        self.link._pc = ("computer", b"\x01" * 32)
+
+    def leased(self, pane="gpu", number=2, **begin):
+        asked = self.answers.ask(pane, "question")
+        self.answers.begin(asked["id"], **begin)
+        lease = {"id": bytes([number]) * 16, "answer": asked["id"], "sent": 0.0, "failed": False,
+                 "misses": 0, "model": "model"}
+        if pane == "gpu":
+            self.link._lease = lease
+        else:
+            self.link._extra_leases[pane] = lease
+        return lease
+
+    def test_text_for_an_evicted_answer_ends_the_lease(self):
+        lease = self.leased()
+        self.answers.cancel(lease["answer"])
+        with patch.object(self.answers, "get", return_value=None):
+            reply = self.link._text(lease["id"], proto.dumps(
+                {"offset": 0, "text": "hi", "done": False, "finish": None}))
+        self.assertEqual(reply.status, 404)
+        self.assertIsNone(self.link._lease)
+
+    def test_close_pauses_the_other_lanes_when_one_cannot_be_paused(self):
+        first = self.leased()
+        second = self.leased("g1", number=3, extra_model_id="extra")
+        pause = self.answers.pause
+
+        def fail_first(ident):
+            if ident == first["answer"]:
+                raise OSError("unwritable")
+            return pause(ident)
+
+        with patch.object(self.answers, "pause", side_effect=fail_first):
+            self.link.close()
+        self.assertEqual(self.answers.get(second["answer"])["state"], "paused")
+
+    def test_the_last_speed_is_kept_when_an_answer_ends_in_error(self):
+        status = {"state": "busy", "copied": None, "total": None, "gpu": None, "error": None}
+        lease = self.leased()
+        self.link._record_status({**status, "lease": lease["id"], "tokens": 10, "tps": 20.0})
+        self.link._record_status({**status, "lease": lease["id"], "state": "error",
+                                  "error": "oom", "tokens": 15, "tps": 22.0})
+        saved = self.answers.get(lease["answer"])
+        self.assertEqual((saved["state"], saved["tokens"], saved["tps"]), ("failed", 15, 22.0))
+
+
 if __name__ == "__main__":
     unittest.main()
