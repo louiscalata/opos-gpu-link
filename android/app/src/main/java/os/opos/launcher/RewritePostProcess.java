@@ -57,7 +57,7 @@ final class RewritePostProcess {
     private static final Pattern TRIGGER =
             Pattern.compile("^(here is|here's|here are|sure|certainly|of course|okay|ok)\\b");
     private static final Pattern DIGIT = Pattern.compile("\\p{Nd}");
-    private static final Pattern NON_WORD = Pattern.compile("[^a-z']+");
+    private static final Pattern NON_WORD = Pattern.compile("[^\\p{L}']+");
     private static final Pattern FENCE_TAG = Pattern.compile("[A-Za-z0-9_+.#-]*");
     private static final Set<String> FILLER = new HashSet<>(Arrays.asList(
             "here", "here's", "is", "are", "it", "sure", "certainly", "of", "course",
@@ -139,7 +139,7 @@ final class RewritePostProcess {
                 || text.length() >= MAX_PREAMBLE_LENGTH
                 || DIGIT.matcher(text).find()
                 || !TRIGGER.matcher(text).find()
-                || (sourceChunk != null && sourceChunk.toLowerCase(Locale.ROOT)
+                || (sourceChunk != null && sourceChunk.replace('’', '\'').toLowerCase(Locale.ROOT)
                         .contains(text))) {
             return false;
         }

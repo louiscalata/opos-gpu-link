@@ -5,6 +5,7 @@ import java.util.List;
 
 public final class RewriteModelTest {
     public static void main(String[] args) throws Exception {
+        headingsCarriedBetweenParts();
         requestBuilding();
         chunking();
         parsingAndPostProcessing();
@@ -134,5 +135,23 @@ public final class RewriteModelTest {
     private static void equal(Object expected, Object actual) {
         if (expected == null ? actual != null : !expected.equals(actual))
             throw new AssertionError("expected " + expected + ", got " + actual);
+    }
+
+    private static void headingsCarriedBetweenParts() throws Exception {
+        int[] calls = {0};
+        String longHeading = RewriteModel.rewrite("a".repeat(4400), RewriteRequest.Mode.TIDY,
+                RewriteRequest.Shape.STRUCTURED,
+                request -> ++calls[0] == 1 ? "## " + "h".repeat(400) + "\n- part one" : "- part two");
+        equal(2, calls[0]);
+        contains(longHeading, "- part two");
+
+        java.util.List<String> requests = new java.util.ArrayList<>();
+        RewriteModel.rewrite("a".repeat(5000), RewriteRequest.Mode.TIDY, RewriteRequest.Shape.STRUCTURED,
+                request -> {
+                    requests.add(request);
+                    return requests.size() == 1 ? "## Architecture\n- one" : "- next";
+                });
+        equal(3, requests.size());
+        contains(requests.get(2), "Continue this section under the heading: Architecture");
     }
 }

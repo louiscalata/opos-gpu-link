@@ -4,6 +4,7 @@ import java.util.Locale;
 
 final class RewritePostProcessTest {
     public static void main(String[] args) {
+        linesFromTheNoteAreKept();
         whitespace();
         fences();
         sourceChecks();
@@ -147,5 +148,14 @@ final class RewritePostProcessTest {
 
     private static String quote(String text) {
         return text == null ? "null" : "\"" + text.replace("\r", "\\r").replace("\n", "\\n") + "\"";
+    }
+
+    private static void linesFromTheNoteAreKept() {
+        for (String line : new String[]{"OK 日本語", "Here is the summary — 重要事項"}) {
+            String kept = line + "\n次の行";
+            if (!kept.equals(RewritePostProcess.clean(kept, "別の内容"))) throw new AssertionError(line);
+        }
+        String note = "Here’s the summary:\nItem 1";
+        if (!note.equals(RewritePostProcess.clean(note, note))) throw new AssertionError("apostrophe");
     }
 }

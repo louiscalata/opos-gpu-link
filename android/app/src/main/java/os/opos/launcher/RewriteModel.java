@@ -107,7 +107,10 @@ final class RewriteModel {
                             ? previousHeading : "");
             String cleaned = cleanedReply(caller.complete(requestJson(request)), chunk);
             first.add(cleaned);
-            if (passShape == RewriteRequest.Shape.STRUCTURED) previousHeading = lastHeading(cleaned);
+            if (passShape == RewriteRequest.Shape.STRUCTURED) {
+                String heading = lastHeading(cleaned);
+                if (!heading.isEmpty()) previousHeading = heading;
+            }
             callCount++;
         }
         if (mode == RewriteRequest.Mode.TIDY || chunks.size() == 1) {
@@ -177,6 +180,13 @@ final class RewriteModel {
         String found = "";
         for (String line : text.split("\\n")) {
             if (line.startsWith("## ")) found = line.substring(3).trim();
+        }
+        int maxHeadingChars = 200;
+        if (found.length() > maxHeadingChars) {
+            int end = maxHeadingChars;
+            if (Character.isHighSurrogate(found.charAt(end - 1))
+                    && Character.isLowSurrogate(found.charAt(end))) end--;
+            found = found.substring(0, end).trim();
         }
         return found;
     }
