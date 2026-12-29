@@ -19,6 +19,7 @@ double-click or one command. The phone also asks once per computer to allow USB 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import platform
 import plistlib
@@ -28,6 +29,8 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
+
+import gpu_link_pins as pins
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parent  # the OPOS-GPU-Link folder on the phone
@@ -229,6 +232,19 @@ def uninstall(system: str, home: Path) -> str:
     return "autostart removed; files stay in " + str(install_dir(system, home))
 
 
+def extract_platform_tools(archive: Path, target: Path, system: str) -> None:
+    """Unpack the platform-tools zip from the phone folder only if it matches the pinned release."""
+    pin = pins.PLATFORM_TOOLS[OS_TAG[system]]
+    digest = hashlib.sha256()
+    with archive.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != pin["sha256"]:
+        raise RuntimeError(f"{archive.name}: SHA-256 mismatch, not unpacked")
+    with zipfile.ZipFile(archive) as zipped:
+        zipped.extractall(target)
+
+
 def stage_files(src: Path, dest: Path, system: str, archives, models, tools: Path):
     for sub in ("runtime", "models", "data", "logs"):
         (dest / sub).mkdir(parents=True, exist_ok=True)
@@ -239,8 +255,7 @@ def stage_files(src: Path, dest: Path, system: str, archives, models, tools: Pat
             print(f"GPU Link: copied {name}")
     adb = dest / "runtime" / "platform-tools" / ("adb.exe" if system == "Windows" else "adb")
     if not adb.is_file():
-        with zipfile.ZipFile(tools) as z:
-            z.extractall(dest / "runtime")
+        extract_platform_tools(tools, dest / "runtime", system)
         if system != "Windows":
             for tool in (dest / "runtime" / "platform-tools").iterdir():
                 if tool.is_file():
