@@ -5,7 +5,7 @@
   <img src="docs/banner-light.svg" width="1280" height="320" alt="OPOS GPU Link wordmark with a two-part check.">
 </picture>
 
-Compare answers from a local phone model and an optional computer model over USB-C. Multiple phone models require the separate OPOS host app and local model files.
+Compare answers from a local phone model and an optional computer model over USB-C. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files.
 
 [Build from source](#quick-start) · [Galaxy Z Flip6 scoreboard (build 68352ae)](docs/captures/flip6-68352ae-done.png) · [Waiting after Stop](docs/captures/flip6-68352ae-waiting.png) · [Browse the project site](https://louiscalata.github.io/opos-gpu-link/)
 
@@ -37,7 +37,7 @@ Physical cable disconnect, cover rendering and TalkBack speech were not verified
 
 ## Status
 
-The only tagged release, `v0.1.0-demo` (26 November 2026), is a historical debug-signed prerelease for sideloading. The scoreboard is available in a [debug APK built from source](#quick-start). See the [draft notes for the next release](docs/RELEASE-NOTES-NEXT.md).
+Two debug-signed pre-releases are tagged for sideloading: [`v0.9.0`](https://github.com/louiscalata/opos-gpu-link/releases/tag/v0.9.0) (10 December 2026) and the historical `v0.1.0-demo` (26 November 2026). You can also [build the debug APK from source](#quick-start). See the [draft notes for the next release](docs/RELEASE-NOTES-NEXT.md).
 
 ## How it works
 
@@ -67,7 +67,7 @@ On 67d8855, Fold qualification, Notes on the Fold, cable unplug/replug, the Flip
 
 ## What you will see
 
-Build 68352ae uses these rows. The public phone service supports one local model. Multiple phone models require the separate OPOS host app and local model files. Captures show build 68352ae on the Galaxy Z Flip6 main screen (dark theme). The phone owner label is masked. Full-size captures are linked at the top of this page.
+Build 68352ae uses these rows. Captures show build 68352ae on the Galaxy Z Flip6 main screen (dark theme). The phone owner label is masked. Full-size captures are linked at the top of this page.
 
 | Row | Model | Maker | Role |
 | --- | --- | --- | --- |
@@ -81,7 +81,7 @@ Build 68352ae uses these rows. The public phone service supports one local model
 - Galaxy Z Flip6 or Galaxy Z Fold 8 for the setup described here. The APK requires Android 10 or later.
 - For the optional computer link, use a USB-C data cable, Android SDK Platform-Tools (`adb`) and Python 3.10 or later. The [companion launchers](companion/SETUP.md#start-the-companion) connect to a compatible local model server on macOS, Windows and Linux.
 - The MLX setup below requires Apple silicon, a native arm64 Python environment with MLX LM, and a local Nemotron 3.5 Bolt MLX model directory. See [MLX setup](companion/SETUP.md#mlx-on-apple-silicon).
-- A running phone-side service. The [stand-alone service](phone-service/README.md#start-the-phone-service) uses Termux with Python 3.11 or later and can serve one local phone model when connected to a local model server. The full phone lineup requires the separate OPOS host app and local model files.
+- A running phone-side service. The [stand-alone service](phone-service/README.md#start-the-phone-service) uses Termux with Python 3.11 or later and can serve one local phone model when connected to a local model server.
 - JDK 17, Android SDK platform and build tools, and a debug keystore to [build the APK](CONTRIBUTING.md#build-the-apk).
 
 ## Quick start
@@ -95,7 +95,7 @@ For optional startup after reboot, see [the Termux:Boot instructions](phone-serv
 
 ### Add the computer’s GPU model (optional)
 
-The managed companion defaults to llama.cpp (used on Metal for the two-lane setup). See [companion setup](companion/SETUP.md#start-the-companion) for other local servers. The steps below cover the earlier Nemotron setup with MLX.
+The managed companion defaults to llama.cpp (used on Metal for the two-lane setup). See [companion setup](companion/SETUP.md#start-the-companion) for other local servers, including one that is already running. The steps below cover the earlier Nemotron setup with MLX.
 
 1. Launch the companion. For MLX on Apple silicon, start from the checkout root with `MLX_PYTHON` set to the Python executable in your MLX environment and `MLX_MODEL` set to the local model directory.
 
@@ -111,7 +111,7 @@ The managed companion defaults to llama.cpp (used on Metal for the two-lane setu
 
 For two phones, connect both and pass `--serial` once per phone when starting the companion. Compare codes and approve pairing on each phone separately. Running both at once has passed simulated checks only and has not been verified on two physical phones. Keep device identifiers out of public reports.
 
-See [companion setup](companion/SETUP.md#start-the-companion) to use a running local model server, and [connection troubleshooting](companion/SETUP.md#unplugging-and-troubleshooting).
+If the link drops, see [connection troubleshooting](companion/SETUP.md#unplugging-and-troubleshooting).
 
 ## What you can do
 
@@ -121,7 +121,7 @@ See [companion setup](companion/SETUP.md#start-the-companion) to use a running l
 
 ## Accessibility
 
-Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) includes TalkBack and cover-screen checks. In a recorded Flip6 main trial before 4 December 2026, TalkBack spoke the unsent-Send notice once while the composer was closed. In the Android app, open Info → Display and turn on Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both fonts are bundled and work offline.
+Model states are shown in text. The [device checklist](HANDS-ON-RUNSHEET.md) includes TalkBack and cover-screen checks. In the Android app, open Info → Display and turn on Reader mode. Choose OpenDyslexic or Atkinson Hyperlegible. Both fonts are bundled and work offline.
 
 ## USB debugging and privacy
 
