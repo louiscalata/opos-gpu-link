@@ -616,7 +616,7 @@ final class AnswerMarkdownParser {
         boolean inCode = false;
         boolean innerItalic = false;
         for (int i = from; i + marker.length() <= end; i++) {
-            if (line.charAt(i) == '\\' && i + 1 < end) {
+            if (marker.charAt(0) != '`' && !inCode && line.charAt(i) == '\\' && i + 1 < end) {
                 i++;
                 continue;
             }
