@@ -2,6 +2,7 @@ package os.opos.launcher;
 
 public final class PairingFailureTest {
     public static void main(String[] args) {
+        aLostReplyThatExpiresUnseenIsStillReported();
         PairingFailure failure = new PairingFailure();
         failure.observe("738414", 0, 0, false, false, "", "Pairing expired");
         check(failure.errorLine(""), "Pairing expired");
@@ -62,5 +63,12 @@ public final class PairingFailureTest {
 
     private static void check(boolean value) {
         if (!value) throw new AssertionError();
+    }
+
+    private static void aLostReplyThatExpiresUnseenIsStillReported() {
+        PairingFailure failure = new PairingFailure();
+        failure.responseLost(true, "123456");
+        failure.observe("", 0, 2_000L, false, false, "Could not confirm.", "Request timed out.");
+        check(failure.errorLine(""), "Request timed out.");
     }
 }

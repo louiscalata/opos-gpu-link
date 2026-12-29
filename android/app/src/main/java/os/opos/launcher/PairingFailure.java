@@ -25,7 +25,7 @@ final class PairingFailure {
             clear();
             return;
         }
-        if (!pending && lostDecision != LostDecision.NONE) return;
+        if (!pending && lostDecision != LostDecision.NONE && !text.isEmpty()) return;
         String problem = pending ? actionProblem
                 : PairingPrompt.lapsed(seconds, sinceReportedMs) ? expiry : actionProblem;
         if (!problem.isEmpty()) text = problem;
