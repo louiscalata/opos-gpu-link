@@ -1151,9 +1151,9 @@ def verified_file(path: Path, sha256: str) -> bool:
     side = _sidecar(path)
     token = _verified_token(sha256, st)
     try:
-        if not side.is_symlink() and side.read_text() == token:
+        if not side.is_symlink() and side.read_text(encoding="utf-8") == token:
             return True
-    except OSError:
+    except (OSError, UnicodeError):
         pass
     if sha256_file(path) != sha256:
         return False
@@ -1167,6 +1167,15 @@ def verified_file(path: Path, sha256: str) -> bool:
 
 
 def download(url: str, dest: Path, label: str, sha256: str, size=None, mark_model_copy=False) -> Path:
+    """_fetch_pinned, one process at a time per destination: two writers would share "<name>.part"."""
+    if sha256 and dest.exists() and verified_file(dest, sha256):
+        return dest
+    with _runtime_install_lock(dest.with_name(f".{dest.name}.lock"),
+                               f"Waiting for another download of {label} to finish."):
+        return _fetch_pinned(url, dest, label, sha256, size, mark_model_copy)
+
+
+def _fetch_pinned(url: str, dest: Path, label: str, sha256: str, size, mark_model_copy) -> Path:
     """Fetch url to dest and refuse anything that does not match the pinned SHA-256.
 
     A file already at dest that matches the pin is used even offline: that is how the files
@@ -1593,7 +1602,7 @@ def ensure_bundled_llama_archives(runtime_dir: Path, gpu, system=None, machine=N
 
 
 @contextmanager
-def _runtime_install_lock(path: Path):
+def _runtime_install_lock(path: Path, waiting_message="Waiting for another llama.cpp install to finish."):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+b") as lock:
         if os.name == "nt":
@@ -1608,7 +1617,7 @@ def _runtime_install_lock(path: Path):
                     if exc.errno != errno.EACCES:
                         raise
                     if not waiting:
-                        say("Waiting for another llama.cpp install to finish.")
+                        say(waiting_message)
                         waiting = True
                     time.sleep(0.1)
             try:
@@ -1621,7 +1630,7 @@ def _runtime_install_lock(path: Path):
             try:
                 fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                say("Waiting for another llama.cpp install to finish.")
+                say(waiting_message)
                 fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
             yield
 
@@ -1687,7 +1696,13 @@ def ensure_llama_server(runtime_dir: Path, gpu, system=None, machine=None, allow
             pin = pins.LLAMA.get(name)
             if not pin:
                 raise RuntimeError(f"{name}: no pinned checksum for this platform; use OPOS_LLAMA_SERVER")
-            yield download(GITHUB_RELEASE.format(tag=LLAMA_TAG, name=name), runtime_dir / name, name,
+            dest = runtime_dir / name
+            if not allow_download:
+                if not (dest.is_file() and verified_file(dest, pin["sha256"])):
+                    raise RuntimeError(f"{name}: SHA-256 mismatch and downloads are disabled")
+                yield dest
+                continue
+            yield download(GITHUB_RELEASE.format(tag=LLAMA_TAG, name=name), dest, name,
                            pin["sha256"], pin["size"])
 
     return _install_llama_runtime(target, variant, system, archives)
@@ -1698,14 +1713,26 @@ def extract(archive: Path, target: Path) -> None:
     root = target.resolve()
     if archive.name.endswith(".zip"):
         with zipfile.ZipFile(archive) as z:
-            for info in z.infolist():
-                dest = (target / info.filename).resolve()
+            infos = z.infolist()
+            for info in infos:
+                name = Path(info.filename)
+                if (name.is_absolute() or PureWindowsPath(info.filename).drive
+                        or ".." in name.parts or ".." in PureWindowsPath(info.filename).parts):
+                    raise RuntimeError("unsafe path in archive")
+                dest = (target / name).resolve()
                 if root not in dest.parents and dest != root:
                     raise RuntimeError("unsafe path in archive")
-                z.extract(info, target)
+            dir_modes = []
+            for info in infos:
+                extracted = Path(z.extract(info, target))
                 mode = (info.external_attr >> 16) & 0o777
                 if mode:
-                    os.chmod(dest, mode)
+                    if info.is_dir():
+                        dir_modes.append((extracted, mode))
+                    else:
+                        os.chmod(extracted, mode)
+            for path, mode in reversed(dir_modes):
+                os.chmod(path, mode)
     else:
         with tarfile.open(archive) as t:
             def inside_root(path: Path) -> bool:
