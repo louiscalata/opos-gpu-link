@@ -104,5 +104,32 @@ class EndedStamp(unittest.TestCase):
         self.assertNotIn("ended_ms", reloaded.get(row["id"]))
 
 
+class AnswerRecovery(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.store = Store(Path(temp.name))
+        self.answers = ai_answers.AnswerStore(self.store)
+
+    def test_a_paused_phone_answer_fails_on_restart(self):
+        asked = self.answers.ask("phone", "Why?")
+        self.answers.begin(asked["id"])
+        self.answers.pause(asked["id"])
+
+        restarted = ai_answers.AnswerStore(self.store)
+
+        recovered = restarted.get(asked["id"])
+        self.assertEqual((recovered["state"], recovered["error"]), ("failed", "restart"))
+        self.assertIsNone(restarted.current("phone"))
+
+    def test_a_repeated_slice_still_has_its_done_and_finish_checked(self):
+        asked = self.answers.ask("gpu", "question")
+        self.answers.begin(asked["id"])
+        self.answers.append(asked["id"], 0, b"hello")
+        for done, finish in ((False, "stop"), (0, None)):
+            with self.subTest(done=done, finish=finish), self.assertRaises(ai_answers.StateError):
+                self.answers.append(asked["id"], 0, b"hello", done=done, finish=finish)
+
+
 if __name__ == "__main__":
     unittest.main()

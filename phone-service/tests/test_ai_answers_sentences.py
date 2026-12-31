@@ -3,6 +3,7 @@
 
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -32,6 +33,12 @@ class CompleteSentences(unittest.TestCase):
     def test_does_not_treat_list_numbers_as_sentence_ends(self):
         text = "A GPU has two steps. 2. Rasterization converts shapes into pixels."
         self.assertEqual(ai_answers.complete_sentences(text), text)
+
+    def test_a_long_run_of_dots_does_not_stall(self):
+        text = "Loading" + "." * 1600 + "x"
+        start = time.perf_counter()
+        self.assertEqual(ai_answers.complete_sentences(text), text)
+        self.assertLess(time.perf_counter() - start, 2.0)
 
     def test_keeps_a_sentence_that_ends_in_a_year(self):
         text = "The card was released in 2025. It has more cores now."
@@ -112,6 +119,22 @@ class CompleteSentences(unittest.TestCase):
 
     def test_empty_string(self):
         self.assertEqual(ai_answers.complete_sentences(""), "")
+
+
+class SentenceEndsAfterDigits(unittest.TestCase):
+    def test_a_one_digit_answer_on_its_own_line_is_kept(self):
+        self.assertEqual(ai_answers.complete_sentences("What is 1 + 1?\n2."), "What is 1 + 1?\n2.")
+
+    def test_a_cut_off_list_item_is_still_trimmed(self):
+        for text in ("First sentence.\n2. incomplete", "First sentence. 2. incomplete"):
+            with self.subTest(text=text):
+                self.assertEqual(ai_answers.complete_sentences(text), "First sentence.")
+
+    def test_a_question_or_exclamation_after_a_digit_ends_a_sentence(self):
+        for end in ("Is the count 5?", "Pick 3!"):
+            with self.subTest(end=end):
+                kept = "First sentence is complete. " + end
+                self.assertEqual(ai_answers.complete_sentences(kept + " Hanging"), kept)
 
 
 class LengthCapDisplay(unittest.TestCase):

@@ -29,8 +29,10 @@ _ERROR = re.compile(r"[a-z0-9_-]{1,32}")
 
 
 
-# A one-digit list marker ("2.") is not a sentence end; "2025." still is.
-_SENTENCE_END = re.compile(r"(?<![ \n\t]\d)([.!?]+)([\"\'\u201d)\]]*)(?=\s+|$)")
+# A one-digit list marker after a space ("2.") is not a sentence end; "2025." still is.
+# A marker alone on its line is skipped by _BARE_MARKER.
+# Matches start only where a punctuation run starts, so long runs stay linear.
+_SENTENCE_END = re.compile(r"(?<![.!?])(?:(?<![ \t]\d)[.!?]+|[!?][.!?]*|\.[.!?]+)([\"\'\u201d)\]]*)(?=\s+|$)")
 # A line that so far holds only list or section markers ("10.", "VII.", "b.",
 # "3.1.", "## 4.", "3. b.") is a heading that never arrived, not a sentence.
 # Linear on purpose: one prefix class, bounded wrappers, "." only.
@@ -325,8 +327,7 @@ class AnswerStore:
             answer = record["answer"]
             if (
                 answer["state"] in ("loading", "answering")
-                or (answer["pane"] == "phone" and answer["state"] == "queued")
-                or (answer["pane"] in ("m1", "m2", "m3", "m4") and answer["state"] in ("queued", "paused"))
+                or (answer["pane"] not in PC_PANES and answer["state"] in ("queued", "paused"))
             ):
                 recovered[ident] = record = deepcopy(record)
                 answer = record["answer"]
@@ -619,6 +620,8 @@ class AnswerStore:
                 and raw[offset : offset + len(data)] == data
                 and not done
             ):
+                if type(done) is not bool or finish is not None:
+                    raise StateError("finish")
                 return answer
             else:
                 raise OffsetError(len(raw))

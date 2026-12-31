@@ -309,8 +309,8 @@ class LinkService:
                 self._closed = True
                 self._model_cache_fault = False
                 self._hash_stop.set()
-                try:
-                    for pane in ("gpu", *self._extra_leases):
+                for pane in ("gpu", *self._extra_leases):
+                    try:
                         if pane != "gpu" and pane not in self._advertised and self._get_lease(pane) is None:
                             continue
                         if self._get_lease(pane) is not None:
@@ -319,9 +319,9 @@ class LinkService:
                             answer = self._answers.current(pane)
                             if answer is not None and answer["state"] in ("loading", "answering"):
                                 self._answers.pause(answer["id"])
-                except (OSError, answers_api.AnswerError):
-                    # A later service reconciles running work if storage is unavailable.
-                    pass
+                    except (OSError, answers_api.AnswerError):
+                        # A later service reconciles running work if storage is unavailable.
+                        pass
             self._changed.notify_all()
             thread = self._hasher
         if thread is not None and thread.ident is not None:
@@ -781,7 +781,7 @@ class LinkService:
                                   if pane == "gpu" else self._advertised[pane]["label"],
                                   where=self._pc[0])
                     speed["values"].update(values)
-                    self._note_speed(live["answer"], pane=pane)
+                    self._note_speed(live["answer"], final=status["state"] == "error", pane=pane)
             elif live["sent"] is not None:
                 misses = live["misses"] + 1
                 if misses >= 2:
@@ -961,7 +961,11 @@ class LinkService:
             return _error(404, "lease")
         if post["done"] and live is not None and live["id"] == lease:
             self._set_lease(pane, None)
-        stored_bytes = self._answers.get(answer_id)["bytes"]
+        existing = self._answers.get(answer_id)
+        if existing is None:
+            self._set_lease(pane, None)
+            return _error(404, "lease")
+        stored_bytes = existing["bytes"]
         try:
             answer = self._answers.append(answer_id, **post)
         except (OSError, answers_api.AnswerError) as err:
