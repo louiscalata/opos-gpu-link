@@ -19,6 +19,7 @@ double-click or one command. The phone also asks once per computer to allow USB 
 from __future__ import annotations
 
 import argparse
+import filecmp
 import os
 import platform
 import plistlib
@@ -99,7 +100,7 @@ def pick_model(models):
 
 
 def copy_file(src: Path, dst: Path) -> bool:
-    if dst.is_file() and dst.stat().st_size == src.stat().st_size:
+    if dst.is_file() and filecmp.cmp(src, dst, shallow=False):
         return False
     dst.parent.mkdir(parents=True, exist_ok=True)
     part = dst.with_name(dst.name + ".part")

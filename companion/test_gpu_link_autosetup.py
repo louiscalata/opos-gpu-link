@@ -1280,6 +1280,32 @@ class Pinning(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 a.download(url, Path(d) / "out" / "h.bin", "t", "")  # unpinned refused
 
+    def test_a_refused_download_creates_no_folder_or_lock_file(self):
+        with tempfile.TemporaryDirectory() as d, patch("builtins.print"):
+            dest = Path(d) / "out" / "f.bin"
+            with self.assertRaisesRegex(RuntimeError, "unpinned"):
+                a.download("file:///unused", dest, "t", "")
+            with patch.object(a, "is_offline", return_value=True), self.assertRaisesRegex(RuntimeError, "offline"):
+                a.download("file:///unused", dest, "t", "0" * 64)
+            self.assertFalse(dest.parent.exists())
+
+    @unittest.skipIf(os.name == "nt", "folder search permission is POSIX only")
+    def test_zip_folder_modes_are_applied_deepest_first(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as d:
+            archive, target = Path(d) / "x.zip", Path(d) / "out"
+            with zipfile.ZipFile(archive, "w") as z:
+                for name, mode in (("a/b/", 0o40755), ("a/", 0o40444)):
+                    info = zipfile.ZipInfo(name)
+                    info.external_attr = (mode << 16) | 0x10
+                    z.writestr(info, b"")
+            try:
+                a.extract(archive, target)
+                self.assertEqual((target / "a").stat().st_mode & 0o777, 0o444)
+            finally:
+                if (target / "a").exists():
+                    os.chmod(target / "a", 0o755)
+
     def test_tampered_cached_file_is_not_trusted(self):
         import hashlib
         data = b"a" * 4096
