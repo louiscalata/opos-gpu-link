@@ -3,6 +3,7 @@
 
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -32,6 +33,12 @@ class CompleteSentences(unittest.TestCase):
     def test_does_not_treat_list_numbers_as_sentence_ends(self):
         text = "A GPU has two steps. 2. Rasterization converts shapes into pixels."
         self.assertEqual(ai_answers.complete_sentences(text), text)
+
+    def test_a_long_run_of_dots_does_not_stall(self):
+        text = "Loading" + "." * 1600 + "x"
+        start = time.perf_counter()
+        self.assertEqual(ai_answers.complete_sentences(text), text)
+        self.assertLess(time.perf_counter() - start, 2.0)
 
     def test_keeps_a_sentence_that_ends_in_a_year(self):
         text = "The card was released in 2025. It has more cores now."

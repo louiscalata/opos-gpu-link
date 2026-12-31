@@ -31,7 +31,8 @@ _ERROR = re.compile(r"[a-z0-9_-]{1,32}")
 
 # A one-digit list marker after a space ("2.") is not a sentence end; "2025." still is.
 # A marker alone on its line is skipped by _BARE_MARKER.
-_SENTENCE_END = re.compile(r"(?:(?<![ \t]\d)[.!?]+|[!?][.!?]*|\.{2,}[.!?]*)([\"\'\u201d)\]]*)(?=\s+|$)")
+# Matches start only where a punctuation run starts, so long runs stay linear.
+_SENTENCE_END = re.compile(r"(?<![.!?])(?:(?<![ \t]\d)[.!?]+|[!?][.!?]*|\.[.!?]+)([\"\'\u201d)\]]*)(?=\s+|$)")
 # A line that so far holds only list or section markers ("10.", "VII.", "b.",
 # "3.1.", "## 4.", "3. b.") is a heading that never arrived, not a sentence.
 # Linear on purpose: one prefix class, bounded wrappers, "." only.
