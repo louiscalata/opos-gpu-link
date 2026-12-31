@@ -1167,25 +1167,25 @@ def verified_file(path: Path, sha256: str) -> bool:
 
 
 def download(url: str, dest: Path, label: str, sha256: str, size=None, mark_model_copy=False) -> Path:
-    """_fetch_pinned, one process at a time per destination: two writers would share "<name>.part"."""
-    if sha256 and dest.exists() and verified_file(dest, sha256):
-        return dest
-    with _runtime_install_lock(dest.with_name(f".{dest.name}.lock"),
-                               f"Waiting for another download of {label} to finish."):
-        return _fetch_pinned(url, dest, label, sha256, size, mark_model_copy)
-
-
-def _fetch_pinned(url: str, dest: Path, label: str, sha256: str, size, mark_model_copy) -> Path:
     """Fetch url to dest and refuse anything that does not match the pinned SHA-256.
 
     A file already at dest that matches the pin is used even offline: that is how the files
-    copied from the phone's OPOS-GPU-Link folder (or a --prefetch) are picked up."""
+    copied from the phone's OPOS-GPU-Link folder (or a --prefetch) are picked up.
+    One process at a time per destination: two writers would share "<name>.part"."""
     if not sha256 or not re.fullmatch(r"[0-9a-f]{64}", sha256):
         raise RuntimeError(f"{label}: refusing an unpinned download")
     if dest.exists() and verified_file(dest, sha256):
         return dest
     if is_offline():
         raise RuntimeError(f"{label}: downloads are disabled (--offline)")
+    with _runtime_install_lock(dest.with_name(f".{dest.name}.lock"),
+                               f"Waiting for another download of {label} to finish."):
+        return _fetch_pinned(url, dest, label, sha256, size, mark_model_copy)
+
+
+def _fetch_pinned(url: str, dest: Path, label: str, sha256: str, size, mark_model_copy) -> Path:
+    if dest.exists() and verified_file(dest, sha256):
+        return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.unlink(missing_ok=True)
     part = dest.with_name(dest.name + ".part")
@@ -1731,7 +1731,7 @@ def extract(archive: Path, target: Path) -> None:
                         dir_modes.append((extracted, mode))
                     else:
                         os.chmod(extracted, mode)
-            for path, mode in reversed(dir_modes):
+            for path, mode in sorted(dir_modes, key=lambda item: len(item[0].parts), reverse=True):
                 os.chmod(path, mode)
     else:
         with tarfile.open(archive) as t:
