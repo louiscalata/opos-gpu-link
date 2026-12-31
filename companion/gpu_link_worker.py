@@ -744,7 +744,9 @@ class ServerSource:
                 self.seed, self.safer_sampling = seed, True
                 turns, empty_turns = 0, 0
                 with self.lock:
-                    self.prior_tokens, self.turn_tokens, self.tokens = 0, None, None
+                    # Kept text has no token count of its own; None makes snapshot() estimate from words.
+                    self.prior_tokens = None if len(self.data) > self.partial_bytes else 0
+                    self.turn_tokens, self.tokens = None, None
                     self.guard = GuardState(initial_text=self.data.decode(), max_bytes=proto.MAX_ANSWER_BYTES,
                                             salad=self._new_salad()) if self.guard_enabled else None
                     self.generated_bytes = len(self.data)

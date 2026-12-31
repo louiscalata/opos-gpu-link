@@ -149,6 +149,16 @@ class GuardStreamTests(unittest.TestCase):
         self.assertEqual(retry["top_p"], 0.9)
         self.assertEqual(retry["messages"][-1], {"role": "assistant", "content": PROSE})
 
+    def test_a_retry_does_not_count_only_the_retried_tokens(self):
+        usage = b'data: {"choices": [], "usage": {"completion_tokens": 5}}\n'
+        retried = [event("The display reads it."), event("", finish="stop"), usage, b"data: [DONE]\n"]
+        fake = FakeHTTP(lambda _body, index: [event(PROSE), event("@" * 200)] if index == 0 else retried)
+        with patch.object(worker.http.client, "HTTPConnection", fake):
+            source = worker.ServerSource(job(), URL, "model")
+            data, _, _, tokens, error = self.finish(source)
+        self.assertFalse(error)
+        self.assertEqual(tokens, len(data.decode().split()))
+
     def test_second_garble_is_terminal_and_never_requests_a_third_stream(self):
         fake = FakeHTTP(lambda _body, _index: [event(PROSE), event("asks8alion" * 120), event("unread")])
         with patch.object(worker.http.client, "HTTPConnection", fake):
