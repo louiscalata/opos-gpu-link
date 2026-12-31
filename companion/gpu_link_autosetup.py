@@ -1711,6 +1711,7 @@ def ensure_llama_server(runtime_dir: Path, gpu, system=None, machine=None, allow
 def extract(archive: Path, target: Path) -> None:
     target.mkdir(parents=True, exist_ok=True)
     root = target.resolve()
+    dir_modes = []
     if archive.name.endswith(".zip"):
         with zipfile.ZipFile(archive) as z:
             infos = z.infolist()
@@ -1722,7 +1723,6 @@ def extract(archive: Path, target: Path) -> None:
                 dest = (target / name).resolve()
                 if root not in dest.parents and dest != root:
                     raise RuntimeError("unsafe path in archive")
-            dir_modes = []
             for info in infos:
                 extracted = Path(z.extract(info, target))
                 mode = (info.external_attr >> 16) & 0o777
@@ -1731,8 +1731,6 @@ def extract(archive: Path, target: Path) -> None:
                         dir_modes.append((extracted, mode))
                     else:
                         os.chmod(extracted, mode)
-            for path, mode in sorted(dir_modes, key=lambda item: len(item[0].parts), reverse=True):
-                os.chmod(path, mode)
     else:
         with tarfile.open(archive) as t:
             def inside_root(path: Path) -> bool:
@@ -1802,6 +1800,8 @@ def extract(archive: Path, target: Path) -> None:
         if platform.system() == "Darwin":
             subprocess.run(["xattr", "-dr", "com.apple.quarantine", str(target)],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    for path, mode in sorted(dir_modes, key=lambda item: len(item[0].parts), reverse=True):
+        os.chmod(path, mode)
 
 
 def probe_binary(binary: Path, env, runner=subprocess.run):
