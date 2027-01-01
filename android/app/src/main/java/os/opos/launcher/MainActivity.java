@@ -516,8 +516,7 @@ public final class MainActivity extends Activity {
     private boolean displayPinned, quitting, stopWaitingForId;
     private boolean foldRestored;
     private String archivedIssueId = "";
-    private String pendingRefreshSourceId = "";
-    private String pendingRefreshQuestion = "";
+    private final HistoryRefresh.Archive historyRefreshArchive = new HistoryRefresh.Archive();
     private String suppressedIssueId = "";
     private Boolean cableConnected;
     private String latestQuestion = "";
@@ -6149,7 +6148,7 @@ public final class MainActivity extends Activity {
             rememberStarts(data, pendingAsk.requested, acceptedQuestion,
                     pendingAsk.startedAtMs, pendingAsk.submittedAtWallMs,
                     pendingAsk.retrying, pendingAsk.attempt.requestId, pendingAsk.notebookId, pendingAsk.before,
-                    new HashSet<>(decision.advancedPanes));
+                    new HashSet<>(decision.advancedPanes), pendingAskToken);
             pendingAsk.bound = true;
             clearDraftIfUntouched(pendingAskToken, pendingAsk.draft, pendingAsk.draftRevision);
         } else {
@@ -6696,6 +6695,7 @@ public final class MainActivity extends Activity {
     }
 
     private void clearLatestRequest() {
+        historyRefreshArchive.clearAccepted();
         latestRequestIds.clear();
         retriedPreviousIds.clear();
         laneRetryRebind.clear();
@@ -7512,15 +7512,11 @@ public final class MainActivity extends Activity {
                             pauseMs, interrupted, pauseMeasured)));
         }
         boolean complete = completedLanes == latestRequestedPanes.size();
-        String sourceId = "";
-        if (!pendingRefreshSourceId.isEmpty()
-                && pendingRefreshQuestion.equals(lastSubmittedQuestion)) {
-            sourceId = pendingRefreshSourceId;
-        }
         try {
-            if (!historyStore.archive(new HistoryStore.Issue(issueId, latestRequestAtWallMs,
-                    typedQuestion(lastSubmittedQuestion), historyTiming, historyElapsed, lanes,
-                    anyInterrupted, sourceId, latestNotebookId, latestParentId()), complete, replacing)) return;
+            if (!historyStore.archive(historyRefreshArchive.issue(latestRequestAtWallMs,
+                    lastSubmittedQuestion, latestFollowUp, historyTiming, historyElapsed, lanes,
+                    anyInterrupted, latestNotebookId),
+                    complete, replacing)) return;
             fillHistoryRows();
             fillFoldHistory();
             if (NotebookChatMembership.recordIfOwned(notebookChats, notebookStore,
@@ -7530,10 +7526,6 @@ public final class MainActivity extends Activity {
         } catch (IllegalArgumentException | ClassCastException failure) {
             error.setText(R.string.history_save_failed);
             return;
-        }
-        if (pendingRefreshQuestion.equals(lastSubmittedQuestion)) {
-            pendingRefreshSourceId = "";
-            pendingRefreshQuestion = "";
         }
         if (complete) archivedIssueId = issueId;
     }
@@ -8577,10 +8569,6 @@ public final class MainActivity extends Activity {
                 getString(R.string.notebook_home_title), System.currentTimeMillis());
     }
 
-    private boolean sendQuestion(String text, boolean failedOnly) {
-        return sendQuestion(text, failedOnly, false);
-    }
-
     private boolean sendQuestion(String text, boolean failedOnly, boolean compact) {
         return sendQuestion(text, failedOnly, compact, null);
     }
@@ -9590,7 +9578,7 @@ public final class MainActivity extends Activity {
                 lastSubmittedQuestion = acceptedQuestion;
                 rememberStarts(outcome.updated, submitted.requested, acceptedQuestion,
                         submitted.startedAtMs, submitted.submittedAtWallMs, submitted.retrying,
-                        submitted.attempt.requestId, submitted.notebookId, submitted.before, null);
+                        submitted.attempt.requestId, submitted.notebookId, submitted.before, null, token);
                 clearDraftIfUntouched(token, submitted.draft, submitted.draftRevision);
             }
             if (draftSendToken == token) draftSendToken = 0;
@@ -9716,8 +9704,10 @@ public final class MainActivity extends Activity {
     private void rememberStarts(JSONObject updated, JSONArray requested,
                                 String sentQuestion, long startedAtMs,
                                 long submittedAtWallMs, boolean retrying, String requestId,
-                                String notebookId, JSONObject before, Set<String> bindablePanes) {
+                                String notebookId, JSONObject before, Set<String> bindablePanes,
+                                long sendToken) {
         if (requested == null) return;
+        historyRefreshArchive.accepted(sendToken, retrying);
         questionStartedAtMs = startedAtMs;
         overallElapsedMs = -1;
         if (!retrying) {
@@ -11089,7 +11079,8 @@ public final class MainActivity extends Activity {
         Button refresh = outlineButton(getString(R.string.history_refresh));
         typography.retry(refresh);
         refresh.setContentDescription(getString(R.string.history_refresh_description));
-        refresh.setEnabled(HistoryRefresh.canRefresh(saved));
+        refresh.setEnabled(HistoryRefresh.canRefresh(
+                HistoryRefresh.replayableIssue(saved, historyStore::read)));
         final HistoryStore.Issue target = saved;
         refresh.setOnClickListener(view -> refreshHistoryIssue(target, dialog));
         LinearLayout.LayoutParams refreshParams = new LinearLayout.LayoutParams(
@@ -11264,7 +11255,8 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshHistoryIssue(HistoryStore.Issue saved, Dialog dialog) {
-        String payload = HistoryRefresh.payload(saved);
+        HistoryStore.Issue replay = HistoryRefresh.replayableIssue(saved, historyStore::read);
+        String payload = HistoryRefresh.payload(replay);
         if (payload.isEmpty()) {
             error.setText(R.string.history_refresh_not_sent);
             applyErrorView();
@@ -11273,9 +11265,8 @@ public final class MainActivity extends Activity {
         if (dialog != null) dialog.dismiss();
         if (historyDialog != null) historyDialog.dismiss();
         clearCompactValidationError();
-        if (sendQuestion(payload, false)) {
-            pendingRefreshSourceId = HistoryRefresh.rootId(saved);
-            pendingRefreshQuestion = payload;
+        if (sendQuestion(payload, false, false, HistoryRefresh.followUp(replay))) {
+            historyRefreshArchive.sent(saved, draftSendToken);
             return;
         }
         if (error.getText() == null || error.getText().length() == 0) {

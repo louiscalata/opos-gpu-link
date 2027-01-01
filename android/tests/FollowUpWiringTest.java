@@ -15,7 +15,10 @@ final class FollowUpWiringTest {
         require(source, "followUp.setOnClickListener(view -> beginFollowUp(saved, \"\", dialog))");
         require(source, "followUpActions(refresh, followUp)");
         require(source, "question, getString(R.string.you_asked, typedQuestion(latestQuestion))");
-        require(source, "typedQuestion(lastSubmittedQuestion), historyTiming");
+        require(source, "lastSubmittedQuestion, latestFollowUp, historyTiming");
+        String archive = Files.readString(Path.of(
+                "app/src/main/java/os/opos/launcher/HistoryRefresh.java"));
+        require(archive, "String question = contextual == null ? acceptedQuestion : contextual.typed();");
         require(source, "!lastSubmittedQuestion.equals(answer.optString(\"question\"))");
         require(source, "sendQuestion(followUp == null ? typed : followUp.wire(), true, false, followUp)");
         int ask = source.indexOf("private boolean askModels(boolean compact)");

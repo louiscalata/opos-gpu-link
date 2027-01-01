@@ -17,7 +17,8 @@ import java.util.Map;
 final class HistoryStore {
     static final int MAX_ISSUES = 50;
     static final int MAX_ISSUE_BYTES = 200_000;
-    private static final int VERSION = 4;
+    private static final int VERSION = 5;
+    private static final int VERSION_NOTEBOOK = 4;
     private static final int VERSION_REFRESH = 3;
     private static final int VERSION_PAUSE = 2;
     private static final int LEGACY_VERSION = 1;
@@ -64,41 +65,51 @@ final class HistoryStore {
 
     static final class Issue {
         final String id, question, timing, elapsed, sourceId, notebookId, parentId;
+        final String submittedPrompt;
         final long askedAtMs;
         final List<Lane> lanes;
         final boolean pauseProvenanceKnown, pauseObserved;
 
         Issue(String id, long askedAtMs, String question, String timing,
               String elapsed, List<Lane> lanes) {
-            this(id, askedAtMs, question, timing, elapsed, lanes, true, false, "", "1", "");
+            this(id, askedAtMs, question, timing, elapsed, lanes, false, "", "1", "");
         }
 
         Issue(String id, long askedAtMs, String question, String timing,
               String elapsed, List<Lane> lanes, boolean pauseObserved) {
-            this(id, askedAtMs, question, timing, elapsed, lanes, true, pauseObserved, "", "1", "");
+            this(id, askedAtMs, question, timing, elapsed, lanes, pauseObserved, "", "1", "");
         }
 
         Issue(String id, long askedAtMs, String question, String timing,
               String elapsed, List<Lane> lanes, boolean pauseObserved, String sourceId) {
-            this(id, askedAtMs, question, timing, elapsed, lanes, true, pauseObserved, sourceId, "1", "");
+            this(id, askedAtMs, question, timing, elapsed, lanes, pauseObserved, sourceId, "1", "");
         }
 
         Issue(String id, long askedAtMs, String question, String timing,
               String elapsed, List<Lane> lanes, boolean pauseObserved, String sourceId,
               String notebookId, String parentId) {
+            this(id, askedAtMs, question, timing, elapsed, lanes, pauseObserved,
+                    sourceId, notebookId, parentId, "");
+        }
+
+        Issue(String id, long askedAtMs, String question, String timing,
+              String elapsed, List<Lane> lanes, boolean pauseObserved, String sourceId,
+              String notebookId, String parentId, String submittedPrompt) {
             this(id, askedAtMs, question, timing, elapsed, lanes, true, pauseObserved,
-                    sourceId, notebookId, parentId);
+                    sourceId, notebookId, parentId, submittedPrompt);
         }
 
         private Issue(String id, long askedAtMs, String question, String timing,
                       String elapsed, List<Lane> lanes, boolean pauseProvenanceKnown,
-                      boolean pauseObserved, String sourceId, String notebookId, String parentId) {
+                      boolean pauseObserved, String sourceId, String notebookId, String parentId,
+                      String submittedPrompt) {
             if (id == null || !id.matches("[0-9]{1,19}")) {
                 throw new IllegalArgumentException("Invalid issue ID");
             }
             this.id = id;
             this.askedAtMs = askedAtMs;
             this.question = limited(question, 4096);
+            this.submittedPrompt = safe(submittedPrompt);
             this.timing = limited(timing, 2048);
             this.elapsed = limited(elapsed, 128);
             this.lanes = Collections.unmodifiableList(new ArrayList<>(lanes));
@@ -114,12 +125,15 @@ final class HistoryStore {
 
         Issue withLanes(List<Lane> replacement) {
             return new Issue(id, askedAtMs, question, timing, elapsed, replacement,
-                    pauseProvenanceKnown, pauseObserved, sourceId, notebookId, parentId);
+                    pauseProvenanceKnown, pauseObserved, sourceId, notebookId, parentId, submittedPrompt);
         }
 
-        Issue withSourceId(String replacement) {
+        Issue withSavedReplayMetadata(Issue saved) {
+            if (!question.equals(saved.question)) return this;
             return new Issue(id, askedAtMs, question, timing, elapsed, lanes,
-                    pauseProvenanceKnown, pauseObserved, replacement, notebookId, parentId);
+                    pauseProvenanceKnown, pauseObserved,
+                    sourceId.isEmpty() ? saved.sourceId : sourceId, notebookId, parentId,
+                    submittedPrompt.isEmpty() ? saved.submittedPrompt : submittedPrompt);
         }
     }
 
@@ -134,8 +148,9 @@ final class HistoryStore {
     }
 
     void upsert(Issue issue) {
-        Issue saved = issue.sourceId.isEmpty() ? read(issue.id) : null;
-        Issue fitted = fit(saved == null ? issue : issue.withSourceId(saved.sourceId));
+        Issue saved = issue.sourceId.isEmpty() || issue.submittedPrompt.isEmpty()
+                ? read(issue.id) : null;
+        Issue fitted = fit(saved == null ? issue : issue.withSavedReplayMetadata(saved));
         byte[] bytes = encode(fitted);
         String payload = Base64.getEncoder().encodeToString(bytes);
         if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_ISSUE_BYTES) {
@@ -292,6 +307,7 @@ final class HistoryStore {
             writeString(output, issue.sourceId);
             writeString(output, issue.notebookId);
             writeString(output, issue.parentId);
+            writeString(output, issue.submittedPrompt);
             output.flush();
             return bytes.toByteArray();
         } catch (IOException impossible) {
@@ -326,11 +342,12 @@ final class HistoryStore {
         }
         String sourceId = "";
         if (version >= VERSION_REFRESH) sourceId = readString(input);
-        String notebookId = version >= VERSION ? readString(input) : "1";
-        String parentId = version >= VERSION ? readString(input) : "";
+        String notebookId = version >= VERSION_NOTEBOOK ? readString(input) : "1";
+        String parentId = version >= VERSION_NOTEBOOK ? readString(input) : "";
+        String submittedPrompt = version >= VERSION ? readString(input) : "";
         if (input.available() != 0) throw new IOException("Trailing history bytes");
         return new Issue(id, askedAtMs, question, timing, elapsed, lanes,
-                pauseProvenanceKnown, pauseObserved, sourceId, notebookId, parentId);
+                pauseProvenanceKnown, pauseObserved, sourceId, notebookId, parentId, submittedPrompt);
     }
 
     private static void writeString(DataOutputStream output, String value) throws IOException {
