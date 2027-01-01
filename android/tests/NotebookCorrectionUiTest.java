@@ -115,6 +115,49 @@ public final class NotebookCorrectionUiTest {
         checkPartialReplacementChain(memory, corrections, "4", false);
         checkPartialReplacementChain(memory, corrections, "5", true);
 
+        String noon = "The pickup is at noon.";
+        String one = "The pickup is at 1 PM.";
+        String two = "The pickup is at 2 PM.";
+        memory.write("6", noon);
+        var firstPickup = new NotebookCorrectionUi.Draft("6", noon, one);
+        var updatedPickup = new NotebookCorrectionUi.Draft("6", noon, two);
+        for (int count = 1; count <= promoteAt; count++) {
+            equal(NotebookCorrectionUi.SaveResult.SAVED, firstPickup.save(memory, corrections, count));
+        }
+        equal(one, memory.read("6"));
+        for (int count = 1; count < promoteAt; count++) {
+            equal(NotebookCorrectionUi.SaveResult.SAVED,
+                    updatedPickup.save(memory, corrections, promoteAt + count));
+            equal(one, memory.read("6"));
+        }
+        equal(NotebookCorrectionUi.SaveResult.SAVED,
+                updatedPickup.save(memory, corrections, 2L * promoteAt));
+        String question = "When is the pickup?";
+        equal("Notebook memory:\n" + two + "\n\nQuestion:\n" + question,
+                NotebookContext.forNotebook(memory, corrections, "6", question));
+        equal(two, memory.read("6"));
+        memory.write("6", noon + "\n  " + one + "  \n" + noon);
+        equal(NotebookCorrectionUi.SaveResult.SAVED,
+                updatedPickup.save(memory, corrections, 2L * promoteAt + 1));
+        equal(two + "\n  " + two + "  \n" + two, memory.read("6"));
+
+        memory.write("7", "Pickup is at noon.\nLunch is at 1 PM.");
+        var pickupFragment = new NotebookCorrectionUi.Draft("7", "noon", "1 PM");
+        var updatedFragment = new NotebookCorrectionUi.Draft("7", "noon", "2 PM");
+        for (int count = 1; count <= promoteAt; count++) {
+            equal(NotebookCorrectionUi.SaveResult.SAVED, pickupFragment.save(memory, corrections, count));
+        }
+        String fragmentMemory = "Pickup is at 1 PM.\nLunch is at 1 PM.";
+        equal(fragmentMemory, memory.read("7"));
+        for (int count = 1; count <= promoteAt; count++) {
+            equal(NotebookCorrectionUi.SaveResult.SAVED,
+                    updatedFragment.save(memory, corrections, promoteAt + count));
+        }
+        String updatedFragmentMemory = fragmentMemory + "\n\n2 PM";
+        equal(updatedFragmentMemory, memory.read("7"));
+        equal("Notebook memory:\n" + updatedFragmentMemory + "\n\nQuestion:\n" + question,
+                NotebookContext.forNotebook(memory, corrections, "7", question));
+
         corruptAfterRecord[0] = true;
         equal(NotebookCorrectionUi.SaveResult.NOT_MEASURED, draft.save(memory, corrections, 100));
         equal(null, NotebookCorrectionUi.read(corrections, "1"));

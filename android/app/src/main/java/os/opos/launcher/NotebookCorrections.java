@@ -105,11 +105,21 @@ final class NotebookCorrections {
         sorted.removeIf(entry -> entry.count < PROMOTE_AT);
         sorted.sort(OLDEST_FIRST);
         Map<String, Entry> newestBySource = new HashMap<>();
+        Map<String, List<String>> supersededBySource = new HashMap<>();
         for (Entry entry : sorted) {
-            if (!entry.wrong.isEmpty()) newestBySource.put(entry.wrong, entry);
+            if (entry.wrong.isEmpty()) continue;
+            Entry previous = newestBySource.put(entry.wrong, entry);
+            if (previous != null) {
+                supersededBySource.computeIfAbsent(entry.wrong, source -> new ArrayList<>())
+                        .add(previous.right);
+            }
         }
         sorted.removeIf(entry -> !entry.wrong.isEmpty() && newestBySource.get(entry.wrong) != entry);
         for (Entry entry : sorted) {
+            List<String> superseded = supersededBySource.get(entry.wrong);
+            if (memory != null && superseded != null) {
+                memory = replaceWholeMemoryOrLines(memory, superseded, entry.right);
+            }
             if (memory == null || !memory.contains(entry.right)) {
                 if (memory != null && (entry.wrong.isEmpty() || !memory.contains(entry.wrong))
                         && hasReplacementInMemory(memory, entry, sorted)) continue;
@@ -119,6 +129,17 @@ final class NotebookCorrections {
             }
         }
         return NotebookMemory.fit(memory, NotebookMemory.MAX_BYTES);
+    }
+
+    private static String replaceWholeMemoryOrLines(String memory, List<String> superseded, String right) {
+        if (superseded.contains(memory.trim())) return right;
+        // Split after each line ending so the original separators and padding are retained.
+        String[] lines = memory.split("(?<=\n)|(?<=\r)(?!\n)");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (superseded.contains(line)) lines[i] = lines[i].replace(line, right);
+        }
+        return String.join("", lines);
     }
 
     private static String replaceWording(String text, Entry entry) {
