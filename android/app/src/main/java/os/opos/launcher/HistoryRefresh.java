@@ -24,16 +24,25 @@ final class HistoryRefresh {
 
     /**
      * The exact prompt a Refresh button sends through the normal ask path.
-     * Empty when the saved question is missing or is only a bare follow-up.
+     * Empty when the original prompt is unavailable or is only a bare follow-up.
      */
     static String payload(HistoryStore.Issue issue) {
         if (issue == null) return "";
-        String question = FollowUpPolicy.originalQuestion(issue.question, "");
+        String question = issue.submittedPrompt;
+        if (question.isEmpty()) {
+            if (!issue.parentId.isEmpty()) return "";
+            question = FollowUpPolicy.originalQuestion(issue.question, "");
+        }
         return FollowUpPolicy.bareFollowUp(question) ? "" : question;
     }
 
     static boolean canRefresh(HistoryStore.Issue issue) {
         return !payload(issue).isEmpty();
+    }
+
+    static FollowUpSubmission followUp(HistoryStore.Issue issue) {
+        return issue.submittedPrompt.isEmpty() ? null
+                : new FollowUpSubmission(issue.submittedPrompt, issue.question, issue.parentId);
     }
 
     /** The original issue id a refresh should link to. */
@@ -56,6 +65,7 @@ final class HistoryRefresh {
         if (before == null || after == null || !before.id.equals(after.id)) return false;
         return before.askedAtMs == after.askedAtMs
                 && before.question.equals(after.question)
+                && before.submittedPrompt.equals(after.submittedPrompt)
                 && before.timing.equals(after.timing)
                 && before.elapsed.equals(after.elapsed)
                 && before.sourceId.equals(after.sourceId)

@@ -147,6 +147,43 @@ public final class HistoryRefreshTest {
         equal("Qwen3.5-2B", savedRefresh.lanes.get(0).label);
         equal("100", savedRefresh.sourceId);
         equal("Why do GPUs help with AI?", HistoryRefresh.payload(savedRefresh));
+
+        // Version 4 follow-up with parent 100 and only the display question saved.
+        values.put("history_issue_v1_406", "AAAABAAAAAM0MDYAAAAAAAABlgAAACNXaGF0IGNvdW50cnkgaXM"
+                + "gdGhlIHNlY29uZCBzdG9wIGluPwAAAAAAAAAAAQAAAAAAAAAAAAAAAAExAAAAAzEwMA==");
+        HistoryStore.Issue oldFollowUp = store.read("406");
+        equal("What country is the second stop in?", oldFollowUp.question);
+        equal("", HistoryRefresh.payload(oldFollowUp));
+        check(!HistoryRefresh.canRefresh(oldFollowUp));
+
+        HistoryStore.Lane itinerary = phoneThen.withText("The first stop is Bergen and the second is Oslo.");
+        HistoryStore.Issue anchor = new HistoryStore.Issue("500", 500, "Plan two stops.",
+                "", "", List.of(itinerary));
+        String typed = oldFollowUp.question;
+        String submitted = FollowUpContext.pack(typed, FollowUpContext.Source.CHAIN, anchor,
+                "phone", List.of(anchor), "1", List.of());
+        check(submitted.contains("Oslo"));
+        store.archive(new HistoryStore.Issue("501", 501, typed, "", "", List.of(phoneThen),
+                false, "", "1", anchor.id, submitted), true, false);
+
+        HistoryStore.Issue savedFollowUp = store.read("501");
+        equal(typed, savedFollowUp.question);
+        equal(anchor.id, savedFollowUp.parentId);
+        check(HistoryRefresh.canRefresh(savedFollowUp));
+        String payload = HistoryRefresh.payload(savedFollowUp);
+        equal(submitted, payload);
+        FollowUpSubmission replay = HistoryRefresh.followUp(savedFollowUp);
+        equal(typed, replay.display(payload));
+        equal(anchor.id, replay.parentId());
+        equal(submitted, AskRequestBody.build(payload, replay, List.of("phone"), 0, "",
+                null).get("question"));
+
+        store.upsert(new HistoryStore.Issue("502", 502, replay.typed(), "", "", List.of(phoneNow),
+                false, HistoryRefresh.rootId(savedFollowUp), "1", replay.parentId(), replay.submittedWire()));
+        HistoryStore.Issue refreshedFollowUp = store.read("502");
+        check(HistoryRefresh.linked(savedFollowUp, refreshedFollowUp));
+        equal(typed, refreshedFollowUp.question);
+        equal(submitted, HistoryRefresh.payload(refreshedFollowUp));
         System.out.println("HistoryRefreshTest: OK");
     }
 

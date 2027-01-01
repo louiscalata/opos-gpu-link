@@ -7512,15 +7512,16 @@ public final class MainActivity extends Activity {
                             pauseMs, interrupted, pauseMeasured)));
         }
         boolean complete = completedLanes == latestRequestedPanes.size();
-        String sourceId = "";
-        if (!pendingRefreshSourceId.isEmpty()
-                && pendingRefreshQuestion.equals(lastSubmittedQuestion)) {
-            sourceId = pendingRefreshSourceId;
-        }
+        String parentId = latestParentId();
+        String submittedPrompt = parentId.isEmpty() ? "" : latestFollowUp.submittedWire();
+        boolean refreshing = pendingRefreshQuestion.equals(
+                submittedPrompt.isEmpty() ? lastSubmittedQuestion : submittedPrompt);
+        String sourceId = refreshing ? pendingRefreshSourceId : "";
         try {
             if (!historyStore.archive(new HistoryStore.Issue(issueId, latestRequestAtWallMs,
                     typedQuestion(lastSubmittedQuestion), historyTiming, historyElapsed, lanes,
-                    anyInterrupted, sourceId, latestNotebookId, latestParentId()), complete, replacing)) return;
+                    anyInterrupted, sourceId, latestNotebookId, parentId, submittedPrompt),
+                    complete, replacing)) return;
             fillHistoryRows();
             fillFoldHistory();
             if (NotebookChatMembership.recordIfOwned(notebookChats, notebookStore,
@@ -7531,7 +7532,7 @@ public final class MainActivity extends Activity {
             error.setText(R.string.history_save_failed);
             return;
         }
-        if (pendingRefreshQuestion.equals(lastSubmittedQuestion)) {
+        if (refreshing) {
             pendingRefreshSourceId = "";
             pendingRefreshQuestion = "";
         }
@@ -8575,10 +8576,6 @@ public final class MainActivity extends Activity {
     private NotebookStore.Notebook ensureHomeNotebook() {
         return HomeNotebook.ensure(notebookStore, notebookChats, notebookMemory, notebookCorrections,
                 getString(R.string.notebook_home_title), System.currentTimeMillis());
-    }
-
-    private boolean sendQuestion(String text, boolean failedOnly) {
-        return sendQuestion(text, failedOnly, false);
     }
 
     private boolean sendQuestion(String text, boolean failedOnly, boolean compact) {
@@ -11273,7 +11270,7 @@ public final class MainActivity extends Activity {
         if (dialog != null) dialog.dismiss();
         if (historyDialog != null) historyDialog.dismiss();
         clearCompactValidationError();
-        if (sendQuestion(payload, false)) {
+        if (sendQuestion(payload, false, false, HistoryRefresh.followUp(saved))) {
             pendingRefreshSourceId = HistoryRefresh.rootId(saved);
             pendingRefreshQuestion = payload;
             return;
