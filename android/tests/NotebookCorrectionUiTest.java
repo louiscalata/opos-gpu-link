@@ -115,6 +115,51 @@ public final class NotebookCorrectionUiTest {
         checkPartialReplacementChain(memory, corrections, "4", false);
         checkPartialReplacementChain(memory, corrections, "5", true);
 
+        String noon = "The pickup is at noon.";
+        String one = "The pickup is at 1 PM.";
+        String two = "The pickup is at 2 PM.";
+        memory.write("6", noon);
+        var firstPickup = new NotebookCorrectionUi.Draft("6", noon, one);
+        var updatedPickup = new NotebookCorrectionUi.Draft("6", noon, two);
+        for (int count = 1; count <= promoteAt; count++) {
+            equal(NotebookCorrectionUi.SaveResult.SAVED, firstPickup.save(memory, corrections, count));
+        }
+        equal(one, memory.read("6"));
+        for (int count = 1; count < promoteAt; count++) {
+            equal(NotebookCorrectionUi.SaveResult.SAVED,
+                    updatedPickup.save(memory, corrections, promoteAt + count));
+            equal(one, memory.read("6"));
+        }
+        equal(NotebookCorrectionUi.SaveResult.SAVED,
+                updatedPickup.save(memory, corrections, 2L * promoteAt));
+        String question = "When is the pickup?";
+        equal("Notebook memory:\n" + two + "\n\nQuestion:\n" + question,
+                NotebookContext.forNotebook(memory, corrections, "6", question));
+        equal(two, memory.read("6"));
+        memory.write("6", noon + "\n  " + one + "  \n" + noon);
+        equal(NotebookCorrectionUi.SaveResult.SAVED,
+                updatedPickup.save(memory, corrections, 2L * promoteAt + 1));
+        equal(two + "\n  " + two + "  \n" + two, memory.read("6"));
+
+        memory.write("7", "Pickup is at noon.\nLunch is at 1 PM.");
+        var pickupFragment = new NotebookCorrectionUi.Draft("7", "noon", "1 PM");
+        var updatedFragment = new NotebookCorrectionUi.Draft("7", "noon", "2 PM");
+        for (int count = 1; count <= promoteAt; count++) {
+            equal(NotebookCorrectionUi.SaveResult.SAVED, pickupFragment.save(memory, corrections, count));
+        }
+        String fragmentMemory = "Pickup is at 1 PM.\nLunch is at 1 PM.";
+        equal(fragmentMemory, memory.read("7"));
+        for (int count = 1; count <= promoteAt; count++) {
+            equal(NotebookCorrectionUi.SaveResult.SAVED,
+                    updatedFragment.save(memory, corrections, promoteAt + count));
+        }
+        String updatedFragmentMemory = fragmentMemory + "\n\n2 PM";
+        equal(updatedFragmentMemory, memory.read("7"));
+        equal("Notebook memory:\n" + updatedFragmentMemory + "\n\nQuestion:\n" + question,
+                NotebookContext.forNotebook(memory, corrections, "7", question));
+
+        checkSupersession(memory, corrections);
+
         corruptAfterRecord[0] = true;
         equal(NotebookCorrectionUi.SaveResult.NOT_MEASURED, draft.save(memory, corrections, 100));
         equal(null, NotebookCorrectionUi.read(corrections, "1"));
@@ -180,6 +225,67 @@ public final class NotebookCorrectionUiTest {
         equal("Jo Jones", memory.read(notebookId));
         equal(NotebookCorrectionUi.SaveResult.SAVED, repeatSecond.save(memory, corrections, ++at));
         equal("Jo Jones", memory.read(notebookId));
+    }
+
+    private static void checkSupersession(NotebookMemory memory, NotebookCorrections corrections) {
+        memory.write("11", "Sam\nPat");
+        promote(memory, corrections, new NotebookCorrectionUi.Draft("11", "Sam", "Jo"), 100);
+        promote(memory, corrections, new NotebookCorrectionUi.Draft("11", "Pat", "Jo"), 200);
+        equal("Jo\nJo", memory.read("11"));
+        var shared = new NotebookCorrectionUi.Draft("11", "Sam", "Alex");
+        promote(memory, corrections, shared, 300);
+        String sharedMemory = memory.read("11");
+        String sharedContext = NotebookContext.forNotebook(memory, corrections, "11", "Who?");
+        equal(NotebookCorrectionUi.SaveResult.SAVED, shared.save(memory, corrections, 400));
+
+        memory.write("12", "Sam");
+        promote(memory, corrections, new NotebookCorrectionUi.Draft("12", "Sam", "Jo"), 100);
+        equal("Jo", memory.read("12"));
+        equal(NotebookCorrectionUi.SaveResult.SAVED,
+                new NotebookCorrectionUi.Draft("12", "sam", "Alex").save(memory, corrections, 200));
+        for (int count = 1; count < NotebookCorrections.PROMOTE_AT; count++) {
+            equal(NotebookCorrectionUi.SaveResult.SAVED,
+                    new NotebookCorrectionUi.Draft("12", "Sam", "Alex").save(memory, corrections, 200 + count));
+        }
+
+        memory.write("13", "Sam\nCall Sam.");
+        promote(memory, corrections, new NotebookCorrectionUi.Draft("13", "Sam", "Sam Jr."), 100);
+        equal("Sam Jr.\nCall Sam Jr..", memory.read("13"));
+        var overlap = new NotebookCorrectionUi.Draft("13", "Sam", "Alex");
+        promote(memory, corrections, overlap, 200);
+
+        equal(Map.of("shared memory", "Jo\nJo", "shared memory after repeat save", "Jo\nJo",
+                        "shared context", "Notebook memory:\nJo\nJo\n\nQuestion:\nWho?",
+                        "different case", "Alex", "overlapping wording", "Alex\nCall Sam Jr.."),
+                Map.of("shared memory", sharedMemory, "shared memory after repeat save", memory.read("11"),
+                        "shared context", sharedContext,
+                        "different case", memory.read("12"), "overlapping wording", memory.read("13")));
+
+        memory.write("13", memory.read("13") + "\nFind Sam.");
+        equal(NotebookCorrectionUi.SaveResult.SAVED, overlap.save(memory, corrections, 300));
+        equal("Alex\nCall Sam Jr..\nFind Alex.", memory.read("13"));
+
+        promote(memory, corrections, new NotebookCorrectionUi.Draft("14", "Sam", "Jo"), 100);
+        promote(memory, corrections, new NotebookCorrectionUi.Draft("14", "Pat", "Jo"), 200);
+        memory.write("14", "Sam and Pat.");
+        var updated = new NotebookCorrectionUi.Draft("14", "Sam", "Alex");
+        promote(memory, corrections, updated, 300);
+        equal("Alex and Jo.", memory.read("14"));
+        equal("Notebook memory:\nAlex and Jo.\n\nQuestion:\nWho?",
+                NotebookContext.forNotebook(memory, corrections, "14", "Who?"));
+        equal(NotebookCorrectionUi.SaveResult.SAVED, updated.save(memory, corrections, 400));
+        equal("Alex and Jo.", memory.read("14"));
+
+        memory.write("13", "Sam and Sam Jr.");
+        equal(NotebookCorrectionUi.SaveResult.SAVED, overlap.save(memory, corrections, 400));
+        equal("Alex and Sam Jr.", memory.read("13"));
+    }
+
+    private static void promote(NotebookMemory memory, NotebookCorrections corrections,
+            NotebookCorrectionUi.Draft draft, long firstSaveAt) {
+        for (int count = 0; count < NotebookCorrections.PROMOTE_AT; count++) {
+            equal(NotebookCorrectionUi.SaveResult.SAVED, draft.save(memory, corrections, firstSaveAt + count));
+        }
     }
 
     private static String label(NotebookCorrections.Entry entry, String times) {
