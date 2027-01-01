@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Host-testable History open, refresh-payload and link rules. The models keep no
@@ -22,6 +23,16 @@ final class HistoryRefresh {
         return null;
     }
 
+    static HistoryStore.Issue replayableIssue(HistoryStore.Issue issue,
+                                             Function<String, HistoryStore.Issue> read) {
+        if (issue == null || !issue.submittedPrompt.isEmpty() || !issue.parentId.isEmpty()
+                || issue.sourceId.isEmpty()) return issue;
+        // Older Refresh entries kept only the displayed question and the original's ID.
+        HistoryStore.Issue original = NotebookTabs.readOrUnknown(() -> read.apply(issue.sourceId));
+        return original != null && original.sourceId.isEmpty()
+                && original.question.equals(issue.question) ? original : null;
+    }
+
     /**
      * The exact prompt a Refresh button sends through the normal ask path.
      * Empty when the original prompt is unavailable or is only a bare follow-up.
@@ -30,7 +41,7 @@ final class HistoryRefresh {
         if (issue == null) return "";
         String question = issue.submittedPrompt;
         if (question.isEmpty()) {
-            if (!issue.parentId.isEmpty()) return "";
+            if (!issue.parentId.isEmpty() || !issue.sourceId.isEmpty()) return "";
             question = FollowUpPolicy.originalQuestion(issue.question, "");
         }
         return FollowUpPolicy.bareFollowUp(question) ? "" : question;
@@ -41,7 +52,7 @@ final class HistoryRefresh {
     }
 
     static FollowUpSubmission followUp(HistoryStore.Issue issue) {
-        return issue.submittedPrompt.isEmpty() ? null
+        return issue.parentId.isEmpty() || issue.submittedPrompt.isEmpty() ? null
                 : new FollowUpSubmission(issue.submittedPrompt, issue.question, issue.parentId);
     }
 
@@ -58,7 +69,44 @@ final class HistoryRefresh {
             return false;
         }
         String expected = payload(original);
-        return !expected.isEmpty() && expected.equals(payload(refresh));
+        HistoryStore.Issue replay = replayableIssue(refresh,
+                id -> id.equals(original.id) ? original : null);
+        return !expected.isEmpty() && expected.equals(payload(replay));
+    }
+
+    static final class Archive {
+        private String pendingSourceId = "";
+        private long pendingSendToken;
+        private String acceptedSourceId = "";
+
+        void sent(HistoryStore.Issue target, long token) {
+            pendingSourceId = rootId(target);
+            pendingSendToken = token;
+        }
+
+        void accepted(long token, boolean retrying) {
+            if (retrying) return;
+            acceptedSourceId = token != 0 && token == pendingSendToken ? pendingSourceId : "";
+            pendingSourceId = "";
+            pendingSendToken = 0;
+        }
+
+        HistoryStore.Issue issue(long askedAtMs, String acceptedQuestion, FollowUpSubmission followUp,
+                                 String timing, String elapsed, List<HistoryStore.Lane> lanes,
+                                 boolean interrupted, String notebookId) {
+            FollowUpSubmission contextual = followUp != null && followUp.matches(acceptedQuestion)
+                    ? followUp : null;
+            String question = contextual == null ? acceptedQuestion : contextual.typed();
+            String parentId = contextual == null ? "" : contextual.parentId();
+            String submittedPrompt = !parentId.isEmpty() ? contextual.submittedWire()
+                    : acceptedSourceId.isEmpty() ? "" : acceptedQuestion.trim();
+            return new HistoryStore.Issue(Long.toString(askedAtMs), askedAtMs, question, timing,
+                    elapsed, lanes, interrupted, acceptedSourceId, notebookId, parentId, submittedPrompt);
+        }
+
+        void clearAccepted() {
+            acceptedSourceId = "";
+        }
     }
 
     static boolean originalPreserved(HistoryStore.Issue before, HistoryStore.Issue after) {

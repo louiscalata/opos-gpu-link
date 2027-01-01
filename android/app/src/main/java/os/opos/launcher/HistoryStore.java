@@ -128,9 +128,11 @@ final class HistoryStore {
                     pauseProvenanceKnown, pauseObserved, sourceId, notebookId, parentId, submittedPrompt);
         }
 
-        Issue withSourceId(String replacement) {
+        Issue withSavedReplayMetadata(Issue saved) {
             return new Issue(id, askedAtMs, question, timing, elapsed, lanes,
-                    pauseProvenanceKnown, pauseObserved, replacement, notebookId, parentId, submittedPrompt);
+                    pauseProvenanceKnown, pauseObserved,
+                    sourceId.isEmpty() ? saved.sourceId : sourceId, notebookId, parentId,
+                    submittedPrompt.isEmpty() ? saved.submittedPrompt : submittedPrompt);
         }
     }
 
@@ -145,8 +147,9 @@ final class HistoryStore {
     }
 
     void upsert(Issue issue) {
-        Issue saved = issue.sourceId.isEmpty() ? read(issue.id) : null;
-        Issue fitted = fit(saved == null ? issue : issue.withSourceId(saved.sourceId));
+        Issue saved = issue.sourceId.isEmpty() || issue.submittedPrompt.isEmpty()
+                ? read(issue.id) : null;
+        Issue fitted = fit(saved == null ? issue : issue.withSavedReplayMetadata(saved));
         byte[] bytes = encode(fitted);
         String payload = Base64.getEncoder().encodeToString(bytes);
         if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_ISSUE_BYTES) {

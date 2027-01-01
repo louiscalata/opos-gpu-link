@@ -31,7 +31,8 @@ public final class HistoryRefreshTest {
         check(HistoryRefresh.open(null, "100") == null);
 
         equal("Why do GPUs help with AI?", HistoryRefresh.payload(original));
-        equal("Why do GPUs help with AI?", HistoryRefresh.payload(refresh));
+        equal("Why do GPUs help with AI?", HistoryRefresh.payload(
+                HistoryRefresh.replayableIssue(refresh, id -> HistoryRefresh.open(issues, id))));
         check(HistoryRefresh.canRefresh(original));
         HistoryStore.Issue bare = new HistoryStore.Issue("300", 300, "again",
                 "", "", Arrays.asList(phoneThen));
@@ -146,7 +147,8 @@ public final class HistoryRefreshTest {
         equal("This phone", savedOriginal.lanes.get(0).label);
         equal("Qwen3.5-2B", savedRefresh.lanes.get(0).label);
         equal("100", savedRefresh.sourceId);
-        equal("Why do GPUs help with AI?", HistoryRefresh.payload(savedRefresh));
+        equal("Why do GPUs help with AI?", HistoryRefresh.payload(
+                HistoryRefresh.replayableIssue(savedRefresh, store::read)));
 
         // Version 4 follow-up with parent 100 and only the display question saved.
         values.put("history_issue_v1_406", "AAAABAAAAAM0MDYAAAAAAAABlgAAACNXaGF0IGNvdW50cnkgaXM"
@@ -163,12 +165,18 @@ public final class HistoryRefreshTest {
         String submitted = FollowUpContext.pack(typed, FollowUpContext.Source.CHAIN, anchor,
                 "phone", List.of(anchor), "1", List.of());
         check(submitted.contains("Oslo"));
-        store.archive(new HistoryStore.Issue("501", 501, typed, "", "", List.of(phoneThen),
-                false, "", "1", anchor.id, submitted), true, false);
+        FollowUpSubmission followUp = new FollowUpSubmission(submitted, typed, anchor.id);
+        HistoryRefresh.Archive archive = new HistoryRefresh.Archive();
+        archive.accepted(1, false);
+        // The phone can report a normalized prompt. History must replay what was sent.
+        String accepted = submitted + "\n";
+        check(store.archive(archive.issue(501, accepted, followUp.withAcceptedWire(accepted),
+                "", "", List.of(phoneThen), false, "1"), true, false));
 
         HistoryStore.Issue savedFollowUp = store.read("501");
         equal(typed, savedFollowUp.question);
         equal(anchor.id, savedFollowUp.parentId);
+        equal(submitted, savedFollowUp.submittedPrompt);
         check(HistoryRefresh.canRefresh(savedFollowUp));
         String payload = HistoryRefresh.payload(savedFollowUp);
         equal(submitted, payload);
@@ -178,13 +186,109 @@ public final class HistoryRefreshTest {
         equal(submitted, AskRequestBody.build(payload, replay, List.of("phone"), 0, "",
                 null).get("question"));
 
-        store.upsert(new HistoryStore.Issue("502", 502, replay.typed(), "", "", List.of(phoneNow),
-                false, HistoryRefresh.rootId(savedFollowUp), "1", replay.parentId(), replay.submittedWire()));
+        archive.sent(savedFollowUp, 2);
+        archive.accepted(2, false);
+        check(store.archive(archive.issue(502, payload, replay, "", "", List.of(phoneNow),
+                false, "1"), true, false));
         HistoryStore.Issue refreshedFollowUp = store.read("502");
         check(HistoryRefresh.linked(savedFollowUp, refreshedFollowUp));
         equal(typed, refreshedFollowUp.question);
         equal(submitted, HistoryRefresh.payload(refreshedFollowUp));
+        failedDispatch(store, savedFollowUp, replay, phoneNow);
+
+        // Version 4 Refresh retained source 406 but dropped the parent and packed prompt.
+        values.put("history_issue_v1_407", "AAAABAAAAAM0MDcAAAAAAAABlwAAACNXaGF0IGNvdW50cnkgaXM"
+                + "gdGhlIHNlY29uZCBzdG9wIGluPwAAAAAAAAAAAQAAAAAAAAAAAzQwNgAAAAExAAAAAA==");
+        HistoryStore.Issue oldRefresh = store.read("407");
+        equal("406", oldRefresh.sourceId);
+        equal("", oldRefresh.parentId);
+        equal("", HistoryRefresh.payload(oldRefresh));
+        check(!HistoryRefresh.canRefresh(oldRefresh));
+        check(!HistoryRefresh.canRefresh(HistoryRefresh.replayableIssue(oldRefresh, store::read)));
+        values.remove("history_issue_v1_406");
+        check(!HistoryRefresh.canRefresh(HistoryRefresh.replayableIssue(oldRefresh, store::read)));
+        check(!HistoryRefresh.canRefresh(HistoryRefresh.replayableIssue(oldRefresh, id -> {
+            throw new ClassCastException(id);
+        })));
+
+        archive.accepted(3, false);
+        check(store.archive(archive.issue(406, submitted, followUp, "", "", List.of(phoneThen),
+                false, "1"), true, false));
+        HistoryStore.Issue recovered = HistoryRefresh.replayableIssue(oldRefresh, store::read);
+        equal(submitted, HistoryRefresh.payload(recovered));
+        check(HistoryRefresh.canRefresh(recovered));
+        equal(anchor.id, HistoryRefresh.followUp(recovered).parentId());
+        equal("406", HistoryRefresh.rootId(oldRefresh));
+        refreshAfterEviction(store, original, phoneNow);
+        retryPreservesRefreshLink(store, original, phoneNow);
         System.out.println("HistoryRefreshTest: OK");
+    }
+
+    private static void refreshAfterEviction(HistoryStore store, HistoryStore.Issue original,
+                                             HistoryStore.Lane lane) {
+        store.clear();
+        store.upsert(original);
+        HistoryRefresh.Archive archive = new HistoryRefresh.Archive();
+        archive.sent(original, 1);
+        archive.accepted(1, false);
+        String prompt = HistoryRefresh.payload(original);
+        check(store.archive(archive.issue(101, prompt, null, "", "",
+                List.of(lane.withState("Streaming")), false, "1"), false, true));
+        equal(prompt, store.read("101").submittedPrompt);
+        archive.clearAccepted();
+        check(store.archive(archive.issue(101, prompt, null, "", "", List.of(lane),
+                false, "1"), true, false));
+        equal(lane.state, store.read("101").lanes.get(0).state);
+
+        archive.accepted(2, false);
+        check(store.archive(archive.issue(102, prompt, null, "", "", List.of(lane),
+                false, "1"), true, false));
+        HistoryStore.Issue independent = store.read("102");
+        equal("", independent.sourceId);
+        equal("", independent.submittedPrompt);
+
+        for (int id = 103; id <= 100 + HistoryStore.MAX_ISSUES; id++) {
+            store.upsert(new HistoryStore.Issue(Integer.toString(id), id, "Another question",
+                    "", "", List.of(lane)));
+        }
+        equal(HistoryStore.MAX_ISSUES, store.list().size());
+        check(store.read(original.id) == null);
+        HistoryStore.Issue refreshed = store.read("101");
+        equal(original.id, refreshed.sourceId);
+        HistoryStore.Issue replay = HistoryRefresh.replayableIssue(refreshed, store::read);
+        equal(prompt, HistoryRefresh.payload(replay));
+        check(HistoryRefresh.canRefresh(replay));
+        check(HistoryRefresh.followUp(replay) == null);
+    }
+
+    private static void retryPreservesRefreshLink(HistoryStore store, HistoryStore.Issue original,
+                                                  HistoryStore.Lane lane) {
+        HistoryRefresh.Archive archive = new HistoryRefresh.Archive();
+        archive.sent(original, 1);
+        archive.accepted(1, false);
+        archive.accepted(2, true);
+        check(store.archive(archive.issue(200, original.question, null, "", "", List.of(lane),
+                false, "1"), true, false));
+        equal(original.id, store.read("200").sourceId);
+        archive.accepted(3, true);
+        check(store.archive(archive.issue(201, original.question, null, "", "", List.of(lane),
+                false, "1"), true, false));
+        equal(original.id, store.read("201").sourceId);
+    }
+
+    private static void failedDispatch(HistoryStore store, HistoryStore.Issue target,
+                                       FollowUpSubmission replay, HistoryStore.Lane lane) {
+        HistoryRefresh.Archive archive = new HistoryRefresh.Archive();
+        archive.sent(target, 1);
+        // Dispatch of send 1 fails. Send 2 independently asks the same follow-up.
+        archive.accepted(2, false);
+        check(store.archive(archive.issue(503, replay.wire(), replay, "", "", List.of(lane),
+                false, "1"), true, false));
+        HistoryStore.Issue independent = store.read("503");
+        equal("", independent.sourceId);
+        equal(replay.parentId(), independent.parentId);
+        equal(replay.submittedWire(), independent.submittedPrompt);
+        check(!HistoryRefresh.linked(target, independent));
     }
 
     private static void check(boolean value) {
