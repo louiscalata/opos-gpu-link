@@ -7,6 +7,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -132,7 +133,8 @@ final class NotebookCorrections {
                             && memory.contains(old)) ambiguous.add(old);
                 }
                 if (!ambiguous.isEmpty()) {
-                    memory = replaceOutsideAmbiguousLines(memory, entry, ambiguous);
+                    if (entry.right.contains(entry.wrong)) ambiguous.add(entry.right);
+                    memory = replaceOutsideAmbiguousWording(memory, entry, ambiguous);
                     continue;
                 }
             }
@@ -159,18 +161,25 @@ final class NotebookCorrections {
         return String.join("", lines);
     }
 
-    private static String replaceOutsideAmbiguousLines(String memory, Entry entry, List<String> ambiguous) {
-        // A line-by-line replacement cannot safely resolve wording that spans lines.
+    private static String replaceOutsideAmbiguousWording(String memory, Entry entry, List<String> ambiguous) {
         if (hasLineBreak(entry.wrong) || hasLineBreak(entry.right)
                 || ambiguous.stream().anyMatch(NotebookCorrections::hasLineBreak)) {
             return memory;
         }
-        String[] lines = memory.split(LINE_BOUNDARY);
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i];
-            if (ambiguous.stream().noneMatch(line::contains)) lines[i] = replaceWording(line, entry);
+        BitSet protectedText = new BitSet(memory.length());
+        for (String wording : ambiguous) {
+            for (int i = memory.indexOf(wording); i >= 0; i = memory.indexOf(wording, i + 1)) {
+                protectedText.set(i, i + wording.length());
+            }
         }
-        return String.join("", lines);
+        StringBuilder result = new StringBuilder();
+        int start = 0;
+        for (int i = protectedText.nextSetBit(0); i >= 0; i = protectedText.nextSetBit(start)) {
+            result.append(memory.substring(start, i).replace(entry.wrong, entry.right));
+            start = protectedText.nextClearBit(i);
+            result.append(memory, i, start);
+        }
+        return result.append(memory.substring(start).replace(entry.wrong, entry.right)).toString();
     }
 
     private static boolean hasLineBreak(String wording) {

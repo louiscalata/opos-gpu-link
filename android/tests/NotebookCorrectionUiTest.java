@@ -264,6 +264,21 @@ public final class NotebookCorrectionUiTest {
         memory.write("13", memory.read("13") + "\nFind Sam.");
         equal(NotebookCorrectionUi.SaveResult.SAVED, overlap.save(memory, corrections, 300));
         equal("Alex\nCall Sam Jr..\nFind Alex.", memory.read("13"));
+
+        promote(memory, corrections, new NotebookCorrectionUi.Draft("14", "Sam", "Jo"), 100);
+        promote(memory, corrections, new NotebookCorrectionUi.Draft("14", "Pat", "Jo"), 200);
+        memory.write("14", "Sam and Pat.");
+        var updated = new NotebookCorrectionUi.Draft("14", "Sam", "Alex");
+        promote(memory, corrections, updated, 300);
+        equal("Alex and Jo.", memory.read("14"));
+        equal("Notebook memory:\nAlex and Jo.\n\nQuestion:\nWho?",
+                NotebookContext.forNotebook(memory, corrections, "14", "Who?"));
+        equal(NotebookCorrectionUi.SaveResult.SAVED, updated.save(memory, corrections, 400));
+        equal("Alex and Jo.", memory.read("14"));
+
+        memory.write("13", "Sam and Sam Jr.");
+        equal(NotebookCorrectionUi.SaveResult.SAVED, overlap.save(memory, corrections, 400));
+        equal("Alex and Sam Jr.", memory.read("13"));
     }
 
     private static void promote(NotebookMemory memory, NotebookCorrections corrections,
