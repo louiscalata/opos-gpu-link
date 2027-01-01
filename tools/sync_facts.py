@@ -74,7 +74,7 @@ def checked_copy(path, text):
     if path.name != STUDIO.name:
         return text
     page, _, handoff = text.partition("\n---\n")
-    replacement_cells = [line.rsplit(" | ", 1)[-1].removesuffix(" |")
+    replacement_cells = [line.rstrip().rsplit(" | ", 1)[-1].removesuffix(" |")
                          for line in handoff.splitlines() if line.startswith("| ")]
     return "\n".join([page, *replacement_cells])
 
@@ -143,10 +143,13 @@ def check_visuals(root):
 
     css = root / "site/assets/site.css"
     if css.is_file():
+        source = re.sub(r'''("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|/\*.*?\*/''',
+                        lambda match: match[1] or " ", css.read_text(encoding="utf-8"), flags=re.S)
         declarations = re.sub(
-            r"--(?:bg|surface|ink|muted|hairline|edge|live|working|error):\s*#[0-9a-fA-F]{6};",
+            r"(?<=[{;])\s*--(?:bg|surface|ink|muted|hairline|edge|live|working|error):"
+            r"\s*#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?\s*;",
             "",
-            css.read_text(encoding="utf-8"),
+            source,
         )
         if re.search(r":\s*[^{};]*(?:\#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\()", declarations, re.I):
             yield "site/assets/site.css: use theme tokens for visual colors"
