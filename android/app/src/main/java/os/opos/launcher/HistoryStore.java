@@ -129,6 +129,7 @@ final class HistoryStore {
         }
 
         Issue withSavedReplayMetadata(Issue saved) {
+            if (!question.equals(saved.question)) return this;
             return new Issue(id, askedAtMs, question, timing, elapsed, lanes,
                     pauseProvenanceKnown, pauseObserved,
                     sourceId.isEmpty() ? saved.sourceId : sourceId, notebookId, parentId,

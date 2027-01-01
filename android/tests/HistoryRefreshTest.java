@@ -194,6 +194,16 @@ public final class HistoryRefreshTest {
         check(HistoryRefresh.linked(savedFollowUp, refreshedFollowUp));
         equal(typed, refreshedFollowUp.question);
         equal(submitted, HistoryRefresh.payload(refreshedFollowUp));
+
+        String standalone = "How do solar panels work?";
+        store.upsert(new HistoryStore.Issue(refreshedFollowUp.id, refreshedFollowUp.askedAtMs,
+                standalone, "", "", List.of(phoneNow)));
+        HistoryStore.Issue replacement = store.read(refreshedFollowUp.id);
+        equal(standalone, HistoryRefresh.payload(
+                HistoryRefresh.replayableIssue(replacement, store::read)));
+        equal("", replacement.sourceId);
+        equal("", replacement.submittedPrompt);
+
         failedDispatch(store, savedFollowUp, replay, phoneNow);
 
         // Version 4 Refresh retained source 406 but dropped the parent and packed prompt.
