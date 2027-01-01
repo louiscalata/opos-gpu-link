@@ -9,11 +9,11 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 /** A bounded log of corrections that can be applied to notebook memory. */
 final class NotebookCorrections {
@@ -23,6 +23,7 @@ final class NotebookCorrections {
     static final int UNREADABLE = -1;
     private static final int MAX_REPLACEMENT_CANDIDATES = MAX_ENTRIES * 4;
     private static final String PREFIX = "notebook_corrections_v1_";
+    private static final String LINE_BOUNDARY = "(?<=\n)|(?<=\r)(?!\n)";
     private static final Comparator<Entry> OLDEST_FIRST = Comparator.comparingLong(e -> e.lastAtMs);
 
     static final class Entry {
@@ -104,8 +105,8 @@ final class NotebookCorrections {
         List<Entry> sorted = new ArrayList<>(entries);
         sorted.removeIf(entry -> entry.count < PROMOTE_AT);
         sorted.sort(OLDEST_FIRST);
-        Map<String, Entry> newestBySource = new HashMap<>();
-        Map<String, List<String>> supersededBySource = new HashMap<>();
+        Map<String, Entry> newestBySource = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        Map<String, List<String>> supersededBySource = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (Entry entry : sorted) {
             if (entry.wrong.isEmpty()) continue;
             Entry previous = newestBySource.put(entry.wrong, entry);
@@ -115,10 +116,25 @@ final class NotebookCorrections {
             }
         }
         sorted.removeIf(entry -> !entry.wrong.isEmpty() && newestBySource.get(entry.wrong) != entry);
+        Set<String> activeReplacements = new HashSet<>();
+        for (Entry entry : sorted) activeReplacements.add(entry.right);
         for (Entry entry : sorted) {
             List<String> superseded = supersededBySource.get(entry.wrong);
             if (memory != null && superseded != null) {
-                memory = replaceWholeMemoryOrLines(memory, superseded, entry.right);
+                List<String> replaceable = new ArrayList<>(superseded);
+                replaceable.removeAll(activeReplacements);
+                memory = replaceWholeMemoryOrLines(memory, replaceable, entry.right);
+
+                // Saved lines have no record of which correction produced them.
+                List<String> ambiguous = new ArrayList<>();
+                for (String old : superseded) {
+                    if ((activeReplacements.contains(old) || old.contains(entry.wrong))
+                            && memory.contains(old)) ambiguous.add(old);
+                }
+                if (!ambiguous.isEmpty()) {
+                    memory = replaceOutsideAmbiguousLines(memory, entry, ambiguous);
+                    continue;
+                }
             }
             if (memory == null || !memory.contains(entry.right)) {
                 if (memory != null && (entry.wrong.isEmpty() || !memory.contains(entry.wrong))
@@ -132,14 +148,33 @@ final class NotebookCorrections {
     }
 
     private static String replaceWholeMemoryOrLines(String memory, List<String> superseded, String right) {
+        if (superseded.isEmpty()) return memory;
         if (superseded.contains(memory.trim())) return right;
         // Split after each line ending so the original separators and padding are retained.
-        String[] lines = memory.split("(?<=\n)|(?<=\r)(?!\n)");
+        String[] lines = memory.split(LINE_BOUNDARY);
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i].trim();
             if (superseded.contains(line)) lines[i] = lines[i].replace(line, right);
         }
         return String.join("", lines);
+    }
+
+    private static String replaceOutsideAmbiguousLines(String memory, Entry entry, List<String> ambiguous) {
+        // A line-by-line replacement cannot safely resolve wording that spans lines.
+        if (hasLineBreak(entry.wrong) || hasLineBreak(entry.right)
+                || ambiguous.stream().anyMatch(NotebookCorrections::hasLineBreak)) {
+            return memory;
+        }
+        String[] lines = memory.split(LINE_BOUNDARY);
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            if (ambiguous.stream().noneMatch(line::contains)) lines[i] = replaceWording(line, entry);
+        }
+        return String.join("", lines);
+    }
+
+    private static boolean hasLineBreak(String wording) {
+        return wording.indexOf('\n') >= 0 || wording.indexOf('\r') >= 0;
     }
 
     private static String replaceWording(String text, Entry entry) {
